@@ -113,7 +113,7 @@ fun HomeScreen() {
                     PBtn(t("บันทึกรายจ่าย", "Add expense"), { menu = false; Nav.push(Screen.ExpenseForm) }, Modifier.fillMaxWidth(), P.red, outline = true)
                 }
             },
-            confirmButton = {}, dismissButton = { androidx.compose.material3.TextButton(onClick = { menu = false }) { androidx.compose.material3.Text(t("ปิด", "Close")) } })
+            confirmButton = {})
     }
 }
 
