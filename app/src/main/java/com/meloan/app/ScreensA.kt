@@ -109,8 +109,7 @@ fun HomeScreen() {
         androidx.compose.material3.AlertDialog(onDismissRequest = { menu = false }, title = { androidx.compose.material3.Text(t("เพิ่มรายการ", "Add")) },
             text = {
                 Column {
-                    PBtn(t("เพิ่มลูกหนี้ใหม่", "New debtor"), { menu = false; Nav.push(Screen.DebtorForm(null)) }, Modifier.fillMaxWidth()); Gap(8)
-                    PBtn(t("ปล่อยเงิน (เลือกลูกหนี้)", "New loan (pick debtor)"), { menu = false; Nav.push(Screen.Debtors(true)) }, Modifier.fillMaxWidth(), outline = true); Gap(8)
+                    PBtn(t("ปล่อยเงิน", "New loan"), { menu = false; Nav.push(Screen.Debtors(true)) }, Modifier.fillMaxWidth()); Gap(8)
                     PBtn(t("บันทึกรายจ่าย", "Add expense"), { menu = false; Nav.push(Screen.ExpenseForm) }, Modifier.fillMaxWidth(), P.red, outline = true)
                 }
             },
