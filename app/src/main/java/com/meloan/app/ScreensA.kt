@@ -217,27 +217,24 @@ fun DebtorsScreen(pick: Boolean) {
             }
         } else if (list.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
-                val wd = listOf(2.7f, 2.1f, 1.7f, 1.5f)
-                Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 12.dp, vertical = 13.dp)) {
-                    listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("คงค้าง", "Left"), t("กำไร", "Profit")).forEachIndexed { i, h ->
-                        Txt(h, 13, true, P.dark, Modifier.weight(wd[i]), if (i <= 1) TextAlign.Start else TextAlign.End, 1)
+                FixedFont {
+                    Column {
+                        val wd = listOf(3.0f, 2.2f, 2.0f, 1.7f)
+                        GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("คงค้าง", "Left"), t("กำไร", "Profit")), wd, 2)
+                        list.forEachIndexed { k, v ->
+                            val (txt, col) = statusOf(v)
+                            val c = if (v.allPaid) P.grey else col
+                            GridRow(k % 2 == 1, wd, 2, listOf(
+                                { Txt(shortName(v.debtor.name), 12, true, maxLines = 1) },
+                                { GridPill(txt, c) },
+                                { Txt(money0(v.outstanding), 12, true, if (v.overdue.signum() > 0) P.red else P.text, maxLines = 1) },
+                                { Txt(if (v.hasLoans) "+" + money0(profits[v.debtor.id] ?: Calc.ZERO) else "-", 12, true, P.green, maxLines = 1) }
+                            )) { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
+                        }
                     }
-                }
-                list.forEachIndexed { k, v ->
-                    val (txt, col) = statusOf(v)
-                    val c = if (v.allPaid) P.grey else col
-                    Row(Modifier.fillMaxWidth().background(if (k % 2 == 1) Color(0xFFF7FAF8) else Color.White).clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
-                        .padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Txt(shortName(v.debtor.name), 14, true, modifier = Modifier.weight(wd[0]), maxLines = 1)
-                        Box(Modifier.weight(wd[1])) { Txt(txt, 11, true, c, Modifier.clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.13f)).padding(horizontal = 7.dp, vertical = 3.dp), maxLines = 1) }
-                        Txt(Fmt.money(v.outstanding), 14, true, if (v.overdue.signum() > 0) P.red else P.text, Modifier.weight(wd[2]), TextAlign.End, 1)
-                        Txt("+" + Fmt.money(profits[v.debtor.id] ?: Calc.ZERO), 14, true, P.green, Modifier.weight(wd[3]), TextAlign.End, 1)
-                    }
-                    if (k < list.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE1E9E4)))
                 }
             }
-            Gap(6)
-            Txt(t("กำไร = ดอกเบี้ยที่เก็บได้แล้วจากลูกหนี้คนนี้ (ไม่รวมค่าธรรมเนียม) · กดชื่อเพื่อดูแยกตามสัญญา", "Profit = interest collected from this debtor (no fees) · tap a name for per-loan detail"), 11, false, P.text2)
+            Gap(72)
         }
     }
 }

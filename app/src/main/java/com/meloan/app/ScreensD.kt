@@ -76,7 +76,7 @@ fun ReportsScreen() {
     val sumLeft = sums.fold(Calc.ZERO) { a, s -> a + s.outstanding }
     val sumOver = sums.fold(Calc.ZERO) { a, s -> a + s.overdueAmount }
     val openN = sums.count { it.loan.openEnded }
-    val wts = listOf(2.7f, 2.1f, 1.5f, 1.1f, 1.3f)
+    val wts = listOf(3.0f, 2.1f, 1.7f, 1.0f, 1.4f)
     Page(t("รายงาน", "Reports"), back = false, nav = 2, bottom = {
         TotalBar(t("รวม ${rows.size} สัญญา · ${rows.map { it.debtor.id }.toSet().size} ราย", "${rows.size} loans · ${rows.map { it.debtor.id }.toSet().size} debtors"),
             t("ต้น ", "Principal ") + Fmt.money(sumPrin) + if (openN > 0) t(" · ต่อเนื่อง $openN", " · open-ended $openN") else "",
@@ -93,27 +93,25 @@ fun ReportsScreen() {
         }
         Gap(12)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
-            Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 12.dp, vertical = 13.dp)) {
-                listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("ต้น (฿)", "Prin."), t("ดอก/ด.", "Rate/m"), t("งวด", "Inst.")).forEachIndexed { i, h ->
-                    Txt(h, 13, true, P.dark, Modifier.weight(wts[i]), if (i <= 1) TextAlign.Start else TextAlign.End, 1)
+            FixedFont {
+                Column {
+                    GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("ต้น", "Prin."), t("ดอก", "Rate"), t("งวด", "Inst.")), wts, 2)
+                    if (rows.isEmpty()) Txt(t("ไม่มีสัญญาในช่วงนี้", "No loans in this range"), 14, false, P.text2, Modifier.padding(16.dp))
+                    rows.forEachIndexed { k, row ->
+                        val s = row.sum
+                        val paidN = s.states.count { it.isPaid }
+                        val late = s.states.count { it.kind == 3 }
+                        val (status, col) = when { s.closed -> t("จ่ายครบ", "Paid off") to P.grey; s.maxDaysOverdue > 0 -> t("เกิน ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") to P.red
+                            s.states.any { it.kind == 2 } -> t("ครบวันนี้", "Due today") to P.blue; else -> t("ปกติ", "On track") to P.green }
+                        GridRow(k % 2 == 1, wts, 2, listOf(
+                            { Txt(row.name, 12, true, maxLines = 1) },
+                            { GridPill(status, col) },
+                            { Txt(money0(s.loan.principal), 12, false, maxLines = 1) },
+                            { Txt(Calc.monthlyRate(s.loan.ratePct, s.loan.freq).stripTrailingZeros().toPlainString() + "%", 12, true, maxLines = 1) },
+                            { Txt(if (s.loan.openEnded) t("$paidN งวด", "$paidN pd") else "$paidN/${s.states.size}", 12, true, if (late > 0) P.red else P.green, maxLines = 1) }
+                        )) { Nav.push(Screen.DebtorDetail(row.debtor.id, 0)) }
+                    }
                 }
-            }
-            if (rows.isEmpty()) Txt(t("ไม่มีสัญญาในช่วงนี้", "No loans in this range"), 14, false, P.text2, Modifier.padding(16.dp))
-            rows.forEachIndexed { k, row ->
-                val s = row.sum
-                val paidN = s.states.count { it.isPaid }
-                val late = s.states.count { it.kind == 3 }
-                val (status, col) = when { s.closed -> t("จ่ายครบ", "Paid off") to P.grey; s.maxDaysOverdue > 0 -> t("เกิน ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") to P.red
-                    s.states.any { it.kind == 2 } -> t("ครบวันนี้", "Due today") to P.blue; else -> t("ปกติ", "On track") to P.green }
-                Row(Modifier.fillMaxWidth().background(if (k % 2 == 1) Color(0xFFF7FAF8) else Color.White).clickable { Nav.push(Screen.DebtorDetail(row.debtor.id, 0)) }
-                    .padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(row.name, 13, true, modifier = Modifier.weight(wts[0]), maxLines = 1)
-                    Box(Modifier.weight(wts[1])) { Txt(status, 11, true, col, Modifier.clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.13f)).padding(horizontal = 7.dp, vertical = 3.dp), maxLines = 1) }
-                    Txt(Fmt.money(s.loan.principal), 13, false, modifier = Modifier.weight(wts[2]), align = TextAlign.End, maxLines = 1)
-                    Txt(Calc.monthlyRate(s.loan.ratePct, s.loan.freq).toPlainString() + "%", 13, true, modifier = Modifier.weight(wts[3]), align = TextAlign.End, maxLines = 1)
-                    Txt(if (s.loan.openEnded) t("$paidN งวด", "$paidN pd") else "$paidN/${s.states.size}", 13, true, if (late > 0) P.red else P.green, Modifier.weight(wts[4]), TextAlign.End, 1)
-                }
-                if (k < rows.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE1E9E4)))
             }
         }
     }
