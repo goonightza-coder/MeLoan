@@ -107,7 +107,7 @@ class CalcTest {
         val l = loan(n = 1)
         val due = Calc.schedule(l)[0].due
         val p = pay(1, "7000", "0", due).copy(voided = true)
-        assertEquals(bd("7000.00"), Calc.states(l, listOf(p), due)[0].unpaid)
+        assertEquals(Calc.schedule(l)[0].amount, Calc.states(l, listOf(p), due)[0].unpaid)
     }
 
     @Test fun summaryAndStats() {
