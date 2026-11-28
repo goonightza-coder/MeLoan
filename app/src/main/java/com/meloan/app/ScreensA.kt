@@ -60,7 +60,7 @@ fun HomeScreen() {
     var menu by remember { mutableStateOf(false) }
     val now = LocalDate.now()
     val monthLabel = monthName(now.monthValue) + " " + (if (App.prefs.lang.value == "en") now.year else now.year + 543)
-    Page(t("หน้าหลัก", "Home"), back = false, nav = 0, fab = { menu = true }) {
+    Page(t("หน้าหลัก", "Home"), back = false, nav = 0, fab = { menu = true }, fabSpace = false) {
         if (Store.debtors.any { it.id.startsWith("demo-") }) {
             Txt(t("มีข้อมูลสมมุติอยู่ · แตะเพื่อลบ", "Demo data present · tap to remove"), 12, true, P.orange,
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF0DC)).clickable { Nav.push(Screen.DemoData) }.padding(horizontal = 12.dp, vertical = 8.dp)); Gap(10)
@@ -96,12 +96,11 @@ fun HomeScreen() {
             DueTile(t("ต้องเก็บวันนี้", "Due today"), st.dueTodayCount, st.dueToday, P.blue, Color(0xFFE8F1FC), Modifier.weight(1f))
             DueTile(t("ค้างชำระ", "Overdue"), st.overdueCount, st.overdue, P.red, Color(0xFFFDECEC), Modifier.weight(1f))
         }
-        Gap(10)
-        // ---- รายจ่ายเดือนนี้
-        HomeLabel(t("รายจ่ายเดือนนี้", "Expenses this month"), monthLabel)
-        Row(Modifier.softCard().clickable { Nav.push(Screen.Expenses) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt("฿ " + Fmt.money(Calc.expenseSum(Calc.expensesOfMonth(exps, YearMonth.now()))), 20, true, P.red, Modifier.weight(1f), maxLines = 1)
-            Txt(t("ดูรายการ ›", "View ›"), 14, true, P.dark)
+        Gap(8)
+        // ---- รายจ่ายเดือนนี้ (ป้ายอยู่ในการ์ด ปล่อยฝั่งขวาว่างให้ปุ่ม +)
+        Column(Modifier.softCard().clickable { Nav.push(Screen.Expenses) }.padding(horizontal = 18.dp, vertical = 10.dp)) {
+            Txt(t("รายจ่ายเดือนนี้ · ", "Expenses · ") + monthLabel, 12, false, P.text2, maxLines = 1)
+            Txt("฿ " + Fmt.money(Calc.expenseSum(Calc.expensesOfMonth(exps, YearMonth.now()))), 20, true, P.red, maxLines = 1)
         }
     }
     if (menu) {
