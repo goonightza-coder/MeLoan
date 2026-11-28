@@ -1,0 +1,77 @@
+package com.meloan.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.math.BigDecimal
+
+data class Debtor(
+    val id: String, val name: String, val phone: String, val address: String, val idCard: String,
+    val job: String, val income: String, val emergency: String, val note: String, val photo: String, val createdAt: Long
+)
+
+/** method: 0 = ดอกคงที่ (flat), 1 = ลดต้นลดดอก (ผ่อนเท่ากัน)  freq: 0 = รายเดือน, 1 = รายสัปดาห์  ratePct = % ต่องวด */
+data class Loan(
+    val id: String, val debtorId: String, val principal: BigDecimal, val ratePct: BigDecimal, val method: Int,
+    val periods: Int, val freq: Int, val startDay: Long, val fee: BigDecimal, val penaltyPct: BigDecimal,
+    val note: String, val createdAt: Long
+)
+
+/** รายการรับเงินเป็นแบบ "เพิ่มอย่างเดียว" ไม่เขียนทับ ถ้าผิดให้ voided = true (ไม่นับในยอด) แล้วบันทึกใหม่ */
+data class Payment(
+    val id: String, val loanId: String, val instNo: Int, val amount: BigDecimal, val penaltyPart: BigDecimal,
+    val at: Long, val channel: String, val note: String, val by: String, val receiptNo: String, val voided: Boolean = false
+)
+
+/** status: held / returned / seized */
+data class Collateral(
+    val id: String, val debtorId: String, val loanId: String, val type: String, val desc: String, val regNo: String,
+    val value: BigDecimal, val status: String, val photos: List<String>, val createdAt: Long
+)
+
+data class ContactLog(val id: String, val debtorId: String, val at: Long, val kind: String, val note: String)
+data class AuditEntry(val at: Long, val who: String, val action: String)
+
+object Json {
+    private fun bd(o: JSONObject, k: String): BigDecimal = runCatching { BigDecimal(o.optString(k, "0")) }.getOrDefault(BigDecimal.ZERO)
+
+    fun debtor(d: Debtor) = JSONObject().put("id", d.id).put("name", d.name).put("phone", d.phone).put("address", d.address)
+        .put("idCard", d.idCard).put("job", d.job).put("income", d.income).put("emergency", d.emergency)
+        .put("note", d.note).put("photo", d.photo).put("createdAt", d.createdAt)
+    fun debtorOf(o: JSONObject) = Debtor(o.getString("id"), o.optString("name"), o.optString("phone"), o.optString("address"),
+        o.optString("idCard"), o.optString("job"), o.optString("income"), o.optString("emergency"), o.optString("note"),
+        o.optString("photo"), o.optLong("createdAt"))
+
+    fun loan(l: Loan) = JSONObject().put("id", l.id).put("debtorId", l.debtorId).put("principal", l.principal.toPlainString())
+        .put("ratePct", l.ratePct.toPlainString()).put("method", l.method).put("periods", l.periods).put("freq", l.freq)
+        .put("startDay", l.startDay).put("fee", l.fee.toPlainString()).put("penaltyPct", l.penaltyPct.toPlainString())
+        .put("note", l.note).put("createdAt", l.createdAt)
+    fun loanOf(o: JSONObject) = Loan(o.getString("id"), o.getString("debtorId"), bd(o, "principal"), bd(o, "ratePct"),
+        o.optInt("method"), o.optInt("periods", 1), o.optInt("freq"), o.optLong("startDay"), bd(o, "fee"), bd(o, "penaltyPct"),
+        o.optString("note"), o.optLong("createdAt"))
+
+    fun payment(p: Payment) = JSONObject().put("id", p.id).put("loanId", p.loanId).put("instNo", p.instNo)
+        .put("amount", p.amount.toPlainString()).put("penaltyPart", p.penaltyPart.toPlainString()).put("at", p.at)
+        .put("channel", p.channel).put("note", p.note).put("by", p.by).put("receiptNo", p.receiptNo).put("voided", p.voided)
+    fun paymentOf(o: JSONObject) = Payment(o.getString("id"), o.getString("loanId"), o.optInt("instNo"), bd(o, "amount"),
+        bd(o, "penaltyPart"), o.optLong("at"), o.optString("channel"), o.optString("note"), o.optString("by"),
+        o.optString("receiptNo"), o.optBoolean("voided"))
+
+    fun collateral(c: Collateral) = JSONObject().put("id", c.id).put("debtorId", c.debtorId).put("loanId", c.loanId)
+        .put("type", c.type).put("desc", c.desc).put("regNo", c.regNo).put("value", c.value.toPlainString())
+        .put("status", c.status).put("photos", JSONArray(c.photos)).put("createdAt", c.createdAt)
+    fun collateralOf(o: JSONObject): Collateral {
+        val arr = o.optJSONArray("photos")
+        val photos = if (arr == null) emptyList() else (0 until arr.length()).map { arr.getString(it) }
+        return Collateral(o.getString("id"), o.optString("debtorId"), o.optString("loanId"), o.optString("type"),
+            o.optString("desc"), o.optString("regNo"), bd(o, "value"), o.optString("status", "held"), photos, o.optLong("createdAt"))
+    }
+
+    fun contact(c: ContactLog) = JSONObject().put("id", c.id).put("debtorId", c.debtorId).put("at", c.at).put("kind", c.kind).put("note", c.note)
+    fun contactOf(o: JSONObject) = ContactLog(o.getString("id"), o.optString("debtorId"), o.optLong("at"), o.optString("kind"), o.optString("note"))
+
+    fun audit(a: AuditEntry) = JSONObject().put("at", a.at).put("who", a.who).put("action", a.action)
+    fun auditOf(o: JSONObject) = AuditEntry(o.optLong("at"), o.optString("who"), o.optString("action"))
+
+    fun <T> arr(list: List<T>, f: (T) -> JSONObject): String { val a = JSONArray(); list.forEach { a.put(f(it)) }; return a.toString() }
+    fun <T> parse(text: String, f: (JSONObject) -> T): List<T> { val a = JSONArray(text); return (0 until a.length()).map { f(a.getJSONObject(it)) } }
+}

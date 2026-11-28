@@ -1,0 +1,57 @@
+package com.meloan.app
+
+import android.content.Context
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+/** ค่าตั้งของแอป เป็น state ที่เก็บใน SharedPreferences (ธง migratedVn ไว้ย้ายค่าเก่าเมื่อความหมายเปลี่ยน) */
+class Prefs(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("meloan_prefs", Context.MODE_PRIVATE)
+    val lang: MutableState<String> = mutableStateOf(sp.getString("lang", "th") ?: "th")
+    val notifyHour: MutableState<Int> = mutableStateOf(sp.getInt("notifyHour", 9))
+    val showNamesInNotice: MutableState<Boolean> = mutableStateOf(sp.getBoolean("showNames", false))
+    val defaultRate: MutableState<String> = mutableStateOf(sp.getString("defRate", "5") ?: "5")
+    val defaultPenalty: MutableState<String> = mutableStateOf(sp.getString("defPen", "2") ?: "2")
+    val company: MutableState<String> = mutableStateOf(sp.getString("company", "") ?: "")
+    val ownerName: MutableState<String> = mutableStateOf(sp.getString("owner", "เจ้าของ") ?: "เจ้าของ")
+    val secure: MutableState<Boolean> = mutableStateOf(sp.getBoolean("secure", true))
+    fun setSecure(v: Boolean) { secure.value = v; sp.edit().putBoolean("secure", v).apply() }
+    var lastNotifiedDay: Long
+        get() = sp.getLong("lastNotifiedDay", -1L)
+        set(v) { sp.edit().putLong("lastNotifiedDay", v).apply() }
+
+    fun setLang(v: String) { lang.value = v; sp.edit().putString("lang", v).apply() }
+    fun setNotifyHour(v: Int) { notifyHour.value = v; sp.edit().putInt("notifyHour", v).apply() }
+    fun setShowNames(v: Boolean) { showNamesInNotice.value = v; sp.edit().putBoolean("showNames", v).apply() }
+    fun setDefaults(rate: String, pen: String) {
+        defaultRate.value = rate; defaultPenalty.value = pen
+        sp.edit().putString("defRate", rate).putString("defPen", pen).apply()
+    }
+    fun setCompany(c: String, o: String) {
+        company.value = c; ownerName.value = o
+        sp.edit().putString("company", c).putString("owner", o).apply()
+    }
+
+    // ---- PIN: เก็บเฉพาะค่าแฮชพร้อม salt ไม่เก็บ PIN จริง ----
+    val hasPin: Boolean get() = sp.getString("pinHash", null) != null
+    fun setPin(pin: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        sp.edit().putString("pinSalt", hex(salt)).putString("pinHash", hash(salt, pin)).apply()
+    }
+    fun clearPin() { sp.edit().remove("pinSalt").remove("pinHash").apply() }
+    fun checkPin(pin: String): Boolean {
+        val salt = sp.getString("pinSalt", null) ?: return false
+        val h = sp.getString("pinHash", null) ?: return false
+        return MessageDigest.isEqual(h.toByteArray(), hash(unhex(salt), pin).toByteArray())
+    }
+    private fun hash(salt: ByteArray, pin: String): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        var d = salt + pin.toByteArray()
+        repeat(5000) { d = md.digest(d) }   // ทำซ้ำเพื่อให้เดา PIN ช้าลง
+        return hex(d)
+    }
+    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    private fun unhex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+}

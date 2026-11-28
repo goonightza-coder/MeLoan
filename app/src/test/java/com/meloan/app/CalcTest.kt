@@ -1,0 +1,158 @@
+package com.meloan.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.ZoneId
+
+class CalcTest {
+    private fun bd(s: String) = BigDecimal(s)
+    private val start = LocalDate.of(2025, 9, 25).toEpochDay()
+
+    private fun loan(p: String = "40000", rate: String = "5", method: Int = 0, n: Int = 8, fee: String = "0", pen: String = "2", freq: Int = 0) =
+        Loan("L1", "D1", bd(p), bd(rate), method, n, freq, start, bd(fee), bd(pen), "", 0L)
+
+    private fun pay(no: Int, amount: String, pen: String, day: Long, id: String = "P$no$day") =
+        Payment(id, "L1", no, bd(amount), bd(pen), LocalDate.ofEpochDay(day).atStartOfDay(ZoneId.systemDefault()).plusHours(12).toInstant().toEpochMilli(),
+            "cash", "", "owner", "RC-1", false)
+
+    @Test fun flatScheduleTotals() {
+        val s = Calc.schedule(loan())
+        assertEquals(8, s.size)
+        assertEquals(bd("40000.00"), s.fold(Calc.ZERO) { a, i -> a + i.principal })
+        assertEquals(bd("2000.00"), s[0].interest)
+        assertEquals(bd("56000.00"), s.fold(Calc.ZERO) { a, i -> a + i.amount })
+    }
+
+    @Test fun feeGoesOnFirstInstallmentOnly() {
+        val s = Calc.schedule(loan(fee = "500"))
+        assertEquals(bd("7500.00"), s[0].amount)
+        assertEquals(bd("7000.00"), s[1].amount)
+    }
+
+    @Test fun roundingPutsRemainderOnLastInstallment() {
+        val s = Calc.schedule(loan(p = "10000", rate = "0", n = 3))
+        assertEquals(bd("3333.33"), s[0].principal)
+        assertEquals(bd("3333.33"), s[1].principal)
+        assertEquals(bd("3333.34"), s[2].principal)
+    }
+
+    @Test fun reducingBalancePrincipalSumsToLoan() {
+        val s = Calc.schedule(loan(method = 1, rate = "3", n = 12))
+        assertEquals(bd("40000.00"), s.fold(Calc.ZERO) { a, i -> a + i.principal })
+        assertTrue(s.all { it.principal.signum() > 0 })
+        // ดอกเบี้ยงวดแรก = 40000 x 3% = 1200
+        assertEquals(bd("1200.00"), s[0].interest)
+        // ผ่อนเท่ากันโดยประมาณ (งวดสุดท้ายต่างได้ไม่เกิน 1 บาท)
+        assertTrue((s[0].amount - s[11].amount).abs() < bd("1.00"))
+    }
+
+    @Test fun reducingWithZeroRateEqualsFlatZero() {
+        val s = Calc.schedule(loan(method = 1, rate = "0", n = 4, p = "1000"))
+        assertEquals(bd("250.00"), s[0].amount)
+        assertEquals(bd("1000.00"), s.fold(Calc.ZERO) { a, i -> a + i.amount })
+    }
+
+    @Test fun monthlyAndWeeklyDueDates() {
+        val m = Calc.schedule(loan())
+        assertEquals(LocalDate.of(2025, 10, 25).toEpochDay(), m[0].due)
+        val w = Calc.schedule(loan(freq = 1))
+        assertEquals(start + 7, w[0].due)
+        assertEquals(start + 14, w[1].due)
+    }
+
+    @Test fun penaltyIsPercentPerDayOfUnpaid() {
+        val l = loan(p = "5000", rate = "10", n = 1)           // งวดเดียว 5000 + 500 = 5500
+        val due = Calc.schedule(l)[0].due
+        val st = Calc.states(l, emptyList(), due + 3)[0]
+        assertEquals(bd("5500.00"), st.unpaid)
+        assertEquals(3, st.daysOverdue)
+        assertEquals(bd("330.00"), st.penaltyDue)
+        assertEquals(3, st.kind)
+    }
+
+    @Test fun noPenaltyBeforeOrOnDueDate() {
+        val l = loan(n = 1)
+        val due = Calc.schedule(l)[0].due
+        assertEquals(bd("0.00"), Calc.states(l, emptyList(), due)[0].penaltyDue)
+        assertEquals(2, Calc.states(l, emptyList(), due)[0].kind)
+        assertEquals(1, Calc.states(l, emptyList(), due - 1)[0].kind)
+    }
+
+    @Test fun paidInstallmentAndPenaltySettled() {
+        val l = loan(p = "5000", rate = "10", n = 1)
+        val due = Calc.schedule(l)[0].due
+        // จ่ายช้า 1 วัน: ค่าปรับ 110 + ค่างวด 5500
+        val st = Calc.states(l, listOf(pay(1, "5610", "110", due + 1)), due + 5)[0]
+        assertTrue(st.isPaid)
+        assertEquals(0, st.daysOverdue)
+        assertEquals(bd("0.00"), st.penaltyDue)
+        assertEquals(0, st.kind)
+    }
+
+    @Test fun partialPaymentKeepsAccruingOnRemainder() {
+        val l = loan(p = "5000", rate = "10", n = 1)           // 5500
+        val due = Calc.schedule(l)[0].due
+        // วันที่ครบ+1 จ่ายค่างวด 2500 (ค่าปรับค้างถึงตอนนั้น 110 ยังไม่จ่าย) แล้วถึงครบ+3
+        val st = Calc.states(l, listOf(pay(1, "2500", "0", due + 1)), due + 3)[0]
+        assertEquals(bd("3000.00"), st.unpaid)
+        assertTrue(st.partial)
+        // 110 (วันที่ 1 จาก 5500) + 2 วัน x 3000 x 2% = 120 → 230
+        assertEquals(bd("230.00"), st.penaltyDue)
+    }
+
+    @Test fun voidedPaymentIsIgnored() {
+        val l = loan(n = 1)
+        val due = Calc.schedule(l)[0].due
+        val p = pay(1, "7000", "0", due).copy(voided = true)
+        assertEquals(bd("7000.00"), Calc.states(l, listOf(p), due)[0].unpaid)
+    }
+
+    @Test fun summaryAndStats() {
+        val l = loan(p = "5000", rate = "10", n = 2)           // 2 งวด งวดละ 2500 + 500 = 3000
+        val sched = Calc.schedule(l)
+        val pays = listOf(pay(1, "3000", "0", sched[0].due))
+        val today = sched[1].due + 2
+        val s = Calc.summary(l, pays, today)
+        assertEquals(bd("6000.00"), s.total)
+        assertEquals(bd("3000.00"), s.received)
+        assertEquals(bd("3000.00"), s.outstanding)
+        assertEquals(bd("3000.00"), s.overdueAmount)
+        assertEquals(2, s.maxDaysOverdue)
+        assertEquals(bd("2500.00"), s.principalOutstanding)
+        val st = Calc.stats(listOf(l), pays, today)
+        assertEquals(1, st.overdueCount)
+        assertEquals(bd("5000.00"), st.lent)
+        assertEquals(bd("1000.00"), st.interestExpected)
+    }
+
+    @Test fun riskLevels() {
+        assertEquals(0, Calc.risk(0)); assertEquals(1, Calc.risk(1)); assertEquals(1, Calc.risk(7))
+        assertEquals(2, Calc.risk(8)); assertEquals(2, Calc.risk(30)); assertEquals(3, Calc.risk(31))
+    }
+
+    @Test fun annualRateForLegalWarning() {
+        assertEquals(bd("60"), Calc.annualPct(bd("5"), 0))
+        assertEquals(bd("52"), Calc.annualPct(bd("1"), 1))
+    }
+
+    @Test fun parseMoney() {
+        assertEquals(bd("1234.50"), Calc.parseMoney("1,234.5"))
+        assertEquals(null, Calc.parseMoney("abc"))
+        assertEquals(null, Calc.parseMoney(""))
+    }
+
+    @Test fun jsonRoundTrip() {
+        val l = loan(fee = "500")
+        val l2 = Json.loanOf(Json.loan(l))
+        assertEquals(l, l2)
+        val p = pay(1, "123.45", "10.00", start)
+        assertEquals(p, Json.paymentOf(Json.payment(p)))
+        val c = Collateral("C1", "D1", "L1", "รถยนต์", "Altis", "1กก-1234", bd("450000"), "held", listOf("a.jpg", "b.jpg"), 5L)
+        assertEquals(c, Json.collateralOf(Json.collateral(c)))
+        val d = Debtor("D1", "สุภาวดี", "081", "addr", "1234567890123", "ค้าขาย", "30000", "", "", "p.jpg", 9L)
+        assertEquals(d, Json.debtorOf(Json.debtor(d)))
+    }
+}

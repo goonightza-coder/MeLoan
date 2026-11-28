@@ -1,0 +1,196 @@
+package com.meloan.app
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import java.io.ByteArrayOutputStream
+import java.math.BigDecimal
+
+/** วาด PDF ด้วย PdfDocument (A4 595x842) ฟอนต์ใช้ของระบบ Android ซึ่งรองรับภาษาไทย */
+class PdfBuilder(private val title: String) {
+    private val doc = PdfDocument()
+    private var page: PdfDocument.Page? = null
+    private var canvas: Canvas? = null
+    private var pageNo = 0
+    private var y = 0f
+    private val left = 40f
+    private val right = 555f
+    private val bottom = 800f
+    private val normal = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f; color = 0xFF1D2B22.toInt(); typeface = Typeface.DEFAULT }
+    private val bold = Paint(normal).apply { typeface = Typeface.DEFAULT_BOLD }
+    private val big = Paint(bold).apply { textSize = 20f; color = 0xFF0B5E34.toInt() }
+    private val grey = Paint(normal).apply { color = 0xFF5A6B60.toInt(); textSize = 10f }
+    private val rule = Paint().apply { color = 0xFFCFD9D3.toInt(); strokeWidth = 0.8f }
+
+    init { newPage() }
+
+    private fun newPage() {
+        page?.let { footer(); doc.finishPage(it) }
+        pageNo++
+        page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNo).create())
+        canvas = page!!.canvas
+        y = 50f
+    }
+    private fun footer() { canvas?.drawText("MeLoan · $title · ${t("หน้า", "page")} $pageNo", left, 828f, grey) }
+    private fun need(h: Float) { if (y + h > bottom) newPage() }
+
+    fun heading(text: String) { need(34f); canvas!!.drawText(text, left, y + 16f, big); y += 30f }
+    fun sub(text: String) { need(20f); canvas!!.drawText(text, left, y + 10f, grey); y += 18f }
+    fun gap(h: Float = 10f) { y += h }
+    fun line() { need(8f); canvas!!.drawLine(left, y, right, y, rule); y += 8f }
+    fun section(text: String) { need(26f); y += 6f; canvas!!.drawText(text, left, y + 12f, bold); y += 20f }
+
+    fun kv(label: String, value: String, strong: Boolean = false) {
+        need(18f)
+        canvas!!.drawText(label, left, y + 12f, grey.apply { textSize = 11f })
+        val p = if (strong) bold else normal
+        val w = p.measureText(value)
+        canvas!!.drawText(value, right - w, y + 12f, p)
+        y += 18f
+    }
+
+    /** ย่อหน้าข้อความยาว ตัดบรรทัดตามความกว้าง (ภาษาไทยไม่มีช่องว่าง จึงตัดตามตัวอักษร) */
+    fun para(text: String) {
+        var rest = text
+        while (rest.isNotEmpty()) {
+            need(16f)
+            val n = normal.breakText(rest, true, right - left, null).coerceAtLeast(1)
+            canvas!!.drawText(rest.substring(0, n), left, y + 12f, normal)
+            rest = rest.substring(n); y += 16f
+        }
+    }
+
+    /** แถวตาราง: cols เป็นข้อความ ใช้ weights กำหนดสัดส่วนความกว้าง คอลัมน์ที่ isRight จัดชิดขวา */
+    fun row(cols: List<String>, weights: List<Float>, header: Boolean = false, rightFrom: Int = 99) {
+        need(20f)
+        val total = weights.sum(); var x = left
+        val p = if (header) bold else normal
+        cols.forEachIndexed { i, c ->
+            val w = (right - left) * weights[i] / total
+            var s = c
+            while (s.length > 1 && p.measureText(s) > w - 6f) s = s.dropLast(1)
+            if (i >= rightFrom) canvas!!.drawText(s, x + w - 4f - p.measureText(s), y + 13f, p) else canvas!!.drawText(s, x + 2f, y + 13f, p)
+            x += w
+        }
+        y += 20f; canvas!!.drawLine(left, y - 3f, right, y - 3f, rule)
+    }
+
+    fun finish(): ByteArray {
+        page?.let { footer(); doc.finishPage(it) }; page = null
+        val out = ByteArrayOutputStream(); doc.writeTo(out); doc.close(); return out.toByteArray()
+    }
+}
+
+/** ตัวสร้างเอกสารแต่ละชนิด ทุกตัวเลขมาจาก Calc (BigDecimal) */
+object Docs {
+    fun m(b: BigDecimal): String = Fmt.money(b)
+
+    fun contract(loan: Loan, debtor: Debtor): ByteArray {
+        val pdf = PdfBuilder(t("สัญญาเงินกู้", "Loan contract"))
+        val sum = Calc.summary(loan, Store.payments)
+        pdf.heading(t("สัญญาเงินกู้", "Loan contract"))
+        if (App.prefs.company.value.isNotBlank()) pdf.sub(App.prefs.company.value)
+        pdf.sub(t("เลขที่ ", "No. ") + loan.id.uppercase())
+        pdf.line()
+        pdf.kv(t("ผู้กู้", "Borrower"), debtor.name)
+        pdf.kv(t("ที่อยู่", "Address"), debtor.address.take(60))
+        pdf.kv(t("เงินต้น", "Principal"), m(loan.principal) + t(" บาท", " THB"))
+        pdf.kv(t("ดอกเบี้ย", "Interest"), "${loan.ratePct.stripTrailingZeros().toPlainString()}% " + Fmt.perPeriod(loan.freq) + " (" + Fmt.method(loan.method) + ")")
+        pdf.kv(t("จำนวนงวด", "Installments"), "${loan.periods} " + Fmt.freqName(loan.freq))
+        pdf.kv(t("เริ่มสัญญา", "Start date"), Fmt.date(loan.startDay))
+        pdf.kv(t("ครบกำหนดงวดสุดท้าย", "Last due date"), Fmt.date(sum.states.last().inst.due))
+        pdf.kv(t("ค่าปรับผิดนัด", "Late penalty"), "${loan.penaltyPct.stripTrailingZeros().toPlainString()}% " + t("ต่อวัน ของยอดงวดที่ค้าง", "per day of the overdue installment"))
+        pdf.kv(t("ค่าธรรมเนียม", "Fee"), m(loan.fee) + t(" บาท", " THB"))
+        pdf.kv(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), m(sum.total) + t(" บาท", " THB"), true)
+        Store.collaterals.filter { it.loanId == loan.id }.forEach { pdf.kv(t("หลักประกัน", "Collateral"), "${Fmt.collType(it.type)} ${it.desc} ${it.regNo}".trim().take(60)) }
+        pdf.section(t("ตารางชำระ", "Schedule"))
+        val w = listOf(1f, 2.2f, 2f, 2f, 2.2f)
+        pdf.row(listOf(t("งวด", "No."), t("ครบกำหนด", "Due"), t("เงินต้น", "Principal"), t("ดอกเบี้ย", "Interest"), t("รวม", "Amount")), w, true, 2)
+        sum.states.forEach { s -> pdf.row(listOf("${s.inst.no}", Fmt.date(s.inst.due), m(s.inst.principal), m(s.inst.interest), m(s.inst.amount)), w, false, 2) }
+        if (loan.note.isNotBlank()) { pdf.section(t("หมายเหตุ", "Notes")); pdf.para(loan.note) }
+        pdf.gap(40f)
+        pdf.row(listOf(t("ลงชื่อ ผู้ให้กู้", "Lender signature") + " ____________", t("ลงชื่อ ผู้กู้", "Borrower signature") + " ____________"), listOf(1f, 1f))
+        return pdf.finish()
+    }
+
+    fun receipt(p: Payment, debtor: Debtor?, loan: Loan?): ByteArray {
+        val pdf = PdfBuilder(t("ใบเสร็จรับเงิน", "Receipt"))
+        pdf.heading(t("ใบเสร็จรับเงิน", "Receipt"))
+        if (App.prefs.company.value.isNotBlank()) pdf.sub(App.prefs.company.value)
+        pdf.sub(t("เลขที่ ", "No. ") + p.receiptNo + if (p.voided) t("  (ยกเลิกแล้ว)", "  (VOID)") else "")
+        pdf.line()
+        pdf.kv(t("ได้รับเงินจาก", "Received from"), debtor?.name ?: "-")
+        pdf.kv(t("สัญญา", "Contract"), loan?.id?.uppercase() ?: "-")
+        pdf.kv(t("งวดที่", "Installment"), "${p.instNo}")
+        pdf.kv(t("วันที่ เวลา", "Date / time"), Fmt.dateTime(p.at))
+        pdf.kv(t("ช่องทาง", "Channel"), p.channel)
+        pdf.kv(t("เป็นค่างวด", "Installment part"), m(p.amount - p.penaltyPart) + t(" บาท", " THB"))
+        pdf.kv(t("เป็นค่าปรับ", "Penalty part"), m(p.penaltyPart) + t(" บาท", " THB"))
+        pdf.kv(t("จำนวนเงินที่รับ", "Amount received"), m(p.amount) + t(" บาท", " THB"), true)
+        if (loan != null) {
+            val s = Calc.summary(loan, Store.payments)
+            pdf.kv(t("ยอดค้างคงเหลือของสัญญา", "Contract balance"), m(s.outstanding) + t(" บาท", " THB"))
+        }
+        if (p.note.isNotBlank()) pdf.kv(t("หมายเหตุ", "Note"), p.note.take(60))
+        pdf.kv(t("ผู้บันทึก", "Recorded by"), p.by)
+        return pdf.finish()
+    }
+
+    fun invoice(loan: Loan, debtor: Debtor): ByteArray {
+        val pdf = PdfBuilder(t("ใบแจ้งหนี้", "Invoice"))
+        val sum = Calc.summary(loan, Store.payments)
+        pdf.heading(t("ใบแจ้งหนี้", "Payment notice"))
+        if (App.prefs.company.value.isNotBlank()) pdf.sub(App.prefs.company.value)
+        pdf.sub(t("วันที่ออก ", "Issued ") + Fmt.date(Calc.today()))
+        pdf.line()
+        pdf.kv(t("ถึง", "To"), debtor.name)
+        pdf.kv(t("สัญญา", "Contract"), loan.id.uppercase())
+        pdf.section(t("งวดที่ยังไม่ชำระ", "Unpaid installments"))
+        val w = listOf(1f, 2.2f, 2.2f, 2.2f, 2f)
+        pdf.row(listOf(t("งวด", "No."), t("ครบกำหนด", "Due"), t("คงค้าง", "Unpaid"), t("ค่าปรับ", "Penalty"), t("ค้าง(วัน)", "Days")), w, true, 2)
+        sum.states.filter { !it.isPaid || it.penaltyDue.signum() > 0 }.filter { it.kind >= 2 || it.penaltyDue.signum() > 0 }.forEach {
+            pdf.row(listOf("${it.inst.no}", Fmt.date(it.inst.due), m(it.unpaid), m(it.penaltyDue), "${it.daysOverdue}"), w, false, 2)
+        }
+        val due = sum.states.filter { it.kind >= 2 }.fold(Calc.ZERO) { a, s -> a + s.unpaid + s.penaltyDue }
+        pdf.gap(8f)
+        pdf.kv(t("รวมที่ต้องชำระ", "Total due"), m(due) + t(" บาท", " THB"), true)
+        return pdf.finish()
+    }
+
+    fun report(title: String, from: Long, to: Long): ByteArray {
+        val pdf = PdfBuilder(title)
+        val st = Calc.stats(Store.loans.toList(), Store.payments.toList())
+        pdf.heading(title)
+        if (App.prefs.company.value.isNotBlank()) pdf.sub(App.prefs.company.value)
+        pdf.sub(Fmt.date(from) + " – " + Fmt.date(to))
+        pdf.line()
+        pdf.section(t("สรุปภาพรวม", "Overview"))
+        pdf.kv(t("เงินที่ปล่อยทั้งหมด", "Total lent"), m(st.lent))
+        pdf.kv(t("เงินต้นคงเหลือ", "Principal outstanding"), m(st.principalLeft))
+        pdf.kv(t("ดอกเบี้ยที่ต้องได้รับ", "Interest expected"), m(st.interestExpected))
+        pdf.kv(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), m(st.total))
+        pdf.kv(t("ได้รับแล้ว", "Received"), m(st.received))
+        pdf.kv(t("ยังไม่ได้รับ", "Outstanding"), m(st.outstanding))
+        pdf.kv(t("เกินกำหนด", "Overdue"), m(st.overdue))
+        pdf.kv(t("ค่าปรับที่ได้รับ", "Penalty received"), m(st.penaltyReceived))
+        pdf.section(t("รายการรับเงินในช่วงนี้", "Payments in range"))
+        val w = listOf(2.2f, 3f, 1f, 2f, 2f)
+        pdf.row(listOf(t("วันที่", "Date"), t("ลูกหนี้", "Debtor"), t("งวด", "No."), t("ช่องทาง", "Channel"), t("จำนวน", "Amount")), w, true, 4)
+        Store.payments.filter { !it.voided && Calc.dayOf(it.at) in from..to }.sortedBy { it.at }.forEach { p ->
+            val name = Store.loan(p.loanId)?.let { Store.debtor(it.debtorId)?.name } ?: "-"
+            pdf.row(listOf(Fmt.date(Calc.dayOf(p.at)), name, "${p.instNo}", p.channel, m(p.amount)), w, false, 4)
+        }
+        pdf.section(t("ลูกหนี้ค้างชำระ", "Overdue debtors"))
+        val w2 = listOf(3f, 2f, 2f, 1.4f)
+        pdf.row(listOf(t("ลูกหนี้", "Debtor"), t("ยอดค้าง", "Outstanding"), t("เกินกำหนด", "Overdue"), t("วัน", "Days")), w2, true, 1)
+        Store.views().filter { it.overdue.signum() > 0 }.sortedByDescending { it.maxDays }.forEach { v ->
+            pdf.row(listOf(v.debtor.name, m(v.outstanding), m(v.overdue), "${v.maxDays}"), w2, false, 1)
+        }
+        pdf.section(t("หลักประกัน", "Collateral"))
+        val w3 = listOf(2.4f, 3f, 2f, 1.6f)
+        pdf.row(listOf(t("ประเภท", "Type"), t("รายละเอียด", "Description"), t("มูลค่า", "Value"), t("สถานะ", "Status")), w3, true, 2)
+        Store.collaterals.forEach { c -> pdf.row(listOf(Fmt.collType(c.type), c.desc, m(c.value), Fmt.collStatus(c.status)), w3, false, 2) }
+        return pdf.finish()
+    }
+}

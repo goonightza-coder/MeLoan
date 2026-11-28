@@ -1,0 +1,258 @@
+package com.meloan.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+// ================================================================ สร้างรายการปล่อยเงิน
+@Composable
+fun LoanFormScreen(debtorId: String) {
+    val d = Store.debtor(debtorId)
+    var principal by remember { mutableStateOf("") }
+    var rate by remember { mutableStateOf(App.prefs.defaultRate.value) }
+    var freq by remember { mutableStateOf(0) }
+    var method by remember { mutableStateOf(0) }
+    var periods by remember { mutableStateOf("8") }
+    var start by remember { mutableStateOf(Calc.today()) }
+    var fee by remember { mutableStateOf("0") }
+    var pen by remember { mutableStateOf(App.prefs.defaultPenalty.value) }
+    var note by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+
+    val p = Calc.parseMoney(principal)
+    val r = rate.toBigDecimalOrNull()
+    val n = periods.toIntOrNull()
+    val feeV = Calc.parseMoney(fee) ?: Calc.ZERO
+    val penV = pen.toBigDecimalOrNull()
+    val valid = p != null && p.signum() > 0 && r != null && r.signum() >= 0 && n != null && n in 1..360 && penV != null && penV.signum() >= 0
+    val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, r!!, method, n!!, freq, start, feeV, penV!!, note, 0L) else null
+    val preview = draft?.let { Calc.schedule(it) }
+
+    Page(t("สร้างรายการปล่อยเงิน", "New loan"), bottom = {
+        Box(Modifier.padding(12.dp)) {
+            PBtn(t("บันทึก และดูสัญญา", "Save and view contract"), {
+                if (saved || draft == null) return@PBtn
+                saved = true
+                val loan = draft.copy(id = Store.id(), createdAt = System.currentTimeMillis())
+                Store.addLoan(loan); Nav.replace(Screen.Contract(loan.id))
+            }, Modifier.fillMaxWidth(), enabled = valid && !saved)
+        }
+    }) {
+        Txt(t("ลูกหนี้: ", "Debtor: ") + (d?.name ?: "-"), 16, true); Gap(10)
+        Field(t("เงินต้น (บาท)", "Principal (THB)"), principal, { principal = it }, KeyboardType.Decimal)
+        Txt(t("ความถี่การชำระ", "Frequency"), 13, false, P.text2); Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly")), freq) { freq = it }
+        Field(t("อัตราดอกเบี้ย (% ${Fmt.perPeriod(freq)})", "Interest rate (% ${Fmt.perPeriod(freq)})"), rate, { rate = it }, KeyboardType.Decimal)
+        Txt(t("รูปแบบดอกเบี้ย", "Interest type"), 13, false, P.text2); Chips(listOf(Fmt.method(0), Fmt.method(1)), method) { method = it }
+        Field(t("จำนวนงวด", "Installments"), periods, { periods = it.filter { c -> c.isDigit() } }, KeyboardType.Number)
+        DateField(t("วันเริ่มสัญญา", "Start date"), start, { start = it })
+        Field(t("ค่าธรรมเนียม (บาท, บวกในงวดที่ 1)", "Fee (THB, added to installment 1)"), fee, { fee = it }, KeyboardType.Decimal)
+        Field(t("ค่าปรับผิดนัด (% ต่อวัน ของยอดงวดที่ค้าง)", "Late penalty (% per day of overdue installment)"), pen, { pen = it }, KeyboardType.Decimal)
+        Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
+
+        if (r != null && Calc.annualPct(r, freq) > Calc.LEGAL_ANNUAL_CAP) {
+            Txt(t("เตือน: อัตรานี้เทียบเป็น ${Calc.annualPct(r, freq).toPlainString()}% ต่อปี สูงกว่าเพดาน 15% ต่อปีที่กฎหมายกำหนดไว้ทั่วไปสำหรับผู้ให้กู้ที่ไม่ใช่สถาบันการเงิน ดอกเบี้ยส่วนที่เกินอาจเรียกคืนไม่ได้ ควรปรึกษาผู้เชี่ยวชาญด้านกฎหมายก่อน (แอปไม่ได้ห้ามการบันทึก)",
+                "Warning: this equals ${Calc.annualPct(r, freq).toPlainString()}% per year, above the 15% yearly cap that generally applies to non-financial-institution lenders in Thailand. Excess interest may be unenforceable; consult a lawyer. The app does not block saving."),
+                13, true, P.orange, Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Color(0xFFFFF3E0)).padding(12.dp))
+            Gap(10)
+        }
+        if (preview != null) {
+            Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(P.light).padding(14.dp)) {
+                Txt(t("ระบบคำนวณให้อัตโนมัติ", "Calculated"), 15, true, P.dark)
+                KV(t("ยอดต่องวด (งวดที่ 1)", "Installment 1"), Fmt.money(preview.first().amount))
+                KV(t("ดอกเบี้ยรวม", "Total interest"), Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.interest }))
+                KV(t("ครบกำหนดงวดสุดท้าย", "Last due date"), Fmt.date(preview.last().due))
+                KV(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.amount }), P.dark)
+            }
+        }
+    }
+}
+
+// ================================================================ สัญญา
+@Composable
+fun ContractScreen(loanId: String) {
+    val loan = Store.loan(loanId)
+    val debtor = loan?.let { Store.debtor(it.debtorId) }
+    if (loan == null || debtor == null) { Page(t("สัญญา", "Contract")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
+    val sum = Calc.summary(loan, Store.payments.toList())
+    val savePdf = rememberPdfSaver()
+    Page(t("สัญญาเงินกู้", "Loan contract"), right = "PDF", onRight = { savePdf("contract-${loan.id}.pdf", Docs.contract(loan, debtor)) }, bottom = {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PBtn(t("บันทึก PDF", "Save PDF"), { savePdf("contract-${loan.id}.pdf", Docs.contract(loan, debtor)) }, Modifier.weight(1f), outline = true)
+            PBtn(t("ตารางงวด", "Schedule"), { Nav.replace(Screen.Schedule(loan.id)) }, Modifier.weight(1f))
+        }
+    }) {
+        Column(Modifier.card()) {
+            Txt(t("สัญญาเงินกู้", "Loan contract"), 20, true, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Txt(t("เลขที่ ", "No. ") + loan.id.uppercase(), 12, false, P.text2, Modifier.fillMaxWidth(), TextAlign.Center)
+            Gap(8)
+            KV(t("ผู้กู้", "Borrower"), debtor.name)
+            KV(t("เงินต้น", "Principal"), Fmt.money(loan.principal) + t(" บาท", " THB"))
+            KV(t("ดอกเบี้ย", "Interest"), "${loan.ratePct.stripTrailingZeros().toPlainString()}% ${Fmt.perPeriod(loan.freq)} (${Fmt.method(loan.method)})")
+            KV(t("จำนวนงวด", "Installments"), "${loan.periods}")
+            KV(t("เริ่มสัญญา", "Start"), Fmt.date(loan.startDay))
+            KV(t("ครบกำหนดสุดท้าย", "Last due"), Fmt.date(sum.states.last().inst.due))
+            KV(t("ค่าปรับผิดนัด", "Late penalty"), "${loan.penaltyPct.stripTrailingZeros().toPlainString()}% " + t("ต่อวัน", "per day"))
+            KV(t("ค่าธรรมเนียม", "Fee"), Fmt.money(loan.fee))
+            Store.collaterals.filter { it.loanId == loan.id }.forEach { KV(t("หลักประกัน", "Collateral"), "${Fmt.collType(it.type)} ${it.regNo}".trim()) }
+            KV(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), Fmt.money(sum.total), P.dark)
+        }
+        Gap(10)
+        Txt(t("ผู้ให้กู้และผู้กู้ลงชื่อบนเอกสาร PDF ที่พิมพ์ออกมา", "Both parties sign the printed PDF"), 12, false, P.text2)
+    }
+}
+
+// ================================================================ ตารางชำระเงิน
+@Composable
+fun ScheduleScreen(loanId: String) {
+    val loan = Store.loan(loanId)
+    val debtor = loan?.let { Store.debtor(it.debtorId) }
+    if (loan == null || debtor == null) { Page(t("ตารางชำระ", "Schedule")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
+    val sum = Calc.summary(loan, Store.payments.toList())
+    val savePdf = rememberPdfSaver()
+    val next = sum.nextUnpaid
+    Page(t("ตารางชำระเงิน", "Payment schedule"), right = "PDF", onRight = { savePdf("contract-${loan.id}.pdf", Docs.contract(loan, debtor)) }, bottom = {
+        Box(Modifier.padding(12.dp)) {
+            if (next != null) PBtn(t("รับเงินงวดที่ ${next.inst.no}", "Receive installment ${next.inst.no}"), { Nav.push(Screen.Receive(loan.id, next.inst.no)) }, Modifier.fillMaxWidth())
+            else Txt(t("ชำระครบแล้ว", "Fully paid"), 16, true, P.blue, Modifier.fillMaxWidth(), TextAlign.Center)
+        }
+    }) {
+        Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(P.light).padding(14.dp)) {
+            Txt(debtor.name + " · " + loan.id.uppercase(), 15, true, P.dark)
+            val paidCount = sum.states.count { it.isPaid }
+            Txt(t("ชำระแล้ว $paidCount/${loan.periods} งวด · คงค้าง ${Fmt.money(sum.outstanding)}", "Paid $paidCount/${loan.periods} · outstanding ${Fmt.money(sum.outstanding)}"), 13, false, P.dark)
+            if (sum.penaltyDue.signum() > 0) Txt(t("ค่าปรับค้าง ", "Penalty due ") + Fmt.money(sum.penaltyDue), 13, true, P.red)
+        }
+        Gap(10)
+        sum.states.forEach { s ->
+            val col = when (s.kind) { 0 -> P.green; 2 -> P.blue; 3 -> P.red; else -> P.grey }
+            val label = when {
+                s.isPaid -> t("จ่ายแล้ว", "Paid")
+                s.partial && s.kind == 3 -> t("ค้าง ${s.daysOverdue} วัน (บางส่วน)", "${s.daysOverdue}d late (partial)")
+                s.kind == 3 -> t("ค้าง ${s.daysOverdue} วัน", "${s.daysOverdue}d late")
+                s.kind == 2 -> t("ครบกำหนดวันนี้", "Due today")
+                s.partial -> t("จ่ายบางส่วน", "Partial")
+                else -> t("ยังไม่ถึงกำหนด", "Upcoming")
+            }
+            Row(Modifier.card(12.dp).clickable { if (!s.isPaid || s.penaltyDue.signum() > 0) Nav.push(Screen.Receive(loan.id, s.inst.no)) }, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(col), contentAlignment = Alignment.Center) { Txt("${s.inst.no}", 16, true, Color.White) }
+                Box(Modifier.size(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Txt(t("งวดที่ ${s.inst.no} — ${Fmt.money(s.inst.amount)} บาท", "#${s.inst.no} — ${Fmt.money(s.inst.amount)} THB"), 15, true)
+                    Txt(t("ครบกำหนด ", "Due ") + Fmt.date(s.inst.due) + if (s.penaltyDue.signum() > 0) t(" · ค่าปรับ ", " · penalty ") + Fmt.money(s.penaltyDue) else "", 12, false, P.text2)
+                    if (s.partial) Txt(t("คงเหลือ ", "Left ") + Fmt.money(s.unpaid), 12, true, P.orange)
+                }
+                Txt(label, 13, true, col)
+            }
+            Gap(8)
+        }
+    }
+}
+
+// ================================================================ รับเงิน
+@Composable
+fun ReceiveScreen(loanId: String, instNo: Int) {
+    val loan = Store.loan(loanId)
+    val debtor = loan?.let { Store.debtor(it.debtorId) }
+    if (loan == null || debtor == null) { Page(t("รับเงิน", "Receive")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
+    var payDay by remember { mutableStateOf(Calc.today()) }
+    val st = Calc.states(loan, Store.payments.toList(), payDay).firstOrNull { it.inst.no == instNo }
+    if (st == null) { Page(t("รับเงิน", "Receive")) { Txt(t("ไม่พบงวด", "Installment not found"), 16) }; return }
+    val dueNow = st.unpaid + st.penaltyDue
+    var amountText by remember(payDay) { mutableStateOf(dueNow.toPlainString()) }
+    var channel by remember { mutableStateOf(0) }
+    var note by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
+    val channels = listOf(t("เงินสด", "Cash"), t("โอนเงิน", "Transfer"), t("พร้อมเพย์", "PromptPay"), t("อื่นๆ", "Other"))
+
+    Page(t("รับเงิน", "Receive payment"), bottom = {
+        Box(Modifier.padding(12.dp)) {
+            PBtn(t("บันทึกรับเงิน และออกใบเสร็จ", "Save and issue receipt"), {
+                if (done) return@PBtn
+                val amt = Calc.parseMoney(amountText)
+                when {
+                    amt == null || amt.signum() <= 0 -> toast(t("ใส่จำนวนเงินให้ถูกต้อง", "Enter a valid amount"))
+                    amt > dueNow -> toast(t("เกินยอดที่ต้องชำระ (${Fmt.money(dueNow)})", "More than the amount due (${Fmt.money(dueNow)})"))
+                    payDay > Calc.today() -> toast(t("วันที่รับเงินอยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
+                    else -> {
+                        done = true
+                        val penPart = amt.min(st.penaltyDue)
+                        val at = LocalDate.ofEpochDay(payDay).atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val pay = Payment(Store.id(), loan.id, instNo, amt, penPart, at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo())
+                        Store.addPayment(pay); Nav.replace(Screen.Receipt(pay.id))
+                    }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !done)
+        }
+    }) {
+        Column(Modifier.card()) {
+            Txt(t("งวดที่ $instNo — ", "Installment $instNo — ") + debtor.name, 16, true)
+            KV(t("ค่างวดคงค้าง", "Installment due"), Fmt.money(st.unpaid))
+            KV(t("ค่าปรับค้าง (${st.daysOverdue} วัน)", "Penalty due (${st.daysOverdue}d)"), Fmt.money(st.penaltyDue), if (st.penaltyDue.signum() > 0) P.red else P.text)
+            KV(t("รวมที่ต้องชำระ", "Total due"), Fmt.money(dueNow), P.green)
+            Txt(t("เงินที่รับจะนำไปหักค่าปรับก่อน แล้วค่อยหักค่างวด", "Payment is applied to the penalty first, then the installment"), 12, false, P.text2)
+        }
+        Gap(12)
+        DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it })
+        Field(t("จำนวนเงินที่รับ (บาท)", "Amount received (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
+        Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it }
+        Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
+    }
+}
+
+// ================================================================ ใบเสร็จ
+@Composable
+fun ReceiptScreen(paymentId: String) {
+    val p = Store.payments.firstOrNull { it.id == paymentId }
+    if (p == null) { Page(t("ใบเสร็จ", "Receipt")) { Txt(t("ไม่พบรายการ", "Not found"), 16) }; return }
+    val loan = Store.loan(p.loanId); val debtor = loan?.let { Store.debtor(it.debtorId) }
+    val savePdf = rememberPdfSaver()
+    var askVoid by remember { mutableStateOf(false) }
+    Page(t("ใบเสร็จรับเงิน", "Receipt"), right = "PDF", onRight = { savePdf("${p.receiptNo}.pdf", Docs.receipt(p, debtor, loan)) }, bottom = {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PBtn(t("บันทึก PDF", "Save PDF"), { savePdf("${p.receiptNo}.pdf", Docs.receipt(p, debtor, loan)) }, Modifier.weight(1f))
+            PBtn(t("กลับ", "Back"), { Nav.pop() }, Modifier.weight(1f), outline = true)
+        }
+    }) {
+        Column(Modifier.card(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(64.dp).clip(CircleShape).background(if (p.voided) P.grey else P.green), contentAlignment = Alignment.Center) { Txt(if (p.voided) "×" else "✓", 32, true, Color.White) }
+            Gap(8)
+            Txt(if (p.voided) t("ยกเลิกรายการแล้ว", "Voided") else t("บันทึกรับเงินแล้ว", "Payment recorded"), 20, true, if (p.voided) P.grey else P.green)
+            Txt(t("เลขที่ ", "No. ") + p.receiptNo, 12, false, P.text2); Gap(10)
+            KV(t("ลูกหนี้", "Debtor"), debtor?.name ?: "-")
+            KV(t("งวดที่", "Installment"), "${p.instNo}" + (loan?.let { " / ${it.periods}" } ?: ""))
+            KV(t("จำนวนเงิน", "Amount"), Fmt.money(p.amount) + t(" บาท", " THB"), P.green)
+            KV(t("  เป็นค่าปรับ", "  of which penalty"), Fmt.money(p.penaltyPart), bold = false)
+            KV(t("วันที่ เวลา", "Date / time"), Fmt.dateTime(p.at))
+            KV(t("ช่องทาง", "Channel"), p.channel)
+            if (loan != null) KV(t("ยอดค้างคงเหลือของสัญญา", "Contract balance"), Fmt.money(Calc.summary(loan, Store.payments.toList()).outstanding))
+            KV(t("ผู้บันทึก", "Recorded by"), p.by)
+            if (p.note.isNotBlank()) KV(t("หมายเหตุ", "Notes"), p.note, bold = false)
+        }
+        if (!p.voided) { Gap(12); PBtn(t("ยกเลิกรายการนี้ (บันทึกผิด)", "Void this payment (entered by mistake)"), { askVoid = true }, Modifier.fillMaxWidth(), P.red, outline = true) }
+    }
+    if (askVoid) Confirm(t("ยกเลิกรายการรับเงิน?", "Void this payment?"), t("รายการจะไม่นับในยอด แต่ยังเก็บไว้ในประวัติและ Audit Log ไม่สามารถกู้คืนได้", "It will no longer count, but stays in the history and audit log. This cannot be undone."),
+        t("ยกเลิกรายการ", "Void"), { askVoid = false; Store.voidPayment(p.id) }, { askVoid = false })
+}

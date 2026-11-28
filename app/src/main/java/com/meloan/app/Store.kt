@@ -1,0 +1,113 @@
+package com.meloan.app
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateListOf
+import java.io.File
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * ที่เก็บข้อมูลในเครื่อง: ไฟล์ JSON ใน files/data/ บันทึกผ่าน SafeWrite เท่านั้น (ไฟล์ชั่วคราว .tmp แล้ว rename, สำรอง .bak)
+ * ข้อมูลของแอปไม่ส่งออกนอกเครื่องเอง
+ */
+object Store {
+    val debtors = mutableStateListOf<Debtor>()
+    val loans = mutableStateListOf<Loan>()
+    val payments = mutableStateListOf<Payment>()
+    val collaterals = mutableStateListOf<Collateral>()
+    val contacts = mutableStateListOf<ContactLog>()
+    val audit = mutableStateListOf<AuditEntry>()
+    private lateinit var dir: File
+    lateinit var mediaDir: File
+        private set
+
+    fun id(): String = UUID.randomUUID().toString().take(12)
+
+    fun load(ctx: Context) {
+        dir = File(ctx.filesDir, "data"); dir.mkdirs()
+        mediaDir = File(ctx.filesDir, "media"); mediaDir.mkdirs()
+        SafeWrite.read(File(dir, "debtors.json")) { Json.parse(it, Json::debtorOf) }?.let { debtors.addAll(it) }
+        SafeWrite.read(File(dir, "loans.json")) { Json.parse(it, Json::loanOf) }?.let { loans.addAll(it) }
+        SafeWrite.read(File(dir, "payments.json")) { Json.parse(it, Json::paymentOf) }?.let { payments.addAll(it) }
+        SafeWrite.read(File(dir, "collaterals.json")) { Json.parse(it, Json::collateralOf) }?.let { collaterals.addAll(it) }
+        SafeWrite.read(File(dir, "contacts.json")) { Json.parse(it, Json::contactOf) }?.let { contacts.addAll(it) }
+        SafeWrite.read(File(dir, "audit.json")) { Json.parse(it, Json::auditOf) }?.let { audit.addAll(it) }
+        Storage.sweepTemp(ctx)
+    }
+
+    fun dataDir(): File = dir
+
+    private fun saveDebtors() { val c = debtors.toList(); SafeWrite.later(File(dir, "debtors.json"), true) { Json.arr(c, Json::debtor) } }
+    private fun saveLoans() { val c = loans.toList(); SafeWrite.later(File(dir, "loans.json"), true) { Json.arr(c, Json::loan) } }
+    private fun savePayments() { val c = payments.toList(); SafeWrite.later(File(dir, "payments.json"), true) { Json.arr(c, Json::payment) } }
+    private fun saveCollaterals() { val c = collaterals.toList(); SafeWrite.later(File(dir, "collaterals.json"), true) { Json.arr(c, Json::collateral) } }
+    private fun saveContacts() { val c = contacts.toList(); SafeWrite.later(File(dir, "contacts.json"), true) { Json.arr(c, Json::contact) } }
+    private fun saveAudit() { val c = audit.toList(); SafeWrite.later(File(dir, "audit.json"), true) { Json.arr(c, Json::audit) } }
+
+    /** ประวัติการแก้ไข (Audit Log) ห้ามใส่ยอดเงินหรือเลขบัตร ใส่แค่ว่าทำอะไรกับรายการไหน */
+    fun log(action: String) {
+        audit.add(AuditEntry(System.currentTimeMillis(), App.prefs.ownerName.value, action))
+        while (audit.size > 2000) audit.removeAt(0)
+        saveAudit()
+    }
+
+    fun debtor(id: String): Debtor? = debtors.firstOrNull { it.id == id }
+    fun loan(id: String): Loan? = loans.firstOrNull { it.id == id }
+    fun loansOf(debtorId: String): List<Loan> = loans.filter { it.debtorId == debtorId }
+
+    fun saveDebtor(d: Debtor, isNew: Boolean) {
+        val i = debtors.indexOfFirst { it.id == d.id }
+        if (i >= 0) debtors[i] = d else debtors.add(d)
+        saveDebtors(); log(if (isNew) "เพิ่มลูกหนี้ ${d.id}" else "แก้ข้อมูลลูกหนี้ ${d.id}")
+    }
+
+    /** ลบลูกหนี้ได้เฉพาะที่ไม่มีสัญญา (กันข้อมูลการเงินหาย) */
+    fun deleteDebtor(id: String): Boolean {
+        if (loans.any { it.debtorId == id }) return false
+        val d = debtor(id) ?: return false
+        debtors.remove(d); saveDebtors(); log("ลบลูกหนี้ $id")
+        if (d.photo.isNotBlank()) Storage.deleteMedia(d.photo)
+        return true
+    }
+
+    fun addLoan(l: Loan) { loans.add(l); saveLoans(); log("สร้างสัญญา ${l.id} ของลูกหนี้ ${l.debtorId}") }
+
+    fun nextReceiptNo(): String {
+        val year = LocalDate.now().year + 543
+        val n = payments.count { it.receiptNo.startsWith("RC-$year-") } + 1
+        return "RC-$year-" + n.toString().padStart(4, '0')
+    }
+
+    fun addPayment(p: Payment) { payments.add(p); savePayments(); log("รับเงิน ${p.receiptNo} สัญญา ${p.loanId} งวด ${p.instNo}") }
+
+    fun voidPayment(id: String) {
+        val i = payments.indexOfFirst { it.id == id }; if (i < 0) return
+        payments[i] = payments[i].copy(voided = true); savePayments(); log("ยกเลิกรายการรับเงิน ${payments[i].receiptNo}")
+    }
+
+    fun saveCollateral(c: Collateral, isNew: Boolean) {
+        val i = collaterals.indexOfFirst { it.id == c.id }
+        if (i >= 0) collaterals[i] = c else collaterals.add(c)
+        saveCollaterals(); log(if (isNew) "เพิ่มหลักประกัน ${c.id}" else "แก้หลักประกัน ${c.id}")
+    }
+
+    fun addContact(c: ContactLog) { contacts.add(c); saveContacts(); log("บันทึกการติดต่อลูกหนี้ ${c.debtorId}") }
+
+    fun summaryOf(loan: Loan) = Calc.summary(loan, payments)
+
+    /** ภาพรวมรายลูกหนี้ */
+    class DebtorView(val debtor: Debtor, val sums: List<Calc.LoanSummary>) {
+        val outstanding: BigDecimal get() = sums.fold(Calc.ZERO) { a, s -> a + s.outstanding }
+        val overdue: BigDecimal get() = sums.fold(Calc.ZERO) { a, s -> a + s.overdueAmount }
+        val dueToday: BigDecimal get() = sums.fold(Calc.ZERO) { a, s -> a + s.dueTodayAmount }
+        val maxDays: Int get() = sums.maxOfOrNull { it.maxDaysOverdue } ?: 0
+        val risk: Int get() = Calc.risk(maxDays)
+        val nextDue: Long? get() = sums.mapNotNull { it.nextUnpaid?.inst?.due }.minOrNull()
+        val hasLoans: Boolean get() = sums.isNotEmpty()
+        val allPaid: Boolean get() = sums.isNotEmpty() && sums.all { it.closed }
+    }
+
+    fun view(d: Debtor): DebtorView = DebtorView(d, loansOf(d.id).map { summaryOf(it) })
+    fun views(): List<DebtorView> = debtors.map { view(it) }
+}

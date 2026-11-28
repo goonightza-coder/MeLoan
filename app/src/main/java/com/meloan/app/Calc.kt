@@ -1,0 +1,140 @@
+package com.meloan.app
+
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** การคำนวณเงินทั้งหมดใช้ BigDecimal ปัด half-up ที่ 2 ตำแหน่ง ห้ามใช้ Double กับเงิน */
+object Calc {
+    private val MC = MathContext(30, RoundingMode.HALF_UP)
+    private val HUNDRED = BigDecimal(100)
+    val ZERO: BigDecimal = BigDecimal.ZERO.setScale(2)
+
+    fun r2(x: BigDecimal): BigDecimal = x.setScale(2, RoundingMode.HALF_UP)
+
+    data class Inst(val no: Int, val due: Long, val principal: BigDecimal, val interest: BigDecimal, val fee: BigDecimal) {
+        val amount: BigDecimal get() = principal + interest + fee
+    }
+
+    fun dueDay(l: Loan, k: Int): Long {
+        val s = LocalDate.ofEpochDay(l.startDay)
+        return (if (l.freq == 1) s.plusWeeks(k.toLong()) else s.plusMonths(k.toLong())).toEpochDay()
+    }
+
+    /** ตารางงวด: งวดที่ 1 รวมค่าธรรมเนียมไว้ด้วย ผลรวมเงินต้นของทุกงวดเท่ากับเงินต้นเป๊ะ */
+    fun schedule(l: Loan): List<Inst> {
+        val n = l.periods.coerceAtLeast(1)
+        val p = r2(l.principal)
+        val r = l.ratePct.divide(HUNDRED, MC)
+        val out = ArrayList<Inst>()
+        var balance = p
+        if (l.method == 1 && r.signum() > 0) {
+            val pow = BigDecimal.ONE.add(r).pow(n, MC)
+            val pmt = r2(p.multiply(r, MC).divide(BigDecimal.ONE.subtract(BigDecimal.ONE.divide(pow, MC), MC), MC))
+            for (k in 1..n) {
+                val interest = r2(balance.multiply(r, MC))
+                val prin = if (k == n) balance else (pmt - interest).min(balance)
+                out.add(Inst(k, dueDay(l, k), prin, interest, if (k == 1) r2(l.fee) else ZERO))
+                balance -= prin
+            }
+        } else {
+            val each = r2(p.divide(BigDecimal(n), MC))
+            val interestEach = if (l.method == 1) ZERO else r2(p.multiply(r, MC))
+            for (k in 1..n) {
+                val prin = if (k == n) balance else each
+                out.add(Inst(k, dueDay(l, k), prin, interestEach, if (k == 1) r2(l.fee) else ZERO))
+                balance -= prin
+            }
+        }
+        return out
+    }
+
+    fun today(): Long = LocalDate.now().toEpochDay()
+    fun dayOf(millis: Long): Long = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+
+    class InstState(val loan: Loan, val inst: Inst, val paidInst: BigDecimal, val penaltyPaid: BigDecimal, val penaltyAccrued: BigDecimal, val today: Long) {
+        val unpaid: BigDecimal get() = (inst.amount - paidInst).max(ZERO)
+        val isPaid: Boolean get() = unpaid.signum() <= 0
+        val daysOverdue: Int get() = if (isPaid) 0 else (today - inst.due).toInt().coerceAtLeast(0)
+        val penaltyDue: BigDecimal get() = (penaltyAccrued - penaltyPaid).max(ZERO)
+        /** 0 จ่ายแล้ว  1 ยังไม่ถึงกำหนด  2 ครบกำหนดวันนี้  3 เกินกำหนด */
+        val kind: Int get() = when { isPaid -> 0; inst.due > today -> 1; inst.due == today -> 2; else -> 3 }
+        val partial: Boolean get() = !isPaid && paidInst.signum() > 0
+    }
+
+    /** ค่าปรับ = ยอดงวดที่ยังไม่จ่าย x % ต่อวัน x จำนวนวันที่เกินกำหนด คิดเป็นช่วงตามวันที่รับเงินจริงแต่ละครั้ง */
+    fun states(l: Loan, pays: List<Payment>, today: Long = today()): List<InstState> {
+        val live = pays.filter { it.loanId == l.id && !it.voided }
+        val pct = l.penaltyPct.divide(HUNDRED, MC)
+        return schedule(l).map { inst ->
+            val mine = live.filter { it.instNo == inst.no }.sortedBy { it.at }
+            var bal = inst.amount
+            var prev = inst.due
+            var accrued = ZERO
+            var paid = ZERO
+            var penPaid = ZERO
+            for (p in mine) {
+                val day = dayOf(p.at)
+                val days = (day - maxOf(inst.due, prev)).coerceAtLeast(0)
+                if (days > 0 && bal.signum() > 0) accrued += r2(bal.multiply(pct, MC).multiply(BigDecimal(days)))
+                val part = p.amount - p.penaltyPart
+                bal = (bal - part).max(ZERO); paid += part; penPaid += p.penaltyPart
+                prev = maxOf(prev, day)
+            }
+            if (bal.signum() > 0) {
+                val days = (today - maxOf(inst.due, prev)).coerceAtLeast(0)
+                if (days > 0) accrued += r2(bal.multiply(pct, MC).multiply(BigDecimal(days)))
+            }
+            InstState(l, inst, paid, penPaid, accrued, today)
+        }
+    }
+
+    class LoanSummary(val loan: Loan, val states: List<InstState>) {
+        val total: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.inst.amount }
+        val interestTotal: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.inst.interest }
+        val received: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.paidInst }
+        val penaltyReceived: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.penaltyPaid }
+        val outstanding: BigDecimal get() = total - received
+        val overdueAmount: BigDecimal get() = states.filter { it.kind == 3 }.fold(ZERO) { a, s -> a + s.unpaid }
+        val dueTodayAmount: BigDecimal get() = states.filter { it.kind == 2 }.fold(ZERO) { a, s -> a + s.unpaid }
+        val penaltyDue: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.penaltyDue }
+        val maxDaysOverdue: Int get() = states.maxOfOrNull { it.daysOverdue } ?: 0
+        val closed: Boolean get() = states.all { it.isPaid && it.penaltyDue.signum() == 0 }
+        /** เงินต้นที่ยังไม่ได้รับคืน แบ่งตามสัดส่วนเงินต้นของแต่ละงวด */
+        val principalOutstanding: BigDecimal get() = states.fold(ZERO) { a, s ->
+            val part = if (s.inst.amount.signum() > 0) r2(s.unpaid.multiply(s.inst.principal, MC).divide(s.inst.amount, MC)) else ZERO
+            a + part
+        }
+        val nextUnpaid: InstState? get() = states.firstOrNull { !it.isPaid }
+    }
+
+    fun summary(l: Loan, pays: List<Payment>, today: Long = today()) = LoanSummary(l, states(l, pays, today))
+
+    class Stats(val lent: BigDecimal, val principalLeft: BigDecimal, val interestExpected: BigDecimal, val total: BigDecimal,
+                val received: BigDecimal, val outstanding: BigDecimal, val overdue: BigDecimal, val dueToday: BigDecimal,
+                val dueTodayCount: Int, val overdueCount: Int, val penaltyReceived: BigDecimal, val penaltyDue: BigDecimal, val loanCount: Int)
+
+    fun stats(loans: List<Loan>, pays: List<Payment>, today: Long = today()): Stats {
+        val sums = loans.map { summary(it, pays, today) }
+        fun sum(f: (LoanSummary) -> BigDecimal) = sums.fold(ZERO) { a, s -> a + f(s) }
+        fun byDebtor(f: (InstState) -> Boolean): Int = sums.flatMap { it.states }.filter(f).map { it.loan.debtorId }.toSet().size
+        return Stats(
+            lent = loans.fold(ZERO) { a, l -> a + r2(l.principal) }, principalLeft = sum { it.principalOutstanding },
+            interestExpected = sum { it.interestTotal }, total = sum { it.total }, received = sum { it.received },
+            outstanding = sum { it.outstanding }, overdue = sum { it.overdueAmount }, dueToday = sum { it.dueTodayAmount },
+            dueTodayCount = byDebtor { it.kind == 2 }, overdueCount = byDebtor { it.kind == 3 },
+            penaltyReceived = sum { it.penaltyReceived }, penaltyDue = sum { it.penaltyDue }, loanCount = loans.size)
+    }
+
+    /** ระดับความเสี่ยงของลูกหนี้จากจำนวนวันที่ค้างนานสุด: 0 ปกติ  1 เฝ้าระวัง (1-7)  2 ค้างนาน (8-30)  3 เสี่ยงสูง (>30) */
+    fun risk(maxDays: Int): Int = when { maxDays <= 0 -> 0; maxDays <= 7 -> 1; maxDays <= 30 -> 2; else -> 3 }
+
+    /** ดอกเบี้ยเทียบเป็นต่อปี (ต่อเดือน x12, ต่อสัปดาห์ x52) ใช้เตือนเรื่องเพดานตามกฎหมาย */
+    fun annualPct(ratePct: BigDecimal, freq: Int): BigDecimal = ratePct.multiply(BigDecimal(if (freq == 1) 52 else 12))
+    val LEGAL_ANNUAL_CAP: BigDecimal = BigDecimal(15)
+
+    fun parseMoney(s: String): BigDecimal? = s.replace(",", "").trim().takeIf { it.isNotEmpty() }?.let { runCatching { r2(BigDecimal(it)) }.getOrNull() }
+}

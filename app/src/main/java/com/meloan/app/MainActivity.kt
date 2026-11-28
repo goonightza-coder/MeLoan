@@ -1,0 +1,76 @@
+package com.meloan.app
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+
+/** สถานะล็อก: ล็อกเมื่อเปิดแอปใหม่ และเมื่อกลับมาหลังออกจากแอปเกิน 60 วินาที */
+object Security { var locked by mutableStateOf(false) }
+
+class MainActivity : ComponentActivity() {
+    private var stoppedAt = 0L
+    private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) Security.locked = App.prefs.hasPin
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        setContent { MeLoanTheme { Root() } }
+    }
+
+    override fun onStop() { stoppedAt = System.currentTimeMillis(); super.onStop() }
+    override fun onStart() {
+        super.onStart()
+        if (stoppedAt > 0 && App.prefs.hasPin && System.currentTimeMillis() - stoppedAt > 60_000) Security.locked = true
+    }
+}
+
+@Composable
+fun Root() {
+    val ctx = LocalContext.current
+    val secure = App.prefs.secure.value
+    LaunchedEffect(secure) {
+        val w = (ctx as? ComponentActivity)?.window
+        if (secure) w?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE) else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    if (Security.locked && App.prefs.hasPin) {
+        LockScreen { Security.locked = false }
+        return
+    }
+    BackHandler(enabled = Nav.stack.size > 1) { Nav.pop() }
+    when (val s = Nav.current) {
+        is Screen.Home -> HomeScreen()
+        is Screen.Debtors -> DebtorsScreen(s.pick)
+        is Screen.DebtorForm -> DebtorFormScreen(s.id)
+        is Screen.DebtorDetail -> DebtorDetailScreen(s.id, s.tab)
+        is Screen.LoanForm -> LoanFormScreen(s.debtorId)
+        is Screen.Contract -> ContractScreen(s.loanId)
+        is Screen.Schedule -> ScheduleScreen(s.loanId)
+        is Screen.Receive -> ReceiveScreen(s.loanId, s.instNo)
+        is Screen.Receipt -> ReceiptScreen(s.paymentId)
+        is Screen.Notifications -> NotificationsScreen()
+        is Screen.FollowUp -> FollowUpScreen()
+        is Screen.Collaterals -> CollateralsScreen()
+        is Screen.CollateralForm -> CollateralFormScreen(s.id, s.debtorId)
+        is Screen.Reports -> ReportsScreen()
+        is Screen.Settings -> SettingsScreen()
+        is Screen.StorageScreen -> StorageScreen()
+        is Screen.AuditLog -> AuditLogScreen()
+        is Screen.Diagnostics -> DiagnosticsScreen()
+    }
+    CrashLog.lastCrash?.let { CrashDialog(it) }
+}
