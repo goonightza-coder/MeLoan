@@ -69,42 +69,39 @@ fun HomeScreen() {
         val capLeft = Calc.available(Calc.capitalTotal(capList, exps), st.principalLeft)
         val profLeft = Calc.profitRemaining(loans, pays, capList, exps)
         val soft = Color(0xFFBFE8D0); val line = Color(0xFF3F8F69)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(P.dark).clickable { Nav.push(Screen.Capital) }.padding(20.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.dark).clickable { Nav.push(Screen.Capital) }.padding(horizontal = 18.dp, vertical = 14.dp)) {
             if (capList.isEmpty() && profLeft.signum() == 0) {
                 Txt(t("ยังไม่ได้ตั้งเงินทุน: แตะเพื่อใส่เงินทุนสำหรับปล่อย", "No capital yet: tap to add"), 15, true, Color.White)
             } else {
-                Txt(t("เงินรวมคงเหลือ", "Total funds left"), 14, false, soft)
-                Txt("฿ " + Fmt.money(capLeft + profLeft), 34, true, Color.White, maxLines = 1)
-                Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp).background(line))
+                Txt(t("เงินรวมคงเหลือ", "Total funds left"), 13, false, soft)
+                Txt("฿ " + Fmt.money(capLeft + profLeft), 30, true, Color.White, maxLines = 1)
+                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(line))
                 SplitRow(t("เงินต้นคงเหลือ", "Principal left"), "฿ " + Fmt.money(capLeft), Color.White,
-                    t("กำไรคงเหลือ", "Profit left"), "฿ " + Fmt.money(profLeft), Color(0xFFFFE08A), soft, line)
+                    t("กำไรคงเหลือ", "Profit left"), "฿ " + Fmt.money(profLeft), Color(0xFFFFE08A), soft, line, compact = true)
             }
         }
-        Gap(16)
+        Gap(10)
         // ---- ดอกเบี้ยที่ต้องเก็บเดือนนี้
         val mi = Calc.monthInterest(loans, pays)
         HomeLabel(t("ดอกเบี้ยที่ต้องเก็บเดือนนี้", "Interest due this month"), monthLabel)
-        Column(Modifier.softCard().padding(20.dp)) {
-            Txt("฿ " + Fmt.money(mi.total), 26, true, maxLines = 1)
-            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp).background(Color(0xFFE8EEEA)))
-            SplitRow(t("เก็บแล้ว", "Collected"), "฿ " + Fmt.money(mi.collected), P.green, t("ยังไม่ได้เก็บ", "Pending"), "฿ " + Fmt.money(mi.pending), P.orange)
+        Column(Modifier.softCard().padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Txt("฿ " + Fmt.money(mi.total), 22, true, maxLines = 1)
+            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0xFFE8EEEA)))
+            SplitRow(t("เก็บแล้ว", "Collected"), "฿ " + Fmt.money(mi.collected), P.green, t("ยังไม่ได้เก็บ", "Pending"), "฿ " + Fmt.money(mi.pending), P.orange, compact = true)
         }
-        Gap(16)
+        Gap(10)
         // ---- ต้องเก็บวันนี้ / ค้างชำระ
         HomeLabel(t("ติดตามเงิน", "Collections"))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DueTile(t("ต้องเก็บวันนี้", "Due today"), st.dueTodayCount, st.dueToday, P.blue, Color(0xFFE8F1FC), Modifier.weight(1f))
             DueTile(t("ค้างชำระ", "Overdue"), st.overdueCount, st.overdue, P.red, Color(0xFFFDECEC), Modifier.weight(1f))
         }
-        Gap(16)
+        Gap(10)
         // ---- รายจ่ายเดือนนี้
         HomeLabel(t("รายจ่ายเดือนนี้", "Expenses this month"), monthLabel)
-        Row(Modifier.softCard().clickable { Nav.push(Screen.Expenses) }.padding(20.dp), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Txt(t("รวมรายจ่าย", "Total spent"), 13, false, P.text2); Gap(2)
-                Txt("฿ " + Fmt.money(Calc.expenseSum(Calc.expensesOfMonth(exps, YearMonth.now()))), 22, true, P.red, maxLines = 1)
-            }
-            Txt(t("ดูรายการ ›", "View ›"), 15, true, P.dark)
+        Row(Modifier.softCard().clickable { Nav.push(Screen.Expenses) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt("฿ " + Fmt.money(Calc.expenseSum(Calc.expensesOfMonth(exps, YearMonth.now()))), 20, true, P.red, Modifier.weight(1f), maxLines = 1)
+            Txt(t("ดูรายการ ›", "View ›"), 14, true, P.dark)
         }
     }
     if (menu) {
@@ -122,18 +119,18 @@ fun HomeScreen() {
 
 @Composable
 private fun HomeLabel(title: String, right: String? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Txt(title, 14, true, P.text2, Modifier.weight(1f), maxLines = 1)
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(title, 13, true, P.text2, Modifier.weight(1f), maxLines = 1)
         if (right != null) Txt(right, 13, false, P.text2)
     }
 }
 
 @Composable
 private fun DueTile(label: String, count: Int, amount: BigDecimal, color: Color, bg: Color, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(bg).clickable { Nav.push(Screen.FollowUp) }.padding(16.dp)) {
-        Txt(label, 14, true, color, maxLines = 1); Gap(10)
-        Txt("฿ " + Fmt.money(amount), 20, true, maxLines = 1); Gap(4)
-        Txt("$count " + t("ราย", "people"), 13, false, P.text2)
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(bg).clickable { Nav.push(Screen.FollowUp) }.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Txt(label, 13, true, color, maxLines = 1); Gap(4)
+        Txt("฿ " + Fmt.money(amount), 19, true, maxLines = 1)
+        Txt("$count " + t("ราย", "people"), 12, false, P.text2)
     }
 }
 

@@ -56,11 +56,12 @@ else listOf("มกราคม", "กุมภาพันธ์", "มีน�
 fun Modifier.softCard(): Modifier = this.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, Border, RoundedCornerShape(18.dp))
 
 @Composable
-fun SplitRow(l1: String, v1: String, c1: Color, l2: String, v2: String, c2: Color, labelColor: Color = P.text2, line: Color = Divider) {
-    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-        Column(Modifier.weight(1f)) { Txt(l1, 13, false, labelColor, maxLines = 1); Gap(2); Txt(v1, 17, true, c1, maxLines = 1) }
-        Box(Modifier.width(1.dp).padding(vertical = 2.dp).background(line).height(40.dp))
-        Column(Modifier.weight(1f).padding(start = 20.dp)) { Txt(l2, 13, false, labelColor, maxLines = 1); Gap(2); Txt(v2, 17, true, c2, maxLines = 1) }
+fun SplitRow(l1: String, v1: String, c1: Color, l2: String, v2: String, c2: Color, labelColor: Color = P.text2, line: Color = Divider, compact: Boolean = false) {
+    val ls = if (compact) 12 else 13; val vs = if (compact) 16 else 17
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Txt(l1, ls, false, labelColor, maxLines = 1); Gap(if (compact) 0 else 2); Txt(v1, vs, true, c1, maxLines = 1) }
+        Box(Modifier.width(1.dp).background(line).height(if (compact) 34.dp else 40.dp))
+        Column(Modifier.weight(1f).padding(start = 16.dp)) { Txt(l2, ls, false, labelColor, maxLines = 1); Gap(if (compact) 0 else 2); Txt(v2, vs, true, c2, maxLines = 1) }
     }
 }
 
