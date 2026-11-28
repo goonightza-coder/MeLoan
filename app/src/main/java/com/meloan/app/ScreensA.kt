@@ -113,7 +113,7 @@ fun HomeScreen() {
     val loans = Store.loans.toList(); val pays = Store.payments.toList()
     val st = Calc.stats(loans, pays)
     var menu by remember { mutableStateOf(false) }
-    Page("MeLoan", back = false, nav = 0, bottom = { Fab { menu = true } }) {
+    Page("MeLoan", back = false, nav = 0, fab = { menu = true }) {
         if (!App.prefs.hasPin) {
             Txt(t("ยังไม่ได้ตั้ง PIN: แตะเพื่อตั้งค่าความปลอดภัย", "No PIN set: tap to secure the app"), 14, true, P.orange,
                 Modifier.card().clickable { Nav.tab(Screen.Settings) }); Gap(10)
@@ -200,7 +200,7 @@ fun DebtorsScreen(pick: Boolean) {
             when (f) { 1 -> v.overdue.signum() > 0; 2 -> v.allPaid; else -> true }
     }
     Page(if (pick) t("เลือกลูกหนี้", "Pick a debtor") else t("รายชื่อลูกหนี้", "Debtors"), back = pick, nav = if (pick) null else 1,
-        bottom = { if (!pick) Fab { Nav.push(Screen.DebtorForm(null)) } }) {
+        fab = if (pick) null else ({ Nav.push(Screen.DebtorForm(null)) })) {
         Field(t("ค้นหาชื่อหรือเบอร์", "Search name or phone"), q, { q = it })
         Chips(listOf(t("ทั้งหมด (${all.size})", "All (${all.size})"), t("ค้างชำระ ($nOver)", "Overdue ($nOver)"), t("จ่ายครบ ($nPaid)", "Paid off ($nPaid)")), f) { f = it }
         if (list.isEmpty()) Txt(t("ยังไม่มีรายชื่อ กด + เพื่อเพิ่ม", "No debtors yet, tap + to add"), 15, false, P.text2, Modifier.padding(24.dp).fillMaxWidth(), TextAlign.Center)

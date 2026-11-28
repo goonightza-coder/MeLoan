@@ -123,7 +123,7 @@ fun Modifier.card(pad: Dp = 16.dp): Modifier = this.fillMaxWidth().clip(RoundedC
 
 @Composable
 fun Page(title: String, back: Boolean = true, right: String? = null, onRight: (() -> Unit)? = null, nav: Int? = null,
-         bottom: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+         bottom: (@Composable () -> Unit)? = null, fab: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(P.bg)) {
         Row(Modifier.fillMaxWidth().background(P.dark).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (back) Txt("‹", 30, true, Color.White, Modifier.width(44.dp).clickable { Nav.pop() }, TextAlign.Center)
@@ -132,7 +132,10 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
             if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)
             else Spacer(Modifier.width(60.dp))
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), content = content)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (fab != null) 88.dp else 12.dp), content = content)
+            if (fab != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp).size(56.dp).clip(CircleShape).background(P.green).clickable { fab() }, contentAlignment = Alignment.Center) { Txt("+", 30, true, Color.White) }
+        }
         bottom?.invoke()
         if (nav != null) BottomNav(nav)
     }

@@ -129,7 +129,7 @@ fun CollateralsScreen() {
     var f by remember { mutableStateOf(0) }
     val opts = listOf(t("ทั้งหมด", "All")) + Fmt.collTypes.map { Fmt.collType(it) }
     val list = Store.collaterals.filter { f == 0 || it.type == Fmt.collTypes[f - 1] }
-    Page(t("หลักประกัน", "Collateral"), bottom = { Fab { Nav.push(Screen.CollateralForm(null, null)) } }) {
+    Page(t("หลักประกัน", "Collateral"), fab = { Nav.push(Screen.CollateralForm(null, null)) }) {
         Chips(opts, f) { f = it }
         if (list.isEmpty()) Txt(t("ยังไม่มีหลักประกัน กด + เพื่อเพิ่ม", "No collateral yet, tap +"), 15, false, P.text2, Modifier.fillMaxWidth().padding(24.dp), TextAlign.Center)
         list.forEach { c ->
