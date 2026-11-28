@@ -42,7 +42,6 @@ fun LoanFormScreen(debtorId: String) {
     var periods by remember { mutableStateOf(App.prefs.defaultPeriods.value) }
     var start by remember { mutableStateOf(Calc.today()) }
     var fee by remember { mutableStateOf("0") }
-    var pen by remember { mutableStateOf(App.prefs.defaultPenalty.value) }
     var note by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
 
@@ -50,9 +49,8 @@ fun LoanFormScreen(debtorId: String) {
     val r = rate.toBigDecimalOrNull()
     val n = periods.toIntOrNull()
     val feeV = Calc.parseMoney(fee) ?: Calc.ZERO
-    val penV = pen.toBigDecimalOrNull()
-    val valid = p != null && p.signum() > 0 && r != null && r.signum() >= 0 && n != null && n in 1..360 && penV != null && penV.signum() >= 0
-    val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, Calc.periodRate(r!!, freq), method, n!!, freq, start, feeV, penV!!, note, 0L, method == 2 && upfront) else null
+    val valid = p != null && p.signum() > 0 && r != null && r.signum() >= 0 && n != null && n in 1..360
+    val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, Calc.periodRate(r!!, freq), method, n!!, freq, start, feeV, Calc.ZERO, note, 0L, method == 2 && upfront) else null
     val preview = draft?.let { Calc.schedule(it) }
 
     Page(t("สร้างรายการปล่อยเงิน", "New loan"), bottom = {
@@ -84,7 +82,6 @@ fun LoanFormScreen(debtorId: String) {
         Field(t("จำนวนงวด", "Installments"), periods, { periods = it.filter { c -> c.isDigit() } }, KeyboardType.Number)
         DateField(t("วันเริ่มสัญญา", "Start date"), start, { start = it })
         Field(t("ค่าธรรมเนียม (บาท, บวกในงวดที่ 1)", "Fee (THB, added to installment 1)"), fee, { fee = it }, KeyboardType.Decimal)
-        Field(t("ค่าปรับผิดนัด (% ต่อวัน ของยอดงวดที่ค้าง)", "Late penalty (% per day of overdue installment)"), pen, { pen = it }, KeyboardType.Decimal)
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
 
         val capNow = Calc.capitalTotal(Store.capital.toList())
@@ -138,7 +135,6 @@ fun ContractScreen(loanId: String) {
             if (loan.method == 2 && loan.upfront) KV(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
             KV(t("เริ่มสัญญา", "Start"), Fmt.date(loan.startDay))
             KV(t("ครบกำหนดสุดท้าย", "Last due"), Fmt.date(sum.states.last().inst.due))
-            KV(t("ค่าปรับผิดนัด", "Late penalty"), "${loan.penaltyPct.stripTrailingZeros().toPlainString()}% " + t("ต่อวัน", "per day"))
             KV(t("ค่าธรรมเนียม", "Fee"), Fmt.money(loan.fee))
             Store.collaterals.filter { it.loanId == loan.id }.forEach { KV(t("หลักประกัน", "Collateral"), "${Fmt.collType(it.type)} ${it.regNo}".trim()) }
             KV(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), Fmt.money(sum.total), P.dark)
@@ -167,7 +163,6 @@ fun ScheduleScreen(loanId: String) {
             Txt(debtor.name + " · " + loan.id.uppercase(), 15, true, P.dark)
             val paidCount = sum.states.count { it.isPaid }
             Txt(t("ชำระแล้ว $paidCount/${loan.periods} งวด · คงค้าง ${Fmt.money(sum.outstanding)}", "Paid $paidCount/${loan.periods} · outstanding ${Fmt.money(sum.outstanding)}"), 13, false, P.dark)
-            if (sum.penaltyDue.signum() > 0) Txt(t("ค่าปรับค้าง ", "Penalty due ") + Fmt.money(sum.penaltyDue), 13, true, P.red)
         }
         Gap(10)
         sum.states.forEach { s ->
@@ -234,9 +229,7 @@ fun ReceiveScreen(loanId: String, instNo: Int) {
         Column(Modifier.card()) {
             Txt(t("งวดที่ $instNo — ", "Installment $instNo — ") + debtor.name, 16, true)
             KV(t("ค่างวดคงค้าง", "Installment due"), Fmt.money(st.unpaid))
-            KV(t("ค่าปรับค้าง (${st.daysOverdue} วัน)", "Penalty due (${st.daysOverdue}d)"), Fmt.money(st.penaltyDue), if (st.penaltyDue.signum() > 0) P.red else P.text)
             KV(t("รวมที่ต้องชำระ", "Total due"), Fmt.money(dueNow), P.green)
-            Txt(t("เงินที่รับจะนำไปหักค่าปรับก่อน แล้วค่อยหักค่างวด", "Payment is applied to the penalty first, then the installment"), 12, false, P.text2)
         }
         Gap(12)
         DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it })
@@ -268,7 +261,7 @@ fun ReceiptScreen(paymentId: String) {
             KV(t("ลูกหนี้", "Debtor"), debtor?.name ?: "-")
             KV(t("งวดที่", "Installment"), "${p.instNo}" + (loan?.let { " / ${it.periods}" } ?: ""))
             KV(t("จำนวนเงิน", "Amount"), Fmt.money(p.amount) + t(" บาท", " THB"), P.green)
-            KV(t("  เป็นค่าปรับ", "  of which penalty"), Fmt.money(p.penaltyPart), bold = false)
+            if (p.penaltyPart.signum() > 0) KV(t("  เป็นค่าปรับ", "  of which penalty"), Fmt.money(p.penaltyPart), bold = false)
             KV(t("วันที่ เวลา", "Date / time"), Fmt.dateTime(p.at))
             KV(t("ช่องทาง", "Channel"), p.channel)
             if (loan != null) KV(t("ยอดค้างคงเหลือของสัญญา", "Contract balance"), Fmt.money(Calc.summary(loan, Store.payments.toList()).outstanding))

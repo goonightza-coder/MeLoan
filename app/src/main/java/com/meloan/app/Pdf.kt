@@ -101,7 +101,6 @@ object Docs {
         if (loan.method == 2 && loan.upfront) pdf.kv(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
         pdf.kv(t("เริ่มสัญญา", "Start date"), Fmt.date(loan.startDay))
         pdf.kv(t("ครบกำหนดงวดสุดท้าย", "Last due date"), Fmt.date(sum.states.last().inst.due))
-        pdf.kv(t("ค่าปรับผิดนัด", "Late penalty"), "${loan.penaltyPct.stripTrailingZeros().toPlainString()}% " + t("ต่อวัน ของยอดงวดที่ค้าง", "per day of the overdue installment"))
         pdf.kv(t("ค่าธรรมเนียม", "Fee"), m(loan.fee) + t(" บาท", " THB"))
         pdf.kv(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), m(sum.total) + t(" บาท", " THB"), true)
         Store.collaterals.filter { it.loanId == loan.id }.forEach { pdf.kv(t("หลักประกัน", "Collateral"), "${Fmt.collType(it.type)} ${it.desc} ${it.regNo}".trim().take(60)) }
@@ -127,7 +126,7 @@ object Docs {
         pdf.kv(t("วันที่ เวลา", "Date / time"), Fmt.dateTime(p.at))
         pdf.kv(t("ช่องทาง", "Channel"), p.channel)
         pdf.kv(t("เป็นค่างวด", "Installment part"), m(p.amount - p.penaltyPart) + t(" บาท", " THB"))
-        pdf.kv(t("เป็นค่าปรับ", "Penalty part"), m(p.penaltyPart) + t(" บาท", " THB"))
+        if (p.penaltyPart.signum() > 0) pdf.kv(t("เป็นค่าปรับ", "Penalty part"), m(p.penaltyPart) + t(" บาท", " THB"))
         pdf.kv(t("จำนวนเงินที่รับ", "Amount received"), m(p.amount) + t(" บาท", " THB"), true)
         if (loan != null) {
             val s = Calc.summary(loan, Store.payments)
@@ -148,12 +147,12 @@ object Docs {
         pdf.kv(t("ถึง", "To"), debtor.name)
         pdf.kv(t("สัญญา", "Contract"), loan.id.uppercase())
         pdf.section(t("งวดที่ยังไม่ชำระ", "Unpaid installments"))
-        val w = listOf(1f, 2.2f, 2.2f, 2.2f, 2f)
-        pdf.row(listOf(t("งวด", "No."), t("ครบกำหนด", "Due"), t("คงค้าง", "Unpaid"), t("ค่าปรับ", "Penalty"), t("ค้าง(วัน)", "Days")), w, true, 2)
-        sum.states.filter { !it.isPaid || it.penaltyDue.signum() > 0 }.filter { it.kind >= 2 || it.penaltyDue.signum() > 0 }.forEach {
-            pdf.row(listOf("${it.inst.no}", Fmt.date(it.inst.due), m(it.unpaid), m(it.penaltyDue), "${it.daysOverdue}"), w, false, 2)
+        val w = listOf(1f, 2.4f, 2.4f, 2f)
+        pdf.row(listOf(t("งวด", "No."), t("ครบกำหนด", "Due"), t("คงค้าง", "Unpaid"), t("ค้าง(วัน)", "Days")), w, true, 2)
+        sum.states.filter { !it.isPaid }.filter { it.kind >= 2 }.forEach {
+            pdf.row(listOf("${it.inst.no}", Fmt.date(it.inst.due), m(it.unpaid), "${it.daysOverdue}"), w, false, 2)
         }
-        val due = sum.states.filter { it.kind >= 2 }.fold(Calc.ZERO) { a, s -> a + s.unpaid + s.penaltyDue }
+        val due = sum.states.filter { it.kind >= 2 }.fold(Calc.ZERO) { a, s -> a + s.unpaid }
         pdf.gap(8f)
         pdf.kv(t("รวมที่ต้องชำระ", "Total due"), m(due) + t(" บาท", " THB"), true)
         return pdf.finish()
@@ -174,7 +173,7 @@ object Docs {
         pdf.kv(t("ได้รับแล้ว", "Received"), m(st.received))
         pdf.kv(t("ยังไม่ได้รับ", "Outstanding"), m(st.outstanding))
         pdf.kv(t("เกินกำหนด", "Overdue"), m(st.overdue))
-        pdf.kv(t("ค่าปรับที่ได้รับ", "Penalty received"), m(st.penaltyReceived))
+        if (st.penaltyReceived.signum() > 0) pdf.kv(t("ค่าปรับที่ได้รับ (รายการเก่า)", "Penalty received (old)"), m(st.penaltyReceived))
         pdf.section(t("รายคน", "By debtor"))
         val wd = listOf(3f, 1.8f, 1.4f, 1.6f, 2f)
         pdf.row(listOf(t("ลูกหนี้", "Debtor"), t("ต้น", "Principal"), t("ดอก/เดือน", "Rate/mo"), t("งวด (ค้าง)", "Inst. (late)"), t("คงค้าง", "Left")), wd, true, 1)

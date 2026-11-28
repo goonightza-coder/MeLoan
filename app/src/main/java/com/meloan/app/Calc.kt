@@ -105,10 +105,10 @@ object Calc {
         val partial: Boolean get() = !isPaid && paidInst.signum() > 0
     }
 
-    /** ค่าปรับ = ยอดงวดที่ยังไม่จ่าย x % ต่อวัน x จำนวนวันที่เกินกำหนด คิดเป็นช่วงตามวันที่รับเงินจริงแต่ละครั้ง */
+    /** ปิดค่าปรับแล้วตั้งแต่รุ่น 1.6: ไม่คิดค่าปรับใหม่เลย (pct = 0) แต่ยังนับค่าปรับที่เคยรับไปแล้วในรายการเก่า (penaltyPart) เพื่อไม่ให้ตัวเลขย้อนหลังเปลี่ยน */
     fun states(l: Loan, pays: List<Payment>, today: Long = today()): List<InstState> {
         val live = pays.filter { it.loanId == l.id && !it.voided }
-        val pct = l.penaltyPct.divide(HUNDRED, MC)
+        val pct = ZERO
         return schedule(l).map { inst ->
             val mine = live.filter { it.instNo == inst.no }.sortedBy { it.at }
             var bal = inst.amount

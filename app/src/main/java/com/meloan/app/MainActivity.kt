@@ -24,6 +24,9 @@ import androidx.compose.ui.platform.LocalContext
 /** สถานะล็อก: ล็อกเมื่อเปิดแอปใหม่ และเมื่อกลับมาหลังออกจากแอปเกิน 60 วินาที */
 object Security {
     var locked by mutableStateOf(false)
+    var needSetup by mutableStateOf(false)   // ติดตั้งใหม่ ยังไม่เคยตั้งรหัสผ่าน
+    var askBio by mutableStateOf(false)      // ถามว่าจะใช้ลายนิ้วมือไหมหลังตั้งรหัสผ่าน
+    var initialized = false
     private const val AUTH = BiometricManager.Authenticators.BIOMETRIC_WEAK
     /** เครื่องมีเซ็นเซอร์และลงทะเบียนลายนิ้วมือ/ใบหน้าไว้แล้วหรือไม่ (ระบบ Android จัดการเอง แอปไม่เก็บข้อมูลชีวมิติ) */
     fun available(ctx: Context): Boolean = runCatching { BiometricManager.from(ctx).canAuthenticate(AUTH) == BiometricManager.BIOMETRIC_SUCCESS }.getOrDefault(false)
@@ -33,7 +36,7 @@ object Security {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { Diag.count("lock.bio_ok"); onOk() }
             }
             val info = BiometricPrompt.PromptInfo.Builder().setTitle("MeLoan").setSubtitle("สแกนเพื่อปลดล็อก")
-                .setNegativeButtonText("ใช้ PIN แทน").setAllowedAuthenticators(AUTH).build()
+                .setNegativeButtonText("ใช้รหัสผ่านแทน").setAllowedAuthenticators(AUTH).build()
             BiometricPrompt(act, ContextCompat.getMainExecutor(act), cb).authenticate(info)
         }
     }
@@ -45,7 +48,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) Security.locked = App.prefs.hasPin
+        if (!Security.initialized) { Security.initialized = true; Security.locked = App.prefs.hasPin; Security.needSetup = !App.prefs.hasPin }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -66,6 +69,10 @@ fun Root() {
     LaunchedEffect(secure) {
         val w = (ctx as? ComponentActivity)?.window
         if (secure) w?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE) else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+    if (Security.needSetup) {
+        SetupScreen { Security.needSetup = false; Security.locked = false; if (Security.available(ctx)) Security.askBio = true }
+        return
     }
     if (Security.locked && App.prefs.hasPin) {
         LockScreen { Security.locked = false }
@@ -94,5 +101,6 @@ fun Root() {
         is Screen.AuditLog -> AuditLogScreen()
         is Screen.Diagnostics -> DiagnosticsScreen()
     }
+    if (Security.askBio) BioAskDialog { Security.askBio = false }
     CrashLog.lastCrash?.let { CrashDialog(it) }
 }

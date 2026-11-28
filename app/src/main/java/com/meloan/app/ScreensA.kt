@@ -40,68 +40,6 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
 
-// ================================================================ ล็อก PIN
-@Composable
-fun LockScreen(onUnlock: () -> Unit) {
-    var pin by remember { mutableStateOf("") }
-    var fails by remember { mutableStateOf(0) }
-    var until by remember { mutableStateOf(0L) }
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(until) {
-        while (System.currentTimeMillis() < until) { delay(500); now = System.currentTimeMillis() }
-        now = System.currentTimeMillis()
-    }
-    val blocked = now < until
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val canBio = App.prefs.biometric.value && Security.available(ctx)
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (canBio) (ctx as? androidx.fragment.app.FragmentActivity)?.let { Security.prompt(it, onUnlock) }
-    }
-    fun press(d: String) {
-        if (blocked || pin.length >= 6) return
-        pin += d
-        if (pin.length == 6) {
-            if (App.prefs.checkPin(pin)) { Diag.count("lock.unlock_ok"); onUnlock() }
-            else {
-                Diag.count("lock.wrong_pin"); pin = ""; fails++
-                if (fails >= 5) { fails = 0; until = System.currentTimeMillis() + 30_000; now = System.currentTimeMillis() }
-            }
-        }
-    }
-    Column(Modifier.fillMaxSize().background(P.dark).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Gap(32)
-        Box(Modifier.size(96.dp).clip(RoundedCornerShape(26.dp)).background(Color.White), contentAlignment = Alignment.Center) { Txt("ML", 34, true, P.green) }
-        Gap(14)
-        Txt("MeLoan", 28, true, Color.White)
-        Gap(6)
-        Txt(if (blocked) t("ใส่ผิดหลายครั้ง รอสักครู่", "Too many wrong tries, please wait") else t("ใส่ PIN 6 หลักเพื่อเข้าใช้งาน", "Enter your 6-digit PIN"), 15, false, Color(0xFFCDEEDD))
-        Gap(24)
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            for (i in 0 until 6) Box(Modifier.size(18.dp).clip(CircleShape).background(if (i < pin.length) Color.White else Color(0xFF2E7D55)))
-        }
-        Gap(30)
-        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9")).forEach { r ->
-            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                r.forEach { d -> Key(d) { press(d) } }
-            }
-            Gap(14)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            Box(Modifier.size(72.dp))
-            Key("0") { press("0") }
-            Key("⌫") { if (pin.isNotEmpty()) pin = pin.dropLast(1) }
-        }
-        if (canBio) { Gap(18); PBtn(t("ใช้ลายนิ้วมือ / ใบหน้า", "Use fingerprint / face"), { (ctx as? androidx.fragment.app.FragmentActivity)?.let { Security.prompt(it, onUnlock) } }, Modifier.fillMaxWidth(), outline = true, color = Color.White) }
-        Gap(24)
-        Txt(t("ลืม PIN: ข้อมูลอยู่ในเครื่องนี้ ต้องติดต่อผู้ดูแลระบบ", "Forgot PIN: data lives on this device, contact the administrator"), 12, false, Color(0xFFA9DCC0), align = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun Key(label: String, onClick: () -> Unit) {
-    Box(Modifier.size(72.dp).clip(CircleShape).background(Color(0xFF1A7A4A)).clickable { onClick() }, contentAlignment = Alignment.Center) { Txt(label, 26, true, Color.White) }
-}
-
 // ================================================================ หน้าหลัก
 @Composable
 private fun Tile(label: String, big: String, sub: String, color: Color, modifier: Modifier, onClick: (() -> Unit)? = null) {
@@ -121,7 +59,7 @@ fun HomeScreen() {
     var menu by remember { mutableStateOf(false) }
     Page("MeLoan", back = false, nav = 0, fab = { menu = true }) {
         if (!App.prefs.hasPin) {
-            Txt(t("ยังไม่ได้ตั้ง PIN: แตะเพื่อตั้งค่าความปลอดภัย", "No PIN set: tap to secure the app"), 14, true, P.orange,
+            Txt(t("ยังไม่ได้ตั้งรหัสผ่าน: แตะเพื่อตั้งค่าความปลอดภัย", "No password set: tap to secure the app"), 14, true, P.orange,
                 Modifier.card().clickable { Nav.tab(Screen.Settings) }); Gap(10)
         }
         run {
@@ -364,14 +302,12 @@ private fun DetailInfo(d: Debtor, v: Store.DebtorView) {
     }
     Gap(10)
     val principal = v.sums.fold(Calc.ZERO) { a, s -> a + s.states.fold(Calc.ZERO) { b, x -> b + x.inst.principal } }
-    val pen = v.sums.fold(Calc.ZERO) { a, s -> a + s.penaltyDue }
     val over = v.sums.flatMap { it.states }.filter { it.kind == 3 }
     Column(Modifier.card()) {
         Txt(t("ยอดค้างชำระปัจจุบัน", "Current balance"), 16, true)
         KV(t("ปล่อยทั้งหมด (ต้น)", "Principal lent"), Fmt.money(principal))
         KV(t("ยังไม่ได้รับ (ค่างวด)", "Outstanding"), Fmt.money(v.outstanding))
         KV(t("เกินกำหนด", "Overdue"), Fmt.money(v.overdue), if (v.overdue.signum() > 0) P.red else P.text)
-        KV(t("ค่าปรับค้าง", "Penalty due"), Fmt.money(pen), if (pen.signum() > 0) P.red else P.text)
         v.nextDue?.let { KV(t("ครบกำหนดถัดไป", "Next due"), Fmt.date(it)) }
         if (over.isNotEmpty()) Txt(t("ค้างมาแล้ว ${v.maxDays} วัน", "${v.maxDays} days overdue"), 14, true, P.red, Modifier.padding(top = 6.dp))
     }

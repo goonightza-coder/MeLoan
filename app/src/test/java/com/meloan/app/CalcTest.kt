@@ -63,13 +63,13 @@ class CalcTest {
         assertEquals(start + 14, w[1].due)
     }
 
-    @Test fun penaltyIsPercentPerDayOfUnpaid() {
+    @Test fun penaltyIsDisabledButOverdueStatusRemains() {
         val l = loan(p = "5000", rate = "10", n = 1)           // งวดเดียว 5000 + 500 = 5500
         val due = Calc.schedule(l)[0].due
         val st = Calc.states(l, emptyList(), due + 3)[0]
         assertEquals(bd("5500.00"), st.unpaid)
         assertEquals(3, st.daysOverdue)
-        assertEquals(bd("330.00"), st.penaltyDue)
+        assertEquals(bd("0.00"), st.penaltyDue)      // ปิดค่าปรับแล้ว (รุ่น 1.6)
         assertEquals(3, st.kind)
     }
 
@@ -88,19 +88,19 @@ class CalcTest {
         val st = Calc.states(l, listOf(pay(1, "5610", "110", due + 1)), due + 5)[0]
         assertTrue(st.isPaid)
         assertEquals(0, st.daysOverdue)
+        assertEquals(bd("110.00"), st.penaltyPaid)      // ค่าปรับที่เคยรับไว้ในรายการเก่ายังนับ
         assertEquals(bd("0.00"), st.penaltyDue)
         assertEquals(0, st.kind)
     }
 
-    @Test fun partialPaymentKeepsAccruingOnRemainder() {
+    @Test fun partialPaymentLeavesRemainderWithoutPenalty() {
         val l = loan(p = "5000", rate = "10", n = 1)           // 5500
         val due = Calc.schedule(l)[0].due
         // วันที่ครบ+1 จ่ายค่างวด 2500 (ค่าปรับค้างถึงตอนนั้น 110 ยังไม่จ่าย) แล้วถึงครบ+3
         val st = Calc.states(l, listOf(pay(1, "2500", "0", due + 1)), due + 3)[0]
         assertEquals(bd("3000.00"), st.unpaid)
         assertTrue(st.partial)
-        // 110 (วันที่ 1 จาก 5500) + 2 วัน x 3000 x 2% = 120 → 230
-        assertEquals(bd("230.00"), st.penaltyDue)
+        assertEquals(bd("0.00"), st.penaltyDue)
     }
 
     @Test fun voidedPaymentIsIgnored() {

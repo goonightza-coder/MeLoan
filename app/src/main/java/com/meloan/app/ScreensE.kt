@@ -133,7 +133,7 @@ fun CalendarScreen() {
                 }
             }
         }
-        Txt(t("ยอดในปฏิทินคือค่างวด (ต้น+ดอก+ธรรมเนียม) ไม่รวมค่าปรับ แตะรายชื่อเพื่อเปิดลูกหนี้และรับเงิน", "Amounts are installments (excl. penalties). Tap a name to open the debtor."), 11, false, P.text2, Modifier.padding(top = 8.dp))
+        Txt(t("ยอดในปฏิทินคือค่างวด (ต้น+ดอก+ธรรมเนียม) แตะรายชื่อเพื่อเปิดลูกหนี้และรับเงิน", "Amounts are installments. Tap a name to open the debtor."), 11, false, P.text2, Modifier.padding(top = 8.dp))
     }
 }
 

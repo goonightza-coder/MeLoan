@@ -124,29 +124,29 @@ private fun ReportTile(label: String, value: String, color: Color, modifier: Mod
 // ================================================================ ตั้งค่า
 @Composable
 private fun PinField(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(value = value, onValueChange = { onChange(it.filter { c -> c.isDigit() }.take(6)) }, label = { Text(label) }, singleLine = true,
-        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+    OutlinedTextField(value = value, onValueChange = { onChange(it.take(64)) }, label = { Text(label) }, singleLine = true,
+        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
 }
 
 @Composable
-private fun PinDialog(mode: String, onClose: () -> Unit) {
+private fun PinDialog(onClose: () -> Unit) {
     var cur by remember { mutableStateOf("") }; var n1 by remember { mutableStateOf("") }; var n2 by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = onClose,
-        title = { Text(when (mode) { "set" -> t("ตั้ง PIN 6 หลัก", "Set a 6-digit PIN"); "change" -> t("เปลี่ยน PIN", "Change PIN"); else -> t("ปิดการใช้ PIN", "Turn off PIN") }) },
+        title = { Text(t("เปลี่ยนรหัสผ่าน", "Change password")) },
         text = {
             Column {
-                if (mode != "set") PinField(t("PIN ปัจจุบัน", "Current PIN"), cur) { cur = it }
-                if (mode != "remove") { PinField(t("PIN ใหม่ (6 หลัก)", "New PIN (6 digits)"), n1) { n1 = it }; PinField(t("ยืนยัน PIN ใหม่", "Confirm new PIN"), n2) { n2 = it } }
+                PinField(t("รหัสผ่านปัจจุบัน", "Current password"), cur) { cur = it }
+                PinField(t("รหัสผ่านใหม่ (อย่างน้อย $MIN_PASSWORD ตัว)", "New password (min $MIN_PASSWORD)"), n1) { n1 = it }
+                PinField(t("ยืนยันรหัสผ่านใหม่", "Confirm new password"), n2) { n2 = it }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 when {
-                    mode != "set" && !App.prefs.checkPin(cur) -> toast(t("PIN ปัจจุบันไม่ถูกต้อง", "Current PIN is wrong"))
-                    mode == "remove" -> { App.prefs.clearPin(); Store.log("ปิด PIN"); onClose() }
-                    n1.length != 6 -> toast(t("PIN ต้องมี 6 หลัก", "PIN must be 6 digits"))
-                    n1 != n2 -> toast(t("PIN ไม่ตรงกัน", "PINs do not match"))
-                    else -> { App.prefs.setPin(n1); Store.log(if (mode == "set") "ตั้ง PIN" else "เปลี่ยน PIN"); toast(t("บันทึก PIN แล้ว", "PIN saved")); onClose() }
+                    !App.prefs.checkPin(cur) -> toast(t("รหัสผ่านปัจจุบันไม่ถูกต้อง", "Current password is wrong"))
+                    n1.length < MIN_PASSWORD -> toast(t("รหัสผ่านต้องมีอย่างน้อย $MIN_PASSWORD ตัว", "At least $MIN_PASSWORD characters"))
+                    n1 != n2 -> toast(t("รหัสผ่านไม่ตรงกัน", "Passwords do not match"))
+                    else -> { App.prefs.setPin(n1); Store.log("เปลี่ยนรหัสผ่าน"); toast(t("บันทึกรหัสผ่านแล้ว", "Password saved")); onClose() }
                 }
             }) { Text(t("ตกลง", "OK")) }
         },
@@ -166,7 +166,6 @@ fun SettingsScreen() {
     var company by remember { mutableStateOf(App.prefs.company.value) }
     var owner by remember { mutableStateOf(App.prefs.ownerName.value) }
     var rate by remember { mutableStateOf(App.prefs.defaultRate.value) }
-    var pen by remember { mutableStateOf(App.prefs.defaultPenalty.value) }
     var dPeriods by remember { mutableStateOf(App.prefs.defaultPeriods.value) }
     var dFreq by remember { mutableStateOf(App.prefs.defaultFreq.value) }
     var dMethod by remember { mutableStateOf(App.prefs.defaultMethod.value) }
@@ -175,25 +174,21 @@ fun SettingsScreen() {
     Page(t("ตั้งค่า", "Settings"), back = false, nav = 4) {
         Txt(t("ความปลอดภัย", "Security"), 17, true); Gap(6)
         Column(Modifier.card()) {
-            if (App.prefs.hasPin) {
-                SRow(t("PIN", "PIN"), t("เปิดอยู่", "On"))
-                SRow(t("เปลี่ยน PIN", "Change PIN"), ">") { pinMode = "change" }
-                SRow(t("ปิดการใช้ PIN", "Turn off PIN"), ">") { pinMode = "remove" }
-            } else SRow(t("ตั้ง PIN 6 หลัก", "Set a 6-digit PIN"), ">") { pinMode = "set" }
-            if (App.prefs.hasPin && Security.available(androidx.compose.ui.platform.LocalContext.current))
+            SRow(t("รหัสผ่าน", "Password"), t("ตั้งแล้ว", "Set"))
+            SRow(t("เปลี่ยนรหัสผ่าน", "Change password"), ">") { pinMode = "change" }
+            if (Security.available(androidx.compose.ui.platform.LocalContext.current))
                 SRow(t("สแกนลายนิ้วมือ / ใบหน้า", "Fingerprint / face unlock"), if (App.prefs.biometric.value) t("เปิด", "On") else t("ปิด", "Off")) { App.prefs.setBiometric(!App.prefs.biometric.value) }
             SRow(t("ซ่อนหน้าจอในรายการแอปล่าสุด/จับภาพหน้าจอ", "Hide screen in recents / screenshots"), if (App.prefs.secure.value) t("เปิด", "On") else t("ปิด", "Off")) { App.prefs.setSecure(!App.prefs.secure.value) }
             SRow(t("แสดงชื่อลูกหนี้ในการแจ้งเตือน", "Show names in notifications"), if (App.prefs.showNamesInNotice.value) t("แสดง", "Show") else t("ซ่อน", "Hide")) { App.prefs.setShowNames(!App.prefs.showNamesInNotice.value) }
             SRow(t("ประวัติการแก้ไข (Audit Log)", "Audit log"), ">") { Nav.push(Screen.AuditLog) }
         }
-        Txt(t("ยังไม่มีระบบสิทธิ์พนักงาน (รุ่นนี้เก็บข้อมูลในเครื่องเดียว) สแกนลายนิ้วมือจะแสดงเมื่อตั้ง PIN และเครื่องลงทะเบียนลายนิ้วมือไว้แล้ว", "Staff roles are not in this version. Fingerprint unlock appears once a PIN is set and a fingerprint is enrolled."), 12, false, P.text2, Modifier.padding(top = 4.dp))
+        Txt(t("ยังไม่มีระบบสิทธิ์พนักงาน (รุ่นนี้เก็บข้อมูลในเครื่องเดียว) สแกนลายนิ้วมือจะแสดงเมื่อเครื่องลงทะเบียนลายนิ้วมือไว้แล้ว", "Staff roles are not in this version. Fingerprint unlock appears once a fingerprint is enrolled."), 12, false, P.text2, Modifier.padding(top = 4.dp))
         Gap(14)
         Txt(t("บริษัทและค่าตั้งต้น", "Company & defaults"), 17, true); Gap(6)
         Column(Modifier.card()) {
             Field(t("ชื่อบริษัท (แสดงบน PDF)", "Company name (on PDFs)"), company, { company = it })
-            Field(t("ชื่อผู้บันทึก (Audit Log / ใบเสร็จ)", "Recorder name"), owner, { owner = it })
+            Field(t("ชื่อผู้ใช้ (แสดงในใบเสร็จและประวัติการแก้ไข)", "Username (shown on receipts and audit log)"), owner, { owner = it })
             Field(t("ดอกเบี้ยตั้งต้น (% ต่อเดือน)", "Default rate (% per month)"), rate, { rate = it }, KeyboardType.Decimal)
-            Field(t("ค่าปรับตั้งต้น (% ต่อวัน)", "Default penalty (% per day)"), pen, { pen = it }, KeyboardType.Decimal)
             Field(t("จำนวนงวดตั้งต้น", "Default installments"), dPeriods, { dPeriods = it.filter { c -> c.isDigit() } }, KeyboardType.Number)
             Txt(t("ความถี่ตั้งต้น", "Default frequency"), 13, false, P.text2)
             Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly"), t("รายวัน", "Daily")), dFreq) { dFreq = it }
@@ -204,8 +199,8 @@ fun SettingsScreen() {
             Txt(t("เวลาแจ้งเตือนประจำวัน", "Daily alert time"), 13, false, P.text2)
             Chips(hours.map { "%02d:00".format(it) }, hours.indexOf(App.prefs.notifyHour.value).coerceAtLeast(0)) { App.prefs.setNotifyHour(hours[it]) }
             PBtn(t("บันทึก", "Save"), {
-                if (rate.toBigDecimalOrNull() == null || pen.toBigDecimalOrNull() == null || (dPeriods.toIntOrNull() ?: 0) !in 1..360) toast(t("ตัวเลขไม่ถูกต้อง", "Invalid number"))
-                else { App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); App.prefs.setDefaults(rate.trim(), pen.trim()); App.prefs.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); toast(t("บันทึกแล้ว", "Saved")) }
+                if (rate.toBigDecimalOrNull() == null || (dPeriods.toIntOrNull() ?: 0) !in 1..360) toast(t("ตัวเลขไม่ถูกต้อง", "Invalid number"))
+                else { App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); App.prefs.setDefaults(rate.trim(), "0"); App.prefs.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); toast(t("บันทึกแล้ว", "Saved")) }
             }, Modifier.fillMaxWidth())
         }
         Gap(14)
@@ -219,7 +214,7 @@ fun SettingsScreen() {
         }
         Txt(t("ข้อมูลทั้งหมดเก็บในเครื่องนี้ ไม่ส่งออกนอกเครื่องเอง ถ้าล้างข้อมูลแอปหรือถอนการติดตั้ง ข้อมูลลูกหนี้จะหาย", "All data stays on this device. Clearing app data or uninstalling deletes it."), 12, false, P.red, Modifier.padding(top = 8.dp))
     }
-    pinMode?.let { PinDialog(it) { pinMode = null } }
+    if (pinMode != null) PinDialog { pinMode = null }
 }
 
 // ================================================================ จัดการพื้นที่
@@ -328,7 +323,7 @@ fun CapitalScreen() {
         PBtn(t("ถอนกำไร", "Withdraw profit"), { dlg = 3 }, Modifier.fillMaxWidth(), gold, outline = true)
         Gap(6)
         Txt(t("วงเงินที่ปล่อยได้ = เงินทุนคงเหลือ + กำไรคงเหลือ = ฿ ", "Lending limit = capital left + profit left = ฿ ") + Fmt.money(capLeft + profLeft), 13, true, P.dark, Modifier.padding(vertical = 6.dp))
-        Txt(t("กำไรนับเฉพาะดอกเบี้ย (รวมดอกที่หักล่วงหน้า) ไม่รวมค่าธรรมเนียมและค่าปรับ", "Profit counts interest only (incl. upfront interest), not fees or penalties."), 12, false, P.text2)
+        Txt(t("กำไรนับเฉพาะดอกเบี้ย (รวมดอกที่หักล่วงหน้า) ไม่รวมค่าธรรมเนียม", "Profit counts interest only (incl. upfront interest), not fees."), 12, false, P.text2)
         Gap(12)
         Txt(t("รายการ", "History"), 17, true); Gap(6)
         if (list.isEmpty()) Txt(t("ยังไม่มีรายการ", "Nothing yet"), 14, false, P.text2)
