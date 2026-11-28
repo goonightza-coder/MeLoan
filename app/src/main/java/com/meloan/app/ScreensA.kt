@@ -217,15 +217,22 @@ fun DebtorsScreen(pick: Boolean) {
             }
         } else if (list.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
-                TableHead(listOf(t("ลูกหนี้", "Debtor") to 2.6f, t("สัญญา", "Loans") to 1.1f, t("กำไรที่ได้", "Profit") to 1.6f, t("คงค้าง", "Left") to 1.7f))
+                val wd = listOf(2.7f, 2.1f, 1.7f, 1.5f)
+                Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 12.dp, vertical = 13.dp)) {
+                    listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("คงค้าง", "Left"), t("กำไร", "Profit")).forEachIndexed { i, h ->
+                        Txt(h, 13, true, P.dark, Modifier.weight(wd[i]), if (i <= 1) TextAlign.Start else TextAlign.End, 1)
+                    }
+                }
                 list.forEachIndexed { k, v ->
                     val (txt, col) = statusOf(v)
                     val c = if (v.allPaid) P.grey else col
-                    TableRow(k % 2 == 1, c, v.debtor.name, txt, listOf(2.6f, 1.1f, 1.6f, 1.7f), listOf(
-                        { Txt("${v.sums.size}", 15) },
-                        { Txt("+" + Fmt.money(profits[v.debtor.id] ?: Calc.ZERO), 15, true, P.green) },
-                        { Txt(Fmt.money(v.outstanding), 16, true, if (v.overdue.signum() > 0) P.red else P.text) }
-                    )) { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
+                    Row(Modifier.fillMaxWidth().background(if (k % 2 == 1) Color(0xFFF7FAF8) else Color.White).clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
+                        .padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Txt(shortName(v.debtor.name), 14, true, modifier = Modifier.weight(wd[0]), maxLines = 1)
+                        Box(Modifier.weight(wd[1])) { Txt(txt, 11, true, c, Modifier.clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.13f)).padding(horizontal = 7.dp, vertical = 3.dp), maxLines = 1) }
+                        Txt(Fmt.money(v.outstanding), 14, true, if (v.overdue.signum() > 0) P.red else P.text, Modifier.weight(wd[2]), TextAlign.End, 1)
+                        Txt("+" + Fmt.money(profits[v.debtor.id] ?: Calc.ZERO), 14, true, P.green, Modifier.weight(wd[3]), TextAlign.End, 1)
+                    }
                     if (k < list.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE1E9E4)))
                 }
             }

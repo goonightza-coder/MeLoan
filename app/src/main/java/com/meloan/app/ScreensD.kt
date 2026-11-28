@@ -76,7 +76,7 @@ fun ReportsScreen() {
     val sumLeft = sums.fold(Calc.ZERO) { a, s -> a + s.outstanding }
     val sumOver = sums.fold(Calc.ZERO) { a, s -> a + s.overdueAmount }
     val openN = sums.count { it.loan.openEnded }
-    val wts = listOf(2.5f, 1.9f, 1.5f, 1.1f, 1.2f)
+    val wts = listOf(2.7f, 2.1f, 1.5f, 1.1f, 1.3f)
     Page(t("รายงาน", "Reports"), back = false, nav = 2, bottom = {
         TotalBar(t("รวม ${rows.size} สัญญา · ${rows.map { it.debtor.id }.toSet().size} ราย", "${rows.size} loans · ${rows.map { it.debtor.id }.toSet().size} debtors"),
             t("ต้น ", "Principal ") + Fmt.money(sumPrin) + if (openN > 0) t(" · ต่อเนื่อง $openN", " · open-ended $openN") else "",
@@ -93,9 +93,9 @@ fun ReportsScreen() {
         }
         Gap(12)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
-            Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 12.dp, vertical = 12.dp)) {
-                listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("ต้น", "Principal"), t("ดอกเบี้ย", "Rate"), t("งวด", "Inst.")).forEachIndexed { i, h ->
-                    Txt(h, 12, true, P.dark, Modifier.weight(wts[i]), if (i <= 1) TextAlign.Start else TextAlign.End, 1)
+            Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 12.dp, vertical = 13.dp)) {
+                listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("ต้น (฿)", "Prin."), t("ดอก/ด.", "Rate/m"), t("งวด", "Inst.")).forEachIndexed { i, h ->
+                    Txt(h, 13, true, P.dark, Modifier.weight(wts[i]), if (i <= 1) TextAlign.Start else TextAlign.End, 1)
                 }
             }
             if (rows.isEmpty()) Txt(t("ไม่มีสัญญาในช่วงนี้", "No loans in this range"), 14, false, P.text2, Modifier.padding(16.dp))
