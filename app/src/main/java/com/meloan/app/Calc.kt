@@ -256,7 +256,7 @@ object Calc {
     fun parseMoney(s: String): BigDecimal? = s.replace(",", "").trim().takeIf { it.isNotEmpty() }?.let { runCatching { r2(BigDecimal(it)) }.getOrNull() }
 
     /** สมุดเงินเข้า-ออก: kind 0 รับชำระ, 1 เพิ่มเงินทุน (เข้า) / 2 ปล่อยกู้, 3 ถอนเงินทุน, 4 ถอนกำไร, 5 รายจ่าย (ออก)  amount เป็นบวกเมื่อเข้า ลบเมื่อออก */
-    class LedgerItem(val at: Long, val kind: Int, val amount: BigDecimal, val voided: Boolean, val loanId: String?, val payId: String?, val ref: String, val note: String) {
+    class LedgerItem(val at: Long, val kind: Int, val amount: BigDecimal, val voided: Boolean, val loanId: String?, val payId: String?, val ref: String, val note: String, val wallet: String = "") {
         val day: Long get() = dayOf(at)
         val isIn: Boolean get() = amount.signum() > 0
     }
@@ -265,12 +265,24 @@ object Calc {
 
     fun ledger(loans: List<Loan>, pays: List<Payment>, caps: List<CapitalEntry>, exps: List<Expense> = emptyList()): List<LedgerItem> {
         val out = ArrayList<LedgerItem>()
-        loans.forEach { out.add(LedgerItem(noonOf(it.startDay), 2, netDisbursed(it).negate(), false, it.id, null, it.id, it.note)) }
-        pays.forEach { out.add(LedgerItem(it.at, 0, it.amount, it.voided, it.loanId, it.id, it.receiptNo, if (it.principalPay) "คืนต้น" else "งวด ${it.instNo}")) }
-        exps.forEach { out.add(LedgerItem(it.at, 5, it.amount.negate(), it.voided, null, null, it.id, it.cat + if (it.note.isBlank()) "" else " · " + it.note)) }
-        caps.forEach { out.add(LedgerItem(it.at, when { it.kind == 1 -> 4; it.amount.signum() >= 0 -> 1; else -> 3 }, it.amount, false, null, null, it.id, it.note)) }
+        loans.forEach { out.add(LedgerItem(noonOf(it.startDay), 2, netDisbursed(it).negate(), false, it.id, null, it.id, it.note, it.wallet)) }
+        pays.forEach { out.add(LedgerItem(it.at, 0, it.amount, it.voided, it.loanId, it.id, it.receiptNo, if (it.principalPay) "คืนต้น" else "งวด ${it.instNo}", it.wallet)) }
+        exps.forEach { out.add(LedgerItem(it.at, 5, it.amount.negate(), it.voided, null, null, it.id, it.cat + if (it.note.isBlank()) "" else " · " + it.note, it.wallet)) }
+        caps.forEach { out.add(LedgerItem(it.at, when { it.kind == 1 -> 4; it.amount.signum() >= 0 -> 1; else -> 3 }, it.amount, false, null, null, it.id, it.note, it.wallet)) }
         return out.sortedByDescending { it.at }
     }
+
+    /** ยอดเงินในแต่ละกระเป๋า = เงินเข้า-ออกจริง (ledger) + โอนเข้า - โอนออก  wallet "" หรือไม่รู้จัก = กระเป๋าหลัก (ตัวแรก) */
+    fun walletBalances(wallets: List<Wallet>, led: List<LedgerItem>, trs: List<Transfer>): Map<String, BigDecimal> {
+        if (wallets.isEmpty()) return emptyMap()
+        val ids = wallets.map { it.id }.toSet(); val main = wallets.first().id
+        fun key(w: String) = if (w in ids) w else main
+        val m = LinkedHashMap<String, BigDecimal>(); wallets.forEach { m[it.id] = ZERO }
+        led.filter { !it.voided }.forEach { val k = key(it.wallet); m[k] = m[k]!! + it.amount }
+        trs.filter { !it.voided }.forEach { val f = key(it.from); val t = key(it.to); m[f] = m[f]!! - it.amount; m[t] = m[t]!! + it.amount }
+        return m
+    }
+    fun walletKey(wallets: List<Wallet>, w: String): String = if (wallets.any { it.id == w }) w else wallets.firstOrNull()?.id ?: w
 
     /** ยอดรวมเงินเข้า/ออกของรายการที่ส่งมา (ไม่นับรายการที่ยกเลิก) */
     fun ledgerIn(list: List<LedgerItem>): BigDecimal = list.filter { !it.voided && it.amount.signum() > 0 }.fold(ZERO) { a, i -> a + i.amount }

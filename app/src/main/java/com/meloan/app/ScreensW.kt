@@ -1,0 +1,223 @@
+package com.meloan.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+// ================================================================ กระเป๋าเงิน / บัญชี
+
+private val walletColors = listOf(Color(0xFF2E7D32), Color(0xFF1565C0), Color(0xFF6A1B9A), Color(0xFFEF6C00), Color(0xFF00838F), Color(0xFFAD1457))
+fun walletColor(w: Wallet): Color = walletColors[(Store.wallets.indexOfFirst { it.id == w.id }.coerceAtLeast(0)) % walletColors.size]
+fun walletTypeName(type: Int) = when (type) { 1 -> t("บัญชีธนาคาร", "Bank"); 2 -> t("อื่นๆ", "Other"); else -> t("เงินสด", "Cash") }
+
+/** กระเป๋าที่ควรเลือกตามช่องทาง: เงินสด -> กระเป๋าเงินสดตัวแรก, โอน/พร้อมเพย์ -> บัญชีธนาคารตัวแรก */
+fun walletForChannel(channel: Int, current: String): String {
+    val ws = Store.wallets
+    return when (channel) {
+        0 -> ws.firstOrNull { it.type == 0 }?.id ?: current
+        1, 2 -> ws.firstOrNull { it.type == 1 }?.id ?: ws.firstOrNull { it.type == 2 }?.id ?: current
+        else -> current
+    }
+}
+
+fun defaultWallet(): String = Store.wallets.firstOrNull()?.id ?: Store.MAIN_WALLET
+
+@Composable
+fun WalletPicker(label: String, selected: String, onSelect: (String) -> Unit) {
+    val ws = Store.wallets.toList()
+    val bal = Store.walletBalances()
+    Txt(label, 13, false, P.text2)
+    Chips(ws.map { it.name + "  ฿" + Fmt.money(bal[it.id] ?: Calc.ZERO) }, ws.indexOfFirst { it.id == Calc.walletKey(ws, selected) }.coerceAtLeast(0)) { onSelect(ws[it].id) }
+}
+
+/** แถบเล็กในหน้าหลัก: เงินอยู่ที่ไหน */
+@Composable
+fun HomeWalletStrip() {
+    val bal = Store.walletBalances()
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Store.wallets.forEach { w ->
+            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).clickable { Nav.push(Screen.WalletDetail(w.id)) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(walletColor(w)))
+                Txt("  " + w.name + "  ", 12, false, P.text2, maxLines = 1)
+                Txt("฿" + Fmt.money(bal[w.id] ?: Calc.ZERO), 13, true, maxLines = 1)
+            }
+        }
+        Txt(t("จัดการ ›", "Manage ›"), 13, true, P.green, Modifier.clickable { Nav.push(Screen.Wallets) }.padding(8.dp), maxLines = 1)
+    }
+}
+
+@Composable
+fun WalletsScreen() {
+    val bal = Store.walletBalances()
+    val total = bal.values.fold(Calc.ZERO) { a, b -> a + b }
+    Page(t("กระเป๋าเงิน", "Wallets")) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.dark).padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Txt(t("เงินรวมทุกกระเป๋า", "All wallets"), 13, false, Color(0xFFBFE8D0))
+            Txt("฿ " + Fmt.money(total), 28, true, Color.White, maxLines = 1)
+        }
+        Gap(12)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
+            Store.wallets.forEachIndexed { k, w ->
+                if (k > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE8EEEA)))
+                Row(Modifier.fillMaxWidth().clickable { Nav.push(Screen.WalletDetail(w.id)) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(walletColor(w)), contentAlignment = Alignment.Center) {
+                        Txt(if (w.type == 0) "฿" else w.name.take(1), 15, true, Color.White)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Txt(w.name, 15, true, maxLines = 1)
+                        Txt(walletTypeName(w.type) + (if (w.accNo.isNotBlank()) " · " + w.accNo else ""), 12, false, P.text2, maxLines = 1)
+                    }
+                    val b = bal[w.id] ?: Calc.ZERO
+                    Txt("฿ " + Fmt.money(b), 15, true, if (b.signum() < 0) P.red else P.text, maxLines = 1)
+                    Txt("  ›", 15, true, P.text2)
+                }
+            }
+        }
+        Gap(14)
+        PBtn(t("+ เพิ่มบัญชี / กระเป๋า", "+ Add wallet"), { Nav.push(Screen.WalletForm(null)) }, Modifier.fillMaxWidth(), outline = true); Gap(8)
+        PBtn(t("โอนระหว่างกระเป๋า", "Transfer between wallets"), { Nav.push(Screen.WalletTransfer) }, Modifier.fillMaxWidth(), enabled = Store.wallets.size > 1)
+        Gap(8)
+        Txt(t("กดที่กระเป๋าเพื่อดูรายการเข้า-ออก หรือแก้ชื่อ · ยอดติดลบสีแดง = บันทึกกระเป๋าไม่ตรงกับเงินจริง ให้โอนปรับ", "Tap a wallet for its history or to rename. Red = negative; transfer to fix."), 12, false, P.text2)
+    }
+}
+
+@Composable
+fun WalletFormScreen(id: String?) {
+    val old = remember(id) { id?.let { i -> Store.wallets.firstOrNull { it.id == i } } }
+    var type by remember { mutableStateOf(old?.type ?: 1) }
+    var name by remember { mutableStateOf(old?.name ?: "") }
+    var bank by remember { mutableStateOf(old?.bank ?: "") }
+    var acc by remember { mutableStateOf(old?.accNo ?: "") }
+    var opening by remember { mutableStateOf("") }
+    var from by remember { mutableStateOf(defaultWallet()) }
+    var done by remember { mutableStateOf(false) }
+    val bal = Store.walletBalances()
+    Page(if (old == null) t("เพิ่มบัญชี", "Add wallet") else t("แก้บัญชี", "Edit wallet"), bottom = {
+        Box(Modifier.padding(12.dp)) {
+            PBtn(t("บันทึก", "Save"), {
+                if (done) return@PBtn
+                val op = if (opening.isBlank()) Calc.ZERO else Calc.parseMoney(opening)
+                when {
+                    name.isBlank() -> toast(t("ใส่ชื่อบัญชี", "Enter a name"))
+                    Store.wallets.any { it.name == name.trim() && it.id != old?.id } -> toast(t("มีชื่อนี้แล้ว", "Name already used"))
+                    op == null || op.signum() < 0 -> toast(t("ยอดเงินไม่ถูกต้อง", "Invalid amount"))
+                    else -> {
+                        done = true
+                        if (old == null) Store.addWallet(Wallet(Store.id(), name.trim(), type, bank.trim(), acc.trim(), System.currentTimeMillis()), op, from)
+                        else Store.updateWallet(old.copy(name = name.trim(), type = type, bank = bank.trim(), accNo = acc.trim()))
+                        Nav.pop()
+                    }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !done)
+        }
+    }) {
+        Txt(t("ประเภท", "Type"), 13, false, P.text2)
+        Chips(listOf(walletTypeName(0), walletTypeName(1), walletTypeName(2)), type) { type = it }
+        Field(t("ชื่อที่แสดง", "Display name"), name, { name = it })
+        if (type == 1) Field(t("ธนาคาร", "Bank"), bank, { bank = it })
+        if (type != 0) Field(t("เลขบัญชี / เบอร์ (ไม่บังคับ)", "Account no. (optional)"), acc, { acc = it })
+        if (old == null && Store.wallets.isNotEmpty()) {
+            Field(t("ยอดเงินที่อยู่ในบัญชีนี้ตอนนี้ (บาท)", "Money in it now (THB)"), opening, { opening = it }, KeyboardType.Decimal)
+            WalletPicker(t("ย้ายมาจาก", "Moved from"), from) { from = it }
+            Txt(t("เงินรวมไม่เปลี่ยน แค่แบ่งไปอยู่บัญชีนี้ ถ้าเป็นเงินใหม่ให้บันทึกเป็น \"ใส่เงินทุน\"", "Total does not change; money is moved here. New money = add capital."), 12, false, P.orange)
+            Txt(t("คงเหลือใน ", "Left in ") + Store.walletName(from) + ": ฿" + Fmt.money((bal[Calc.walletKey(Store.wallets, from)] ?: Calc.ZERO) - (Calc.parseMoney(opening) ?: Calc.ZERO)), 12, false, P.text2)
+        }
+    }
+}
+
+@Composable
+fun WalletTransferScreen() {
+    val ws = Store.wallets.toList()
+    var from by remember { mutableStateOf(ws.firstOrNull()?.id ?: "") }
+    var to by remember { mutableStateOf(ws.getOrNull(1)?.id ?: "") }
+    var amount by remember { mutableStateOf("") }
+    var day by remember { mutableStateOf(Calc.today()) }
+    var note by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
+    Page(t("โอนระหว่างกระเป๋า", "Transfer"), bottom = {
+        Box(Modifier.padding(12.dp)) {
+            PBtn(t("บันทึกการโอน", "Save transfer"), {
+                if (done) return@PBtn
+                val v = Calc.parseMoney(amount)
+                when {
+                    from == to -> toast(t("เลือกกระเป๋าต้นทางและปลายทางให้ต่างกัน", "Pick two different wallets"))
+                    v == null || v.signum() <= 0 -> toast(t("ใส่จำนวนเงินให้ถูกต้อง", "Enter a valid amount"))
+                    day > Calc.today() -> toast(t("วันที่อยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
+                    else -> {
+                        done = true
+                        val at = LocalDate.ofEpochDay(day).atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        Store.addTransfer(Transfer(Store.id(), at, from, to, v, note.trim()))
+                        toast(t("บันทึกการโอนแล้ว", "Transfer saved")); Nav.pop()
+                    }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !done)
+        }
+    }) {
+        WalletPicker(t("จาก", "From"), from) { from = it }
+        WalletPicker(t("ไป", "To"), to) { to = it }
+        Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amount, { amount = it }, KeyboardType.Decimal)
+        DateField(t("วันที่", "Date"), day, { day = it })
+        Field(t("หมายเหตุ", "Note"), note, { note = it })
+        Txt(t("ไม่กระทบเงินรวม กำไร หรือทุน แค่ย้ายที่อยู่ของเงิน", "Does not change totals, profit or capital."), 12, false, P.text2)
+    }
+}
+
+private class WMove(val at: Long, val label: String, val sub: String, val amount: BigDecimal, val voided: Boolean, val transferId: String?)
+
+@Composable
+fun WalletDetailScreen(id: String) {
+    val w = Store.wallets.firstOrNull { it.id == id }
+    if (w == null) { Page(t("กระเป๋าเงิน", "Wallet")) { Txt(t("ไม่พบ", "Not found"), 16) }; return }
+    val ws = Store.wallets.toList()
+    val bal = Store.walletBalances()[w.id] ?: Calc.ZERO
+    var voidId by remember { mutableStateOf<String?>(null) }
+    val led = Calc.ledger(Store.loans.toList(), Store.payments.toList(), Store.capital.toList(), Store.expenses.toList())
+    val moves = ArrayList<WMove>()
+    led.filter { Calc.walletKey(ws, it.wallet) == w.id }.forEach { i ->
+        val label = when (i.kind) { 0 -> t("รับเงิน", "Received"); 1 -> t("ใส่เงินทุน", "Capital in"); 2 -> t("ปล่อยกู้", "Loan out"); 3 -> t("ถอนเงินทุน", "Capital out"); 4 -> t("ถอนกำไร", "Profit out"); else -> t("รายจ่าย", "Expense") }
+        val who = i.loanId?.let { lid -> Store.loans.firstOrNull { it.id == lid }?.let { l -> Store.debtor(l.debtorId)?.name?.let { shortName(it) } } }
+        moves.add(WMove(i.at, label, listOfNotNull(who, i.note.takeIf { it.isNotBlank() }).joinToString(" · "), i.amount, i.voided, null))
+    }
+    Store.transfers.forEach { x ->
+        val f = Calc.walletKey(ws, x.from); val to = Calc.walletKey(ws, x.to)
+        if (f == w.id) moves.add(WMove(x.at, t("โอนไป ", "To ") + Store.walletName(to), x.note, x.amount.negate(), x.voided, x.id))
+        if (to == w.id) moves.add(WMove(x.at, t("โอนจาก ", "From ") + Store.walletName(f), x.note, x.amount, x.voided, x.id))
+    }
+    Page(w.name, right = t("แก้", "Edit"), onRight = { Nav.push(Screen.WalletForm(w.id)) }) {
+        Column(Modifier.card()) {
+            Txt(walletTypeName(w.type) + (if (w.bank.isNotBlank()) " · " + w.bank else "") + (if (w.accNo.isNotBlank()) " · " + w.accNo else ""), 13, false, P.text2)
+            Txt("฿ " + Fmt.money(bal), 26, true, if (bal.signum() < 0) P.red else P.text)
+        }
+        Gap(12)
+        Txt(t("รายการเข้า-ออก", "Movements"), 16, true); Gap(6)
+        if (moves.isEmpty()) Txt(t("ยังไม่มีรายการ", "Nothing yet"), 14, false, P.text2)
+        moves.sortedByDescending { it.at }.forEach { m ->
+            Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = m.transferId != null && !m.voided) { voidId = m.transferId }, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Txt(m.label + if (m.voided) t(" (ยกเลิก)", " (void)") else "", 15, true, if (m.voided) P.text2 else P.text, maxLines = 1)
+                    Txt(Fmt.dateTime(m.at) + if (m.sub.isNotBlank()) " · " + m.sub else "", 12, false, P.text2, maxLines = 1)
+                }
+                Txt((if (m.amount.signum() >= 0) "+ ฿ " else "- ฿ ") + Fmt.money(m.amount.abs()), 15, true, if (m.voided) P.text2 else if (m.amount.signum() >= 0) P.green else P.red)
+            }
+            Gap(6)
+        }
+        Txt(t("แตะรายการโอนเพื่อยกเลิก", "Tap a transfer to void it"), 12, false, P.text2)
+    }
+    voidId?.let { vid -> Confirm(t("ยกเลิกการโอนนี้?", "Void this transfer?"), t("ยอดในกระเป๋าจะกลับเป็นเหมือนก่อนโอน", "Balances go back to before the transfer."),
+        t("ยกเลิกการโอน", "Void"), { Store.voidTransfer(vid); voidId = null }, { voidId = null }) }
+}

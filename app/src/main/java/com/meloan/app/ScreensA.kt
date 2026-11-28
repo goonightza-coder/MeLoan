@@ -80,7 +80,9 @@ fun HomeScreen() {
                     t("กำไรคงเหลือ", "Profit left"), "฿ " + Fmt.money(profLeft), Color(0xFFFFE08A), soft, line, compact = true)
             }
         }
-        Gap(10)
+        Gap(6)
+        HomeWalletStrip()
+        Gap(8)
         // ---- ดอกเบี้ยที่ต้องเก็บเดือนนี้
         val mi = Calc.monthInterest(loans, pays)
         HomeLabel(t("ดอกเบี้ยที่ต้องเก็บเดือนนี้", "Interest due this month"), monthLabel)

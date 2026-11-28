@@ -168,6 +168,7 @@ fun ExpensesScreen() {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun ExpenseFormScreen() {
+    var wallet by remember { mutableStateOf(defaultWallet()) }
     var amt by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf(Store.expenseCats.firstOrNull() ?: "อื่นๆ") }
     var day by remember { mutableStateOf(Calc.today()) }
@@ -197,6 +198,7 @@ fun ExpenseFormScreen() {
         Gap(14)
         DateField(t("วันที่", "Date"), day, { day = it })
         Field(t("บันทึก", "Note"), note, { note = it })
+        WalletPicker(t("จ่ายจากกระเป๋า", "From wallet"), wallet) { wallet = it }
         Txt(t("หักจาก", "Pay from"), 14, false, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(t("กำไรคงเหลือ", "Profit left") to profLeft, t("เงินทุน", "Capital") to capLeft).forEachIndexed { i, (lab, v) ->
@@ -215,7 +217,7 @@ fun ExpenseFormScreen() {
             else if (day > Calc.today()) toast(t("วันที่อยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
             else {
                 val atMs = LocalDate.ofEpochDay(day).atTime(java.time.LocalTime.now()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                Store.addExpense(Expense(Store.id(), atMs, v, cat, note.trim(), from))
+                Store.addExpense(Expense(Store.id(), atMs, v, cat, note.trim(), from, wallet = wallet))
                 val left = if (from == 0) profLeft else capLeft
                 if (left - v < Calc.ZERO) toast(if (from == 0) t("บันทึกแล้ว · เตือน: กำไรคงเหลือติดลบ", "Saved · profit left is negative") else t("บันทึกแล้ว · เตือน: เงินทุนคงเหลือติดลบ", "Saved · capital left is negative"))
                 else toast(t("บันทึกรายจ่ายแล้ว", "Expense saved"))
@@ -253,6 +255,7 @@ fun ReturnPrincipalScreen(loanId: String) {
     var payDay by remember { mutableStateOf(Calc.today()) }
     var amountText by remember { mutableStateOf(left.toPlainString()) }
     var channel by remember { mutableStateOf(0) }
+    var wallet by remember { mutableStateOf(walletForChannel(0, defaultWallet())) }
     var note by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
     val channels = listOf(t("เงินสด", "Cash"), t("โอนเงิน", "Transfer"), t("พร้อมเพย์", "PromptPay"), t("อื่นๆ", "Other"))
@@ -271,7 +274,7 @@ fun ReturnPrincipalScreen(loanId: String) {
                     else -> {
                         done = true
                         val at = LocalDate.ofEpochDay(payDay).atTime(java.time.LocalTime.now()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        val pay = Payment(Store.id(), loan.id, 0, amt, Calc.ZERO, at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo(payDay), principalPay = true)
+                        val pay = Payment(Store.id(), loan.id, 0, amt, Calc.ZERO, at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo(payDay), principalPay = true, wallet = wallet)
                         Store.addPayment(pay); Nav.replace(Screen.Receipt(pay.id))
                     }
                 }
@@ -290,7 +293,8 @@ fun ReturnPrincipalScreen(loanId: String) {
         Gap(10)
         DateField(t("วันที่คืนต้น", "Date"), payDay, { payDay = it })
         Field(t("จำนวนต้นที่คืน (บาท)", "Principal returned (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
-        Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it }
+        Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
+        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet) { wallet = it }
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
     }
 }

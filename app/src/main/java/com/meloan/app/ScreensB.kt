@@ -45,6 +45,7 @@ fun LoanFormScreen(debtorId: String) {
     var fee by remember { mutableStateOf("0") }
     var note by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
+    var wallet by remember { mutableStateOf(defaultWallet()) }
 
     val p = Calc.parseMoney(principal)
     val r = rate.toBigDecimalOrNull()
@@ -60,13 +61,14 @@ fun LoanFormScreen(debtorId: String) {
             PBtn(t("บันทึก และดูสัญญา", "Save and view contract"), {
                 if (saved || draft == null) return@PBtn
                 saved = true
-                val loan = draft.copy(id = Store.id(), createdAt = System.currentTimeMillis())
+                val loan = draft.copy(id = Store.id(), createdAt = System.currentTimeMillis(), wallet = wallet)
                 Store.addLoan(loan); Nav.replace(Screen.Contract(loan.id))
             }, Modifier.fillMaxWidth(), enabled = valid && !saved)
         }
     }) {
         Txt(t("ลูกหนี้: ", "Debtor: ") + (d?.name ?: "-"), 16, true); Gap(10)
         Field(t("เงินต้น (บาท)", "Principal (THB)"), principal, { principal = it }, KeyboardType.Decimal)
+        WalletPicker(t("จ่ายเงินออกจากกระเป๋า", "Pay out from wallet"), wallet) { wallet = it }
         Txt(t("ความถี่การชำระ", "Frequency"), 13, false, P.text2); Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly"), t("รายวัน", "Daily")), freq) { freq = it }
         Field(t("อัตราดอกเบี้ย (% ต่อเดือน)", "Interest rate (% per month)"), rate, { rate = it }, KeyboardType.Decimal)
         if (r != null && r.signum() >= 0) {
@@ -219,6 +221,7 @@ fun ReceiveScreen(loanId: String, instNo: Int) {
     val dueNow = st.unpaid + st.penaltyDue
     var amountText by remember(payDay) { mutableStateOf(dueNow.toPlainString()) }
     var channel by remember { mutableStateOf(0) }
+    var wallet by remember { mutableStateOf(walletForChannel(0, defaultWallet())) }
     var note by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
     val channels = listOf(t("เงินสด", "Cash"), t("โอนเงิน", "Transfer"), t("พร้อมเพย์", "PromptPay"), t("อื่นๆ", "Other"))
@@ -236,7 +239,7 @@ fun ReceiveScreen(loanId: String, instNo: Int) {
                         done = true
                         val penPart = amt.min(st.penaltyDue)
                         val at = LocalDate.ofEpochDay(payDay).atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        val pay = Payment(Store.id(), loan.id, instNo, amt, penPart, at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo(payDay))
+                        val pay = Payment(Store.id(), loan.id, instNo, amt, penPart, at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo(payDay), wallet = wallet)
                         Store.addPayment(pay); Nav.replace(Screen.Receipt(pay.id))
                     }
                 }
@@ -251,7 +254,8 @@ fun ReceiveScreen(loanId: String, instNo: Int) {
         Gap(12)
         DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it })
         Field(t("จำนวนเงินที่รับ (บาท)", "Amount received (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
-        Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it }
+        Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
+        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet) { wallet = it }
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
     }
 }

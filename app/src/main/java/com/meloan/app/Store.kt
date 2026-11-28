@@ -20,6 +20,8 @@ object Store {
     val audit = mutableStateListOf<AuditEntry>()
     val capital = mutableStateListOf<CapitalEntry>()
     val expenses = mutableStateListOf<Expense>()
+    val wallets = mutableStateListOf<Wallet>()
+    val transfers = mutableStateListOf<Transfer>()
     /** หมวดรายจ่าย: ค่าตั้งต้น + หมวดที่ผู้ใช้เพิ่มเอง (เก็บในไฟล์ expense_cats.json) */
     val expenseCats = mutableStateListOf<String>()
     val DEFAULT_CATS = listOf("ค่าอาหาร", "ค่าน้ำมัน", "ค่าจ้าง", "ค่าเช่า", "อื่นๆ")
@@ -41,6 +43,9 @@ object Store {
         SafeWrite.read(File(dir, "expenses.json")) { Json.parse(it, Json::expenseOf) }?.let { expenses.addAll(it) }
         val cats = SafeWrite.read(File(dir, "expense_cats.json")) { t -> val a = org.json.JSONArray(t); (0 until a.length()).map { a.getString(it) } }
         expenseCats.addAll(cats ?: DEFAULT_CATS)
+        SafeWrite.read(File(dir, "wallets.json")) { Json.parse(it, Json::walletOf) }?.let { wallets.addAll(it) }
+        if (wallets.isEmpty()) { wallets.add(Wallet(MAIN_WALLET, "เงินสด", 0, "", "", System.currentTimeMillis())); saveWallets() }
+        SafeWrite.read(File(dir, "transfers.json")) { Json.parse(it, Json::transferOf) }?.let { transfers.addAll(it) }
         SafeWrite.read(File(dir, "audit.json")) { Json.parse(it, Json::auditOf) }?.let { audit.addAll(it) }
         Storage.sweepTemp(ctx)
     }
@@ -54,10 +59,25 @@ object Store {
     private fun saveContacts() { val c = contacts.toList(); SafeWrite.later(File(dir, "contacts.json"), true) { Json.arr(c, Json::contact) } }
     private fun saveCapital() { val c = capital.toList(); SafeWrite.later(File(dir, "capital.json"), true) { Json.arr(c, Json::capital) } }
     /** amount เป็นบวก = ใส่เพิ่ม, ลบ = ถอนออก  (audit ไม่เก็บยอดเงิน) */
-    fun addCapital(amount: java.math.BigDecimal, note: String, kind: Int = 0, at: Long = System.currentTimeMillis()) {
-        capital.add(CapitalEntry(id(), at, amount, note, kind))
+    fun addCapital(amount: java.math.BigDecimal, note: String, kind: Int = 0, at: Long = System.currentTimeMillis(), wallet: String = "") {
+        capital.add(CapitalEntry(id(), at, amount, note, kind, wallet))
         saveCapital(); log((if (kind == 1) "ถอนกำไร" else if (amount.signum() >= 0) "ใส่เงินทุนเพิ่ม" else "ถอนเงินทุนออก") + if (Calc.dayOf(at) < Calc.today()) " (ย้อนหลัง)" else "")
     }
+    const val MAIN_WALLET = "w-cash"
+    private fun saveWallets() { val c = wallets.toList(); SafeWrite.later(File(dir, "wallets.json"), true) { Json.arr(c, Json::wallet) } }
+    private fun saveTransfers() { val c = transfers.toList(); SafeWrite.later(File(dir, "transfers.json"), true) { Json.arr(c, Json::transfer) } }
+    fun wallet(id: String): Wallet? = wallets.firstOrNull { it.id == Calc.walletKey(wallets, id) }
+    fun walletName(id: String): String = wallet(id)?.name ?: ""
+    fun walletBalances(): Map<String, java.math.BigDecimal> =
+        Calc.walletBalances(wallets.toList(), Calc.ledger(loans.toList(), payments.toList(), capital.toList(), expenses.toList()), transfers.toList())
+    /** เพิ่มกระเป๋าใหม่ ถ้า opening > 0 จะโอนจากกระเป๋า from มาไว้ที่กระเป๋านี้ */
+    fun addWallet(w: Wallet, opening: java.math.BigDecimal, from: String) {
+        wallets.add(w); saveWallets(); log("เพิ่มกระเป๋า ${w.id}")
+        if (opening.signum() > 0) addTransfer(Transfer(id(), System.currentTimeMillis(), from, w.id, opening, "ยอดตั้งต้น"))
+    }
+    fun updateWallet(w: Wallet) { val i = wallets.indexOfFirst { it.id == w.id }; if (i < 0) return; wallets[i] = w; saveWallets(); log("แก้กระเป๋า ${w.id}") }
+    fun addTransfer(x: Transfer) { transfers.add(x); saveTransfers(); log("โอนระหว่างกระเป๋า ${x.id}") }
+    fun voidTransfer(id: String) { val i = transfers.indexOfFirst { it.id == id }; if (i < 0) return; transfers[i] = transfers[i].copy(voided = true); saveTransfers(); log("ยกเลิกการโอน $id") }
     private fun saveExpenses() { val c = expenses.toList(); SafeWrite.later(File(dir, "expenses.json"), true) { Json.arr(c, Json::expense) } }
     private fun saveCats() { val c = expenseCats.toList(); SafeWrite.later(File(dir, "expense_cats.json"), true) { org.json.JSONArray(c).toString() } }
 

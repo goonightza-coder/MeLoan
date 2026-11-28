@@ -196,6 +196,7 @@ fun SettingsScreen() {
         ListCard(t("การปล่อยกู้", "Lending")) {
             ListRow(t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst."), first = true) { Nav.push(Screen.LoanDefaults) }
             ListRow(t("เงินทุนและกำไร", "Capital & profit")) { Nav.push(Screen.Capital) }
+            ListRow(t("กระเป๋าเงิน / บัญชี", "Wallets"), "${Store.wallets.size}") { Nav.push(Screen.Wallets) }
             ListRow(t("หลักประกัน", "Collateral")) { Nav.push(Screen.Collaterals) }
             ListRow(t("ติดตามหนี้", "Follow up")) { Nav.push(Screen.FollowUp) }
             ListRow(t("ประวัติเงินเข้า-ออก", "Cash history")) { Nav.push(Screen.History) }
@@ -394,8 +395,9 @@ fun CapitalScreen() {
     }
     dlg?.let { mode ->
         var amt by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }; var day by remember { mutableStateOf(Calc.today()) }
+        var wallet by remember { mutableStateOf(defaultWallet()) }
         AlertDialog(onDismissRequest = { dlg = null }, title = { Text(when (mode) { 1 -> t("ใส่เงินทุน", "Add capital"); 2 -> t("ถอนเงินทุน", "Withdraw capital"); else -> t("ถอนกำไร", "Withdraw profit") }) },
-            text = { Column { DateField(t("วันที่", "Date"), day, { day = it }); Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal); Field(t("หมายเหตุ", "Note"), note, { note = it }) } },
+            text = { Column { DateField(t("วันที่", "Date"), day, { day = it }); Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal); Field(t("หมายเหตุ", "Note"), note, { note = it }); WalletPicker(if (mode == 1) t("เข้ากระเป๋า", "Into wallet") else t("ออกจากกระเป๋า", "From wallet"), wallet) { wallet = it } } },
             confirmButton = {
                 TextButton(onClick = {
                     val v = Calc.parseMoney(amt)
@@ -403,7 +405,7 @@ fun CapitalScreen() {
                     else if (day > Calc.today()) toast(t("วันที่อยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
                     else {
                         val atMs = java.time.LocalDate.ofEpochDay(day).atTime(java.time.LocalTime.now()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        Store.addCapital(if (mode == 1) v else v.negate(), note.trim(), if (mode == 3) 1 else 0, atMs)
+                        Store.addCapital(if (mode == 1) v else v.negate(), note.trim(), if (mode == 3) 1 else 0, atMs, wallet)
                         if (mode == 2 && Calc.available(cap - v, st.principalLeft).signum() < 0) toast(t("เตือน: เงินทุนคงเหลือติดลบ", "Warning: capital left is now negative"))
                         if (mode == 3 && profLeft - v < Calc.ZERO) toast(t("เตือน: ถอนกำไรเกินกำไรคงเหลือ", "Warning: withdrawing more than profit left"))
                         dlg = null

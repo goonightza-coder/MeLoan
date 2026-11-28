@@ -342,4 +342,19 @@ class CalcTest {
         assertEquals(bd("0.00"), sch[0].interest)
         assertEquals(bd("300.00"), sch[1].interest)
     }
+
+    @Test fun walletBalancesFollowLedgerAndTransfers() {
+        val ws = listOf(Wallet("w-cash", "เงินสด", 0, "", "", 0L), Wallet("b1", "กสิกร", 1, "", "", 0L))
+        val l = loan(p = "10000").copy(wallet = "b1")
+        val caps = listOf(CapitalEntry("C1", 0L, bd("50000"), "", 0))
+        val pays = listOf(pay(1, "1750", "0", start + 31).copy(wallet = "b1"))
+        val exps = listOf(Expense("E1", 0L, bd("300"), "ค่าน้ำมัน", "", 0))
+        val trs = listOf(Transfer("T1", 0L, "w-cash", "b1", bd("20000"), ""), Transfer("T2", 0L, "b1", "w-cash", bd("999"), "", voided = true))
+        val led = Calc.ledger(listOf(l), pays, caps, exps)
+        val m = Calc.walletBalances(ws, led, trs)
+        assertEquals(bd("29700"), m["w-cash"]!!.setScale(0))
+        assertEquals(bd("11750"), m["b1"]!!.setScale(0))
+        val sumLed = led.filter { !it.voided }.fold(BigDecimal.ZERO) { a, i -> a + i.amount }
+        assertEquals(sumLed.setScale(2), (m["w-cash"]!! + m["b1"]!!).setScale(2))
+    }
 }
