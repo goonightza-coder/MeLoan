@@ -115,7 +115,7 @@ object Store {
         return "RC-$year-" + n.toString().padStart(4, '0')
     }
 
-    fun addPayment(p: Payment) { payments.add(p); savePayments(); log("รับเงิน ${p.receiptNo} สัญญา ${p.loanId} งวด ${p.instNo}" + if (Calc.dayOf(p.at) < Calc.today()) " (ย้อนหลัง)" else "") }
+    fun addPayment(p: Payment) { payments.add(p); savePayments(); log((if (p.principalPay) "คืนต้น ${p.receiptNo} สัญญา ${p.loanId}" else "รับเงิน ${p.receiptNo} สัญญา ${p.loanId} งวด ${p.instNo}") + if (Calc.dayOf(p.at) < Calc.today()) " (ย้อนหลัง)" else "") }
 
     fun voidPayment(id: String) {
         val i = payments.indexOfFirst { it.id == id }; if (i < 0) return

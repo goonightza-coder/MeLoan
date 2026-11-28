@@ -331,7 +331,7 @@ private fun DetailInfo(d: Debtor, v: Store.DebtorView) {
         if (d.note.isNotBlank()) KV(t("หมายเหตุ", "Notes"), d.note, bold = false)
     }
     Gap(10)
-    val principal = v.sums.fold(Calc.ZERO) { a, s -> a + s.states.fold(Calc.ZERO) { b, x -> b + x.inst.principal } }
+    val principal = v.sums.fold(Calc.ZERO) { a, s -> a + Calc.r2(s.loan.principal) }
     val over = v.sums.flatMap { it.states }.filter { it.kind == 3 }
     Column(Modifier.card()) {
         Txt(t("ยอดค้างชำระปัจจุบัน", "Current balance"), 16, true)
@@ -354,7 +354,7 @@ private fun DetailPayments(v: Store.DebtorView) {
             Row(Modifier.fillMaxWidth().clickable { Nav.push(Screen.Receipt(p.id)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Txt(p.receiptNo + if (p.voided) t(" (ยกเลิก)", " (void)") else "", 14, true, if (p.voided) P.grey else P.text)
-                    Txt(Fmt.dateTime(p.at) + " · " + t("งวด ", "#") + p.instNo + " · " + p.channel, 12, false, P.text2)
+                    Txt(Fmt.dateTime(p.at) + " · " + (if (p.principalPay) t("คืนต้น", "Principal") else t("งวด ", "#") + p.instNo) + " · " + p.channel, 12, false, P.text2)
                 }
                 Txt(Fmt.money(p.amount), 15, true, if (p.voided) P.grey else P.green)
             }
@@ -423,10 +423,12 @@ private fun DetailLoans(d: Debtor, v: Store.DebtorView, onInvoice: (Loan) -> Uni
             Gap(4)
             Txt(Fmt.method(s.loan.method) + " · " + Fmt.monthRate(s.loan) + " · " + t("ต้น ", "principal ") + Fmt.money(s.loan.principal), 12, false, P.text2)
             Gap(10)
-            ProgressBar(if (s.states.isEmpty()) 0f else paidN.toFloat() / s.states.size, if (s.closed) P.grey else P.green)
+            val prinFrac = if (s.loan.principal.signum() > 0) (Calc.r2(s.loan.principal) - s.principalOutstanding).toFloat() / Calc.r2(s.loan.principal).toFloat() else 0f
+            ProgressBar(if (s.loan.openEnded) prinFrac else if (s.states.isEmpty()) 0f else paidN.toFloat() / s.states.size, if (s.closed) P.grey else P.green)
             Gap(10)
             Row {
-                Txt(t("ได้รับ ", "Received ") + Fmt.money(s.received) + " / " + Fmt.money(s.total) + "  ($paidN/${s.states.size})", 13, false, P.text, Modifier.weight(1f))
+                if (s.loan.openEnded) Txt(t("ไม่กำหนดงวด · จ่ายดอกแล้ว $paidN งวด · ต้นคงเหลือ ", "Open-ended · $paidN paid · principal left ") + Fmt.money(s.principalOutstanding), 13, false, P.text, Modifier.weight(1f))
+                else Txt(t("ได้รับ ", "Received ") + Fmt.money(s.received) + " / " + Fmt.money(s.total) + "  ($paidN/${s.states.size})", 13, false, P.text, Modifier.weight(1f))
                 Txt(t("กำไร +", "Profit +") + Fmt.money(prof), 14, true, P.green)
             }
             if (!s.closed) Txt(t("ออกใบแจ้งหนี้ (PDF)", "Invoice (PDF)"), 13, true, P.green, Modifier.padding(top = 8.dp).clickable { onInvoice(s.loan) })

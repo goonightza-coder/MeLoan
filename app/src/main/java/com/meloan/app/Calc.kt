@@ -25,7 +25,39 @@ object Calc {
     }
 
     /** ตารางงวด: งวดที่ 1 รวมค่าธรรมเนียมไว้ด้วย ผลรวมเงินต้นของทุกงวดเท่ากับเงินต้นเป๊ะ */
-    fun schedule(l: Loan): List<Inst> {
+    /** รายการคืนต้นของสัญญาไม่กำหนดงวด */
+    fun returnsOf(l: Loan, pays: List<Payment>): List<Payment> = pays.filter { it.loanId == l.id && !it.voided && it.principalPay }.sortedBy { it.at }
+    fun principalReturned(l: Loan, pays: List<Payment>): BigDecimal = returnsOf(l, pays).fold(ZERO) { a, p -> a + p.amount }
+    /** ต้นคงเหลือของสัญญาไม่กำหนดงวด */
+    fun openLeft(l: Loan, pays: List<Payment>): BigDecimal = (r2(l.principal) - principalReturned(l, pays)).max(ZERO)
+    /** วันที่คืนต้นครบ (null = ยังไม่ครบ) */
+    fun closedDay(l: Loan, pays: List<Payment>): Long? {
+        var left = r2(l.principal)
+        for (p in returnsOf(l, pays)) { left -= p.amount; if (left.signum() <= 0) return dayOf(p.at) }
+        return null
+    }
+
+    /** ตารางงวดของสัญญาไม่กำหนดงวด: ดอกแต่ละงวดคิดจากต้นคงเหลือ ณ ต้นงวด (การคืนต้นกลางงวดมีผลตั้งแต่งวดถัดไป)
+     *  สร้างงวดไปจนถึงงวดถัดไปที่ยังไม่ถึงกำหนด (หรือจนถึงงวดที่คืนต้นครบ) */
+    private fun openSchedule(l: Loan, pays: List<Payment>, today: Long): List<Inst> {
+        val p = r2(l.principal)
+        val r = l.ratePct.divide(HUNDRED, MC)
+        val rets = returnsOf(l, pays)
+        fun balanceAt(day: Long): BigDecimal = (p - rets.filter { dayOf(it.at) <= day }.fold(ZERO) { a, x -> a + x.amount }).max(ZERO)
+        val end = closedDay(l, pays)
+        var kMax = 1
+        if (end != null) { while (dueDay(l, kMax) < end && kMax < 4000) kMax++ }
+        else { while (dueDay(l, kMax) <= today && kMax < 4000) kMax++ }
+        val out = ArrayList<Inst>()
+        for (k in 1..kMax) {
+            val interest = if (k == 1 && l.upfront) ZERO else r2(balanceAt(dueDay(l, k - 1)).multiply(r, MC))
+            out.add(Inst(k, dueDay(l, k), ZERO, interest, if (k == 1) r2(l.fee) else ZERO))
+        }
+        return out
+    }
+
+    fun schedule(l: Loan, pays: List<Payment> = emptyList(), today: Long = today()): List<Inst> {
+        if (l.openEnded) return openSchedule(l, pays, today)
         val n = l.periods.coerceAtLeast(1)
         val p = r2(l.principal)
         val r = l.ratePct.divide(HUNDRED, MC)
@@ -84,7 +116,7 @@ object Calc {
         val up = upfrontInterest(l)
         if (up.signum() > 0) ev.add(ProfitEvent(l.startDay, up))
         val live = pays.filter { it.loanId == l.id && !it.voided }
-        schedule(l).forEach { inst ->
+        schedule(l, pays).forEach { inst ->
             if (inst.amount.signum() > 0 && inst.interest.signum() > 0) {
                 live.filter { it.instNo == inst.no }.forEach { p ->
                     val part = p.amount - p.penaltyPart
@@ -137,7 +169,7 @@ object Calc {
     fun states(l: Loan, pays: List<Payment>, today: Long = today()): List<InstState> {
         val live = pays.filter { it.loanId == l.id && !it.voided }
         val pct = ZERO
-        return schedule(l).map { inst ->
+        return schedule(l, pays, today).map { inst ->
             val mine = live.filter { it.instNo == inst.no }.sortedBy { it.at }
             var bal = inst.amount
             var prev = inst.due
@@ -160,26 +192,26 @@ object Calc {
         }
     }
 
-    class LoanSummary(val loan: Loan, val states: List<InstState>) {
+    class LoanSummary(val loan: Loan, val states: List<InstState>, val openLeft: BigDecimal? = null) {
         val total: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.inst.amount }
         val interestTotal: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.inst.interest }
         val received: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.paidInst }
         val penaltyReceived: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.penaltyPaid }
-        val outstanding: BigDecimal get() = total - received
+        val outstanding: BigDecimal get() = if (openLeft != null) openLeft + states.filter { it.kind == 2 || it.kind == 3 }.fold(ZERO) { a, s -> a + s.unpaid } else total - received
         val overdueAmount: BigDecimal get() = states.filter { it.kind == 3 }.fold(ZERO) { a, s -> a + s.unpaid }
         val dueTodayAmount: BigDecimal get() = states.filter { it.kind == 2 }.fold(ZERO) { a, s -> a + s.unpaid }
         val penaltyDue: BigDecimal get() = states.fold(ZERO) { a, s -> a + s.penaltyDue }
         val maxDaysOverdue: Int get() = states.maxOfOrNull { it.daysOverdue } ?: 0
-        val closed: Boolean get() = states.all { it.isPaid && it.penaltyDue.signum() == 0 }
+        val closed: Boolean get() = states.all { it.isPaid && it.penaltyDue.signum() == 0 } && (openLeft == null || openLeft.signum() == 0)
         /** เงินต้นที่ยังไม่ได้รับคืน แบ่งตามสัดส่วนเงินต้นของแต่ละงวด */
-        val principalOutstanding: BigDecimal get() = states.fold(ZERO) { a, s ->
+        val principalOutstanding: BigDecimal get() = if (openLeft != null) openLeft else states.fold(ZERO) { a, s ->
             val part = if (s.inst.amount.signum() > 0) r2(s.unpaid.multiply(s.inst.principal, MC).divide(s.inst.amount, MC)) else ZERO
             a + part
         }
         val nextUnpaid: InstState? get() = states.firstOrNull { !it.isPaid }
     }
 
-    fun summary(l: Loan, pays: List<Payment>, today: Long = today()) = LoanSummary(l, states(l, pays, today))
+    fun summary(l: Loan, pays: List<Payment>, today: Long = today()) = LoanSummary(l, states(l, pays, today), if (l.openEnded) openLeft(l, pays) else null)
 
     class Stats(val lent: BigDecimal, val principalLeft: BigDecimal, val interestExpected: BigDecimal, val total: BigDecimal,
                 val received: BigDecimal, val outstanding: BigDecimal, val overdue: BigDecimal, val dueToday: BigDecimal,
@@ -216,6 +248,8 @@ object Calc {
     fun annualPct(ratePct: BigDecimal, freq: Int): BigDecimal = monthlyRate(ratePct, freq).multiply(BigDecimal(12))
     /** ดอกที่หักจากยอดที่ให้ยืมตั้งแต่วันปล่อย (เฉพาะแบบจ่ายแต่ดอกที่เลือกหักล่วงหน้า) */
     fun upfrontInterest(l: Loan): BigDecimal = if (l.method == 2 && l.upfront) r2(r2(l.principal).multiply(l.ratePct.divide(HUNDRED, MC), MC)) else ZERO
+    /** ดอกต่องวดจากต้นเต็ม (ใช้แสดงตัวอย่างของสัญญาไม่กำหนดงวด) */
+    fun periodInterest(l: Loan): BigDecimal = r2(r2(l.principal).multiply(l.ratePct.divide(HUNDRED, MC), MC))
     fun netDisbursed(l: Loan): BigDecimal = r2(l.principal) - upfrontInterest(l)
     val LEGAL_ANNUAL_CAP: BigDecimal = BigDecimal(15)
 
@@ -232,7 +266,7 @@ object Calc {
     fun ledger(loans: List<Loan>, pays: List<Payment>, caps: List<CapitalEntry>, exps: List<Expense> = emptyList()): List<LedgerItem> {
         val out = ArrayList<LedgerItem>()
         loans.forEach { out.add(LedgerItem(noonOf(it.startDay), 2, netDisbursed(it).negate(), false, it.id, null, it.id, it.note)) }
-        pays.forEach { out.add(LedgerItem(it.at, 0, it.amount, it.voided, it.loanId, it.id, it.receiptNo, "งวด ${it.instNo}")) }
+        pays.forEach { out.add(LedgerItem(it.at, 0, it.amount, it.voided, it.loanId, it.id, it.receiptNo, if (it.principalPay) "คืนต้น" else "งวด ${it.instNo}")) }
         exps.forEach { out.add(LedgerItem(it.at, 5, it.amount.negate(), it.voided, null, null, it.id, it.cat + if (it.note.isBlank()) "" else " · " + it.note)) }
         caps.forEach { out.add(LedgerItem(it.at, when { it.kind == 1 -> 4; it.amount.signum() >= 0 -> 1; else -> 3 }, it.amount, false, null, null, it.id, it.note)) }
         return out.sortedByDescending { it.at }

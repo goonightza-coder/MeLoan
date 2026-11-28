@@ -97,12 +97,12 @@ object Docs {
         pdf.kv(t("ที่อยู่", "Address"), debtor.address.take(60))
         pdf.kv(t("เงินต้น", "Principal"), m(loan.principal) + t(" บาท", " THB"))
         pdf.kv(t("ดอกเบี้ย", "Interest"), Fmt.monthRate(loan) + " (" + Fmt.method(loan.method) + ")")
-        pdf.kv(t("จำนวนงวด", "Installments"), "${loan.periods} " + Fmt.freqName(loan.freq))
+        pdf.kv(t("จำนวนงวด", "Installments"), if (loan.openEnded) t("ไม่กำหนด (จ่ายดอก", "Open-ended (interest ") + Fmt.freqName(loan.freq) + t(" จนกว่าจะคืนต้น)", " until principal returned)") else "${loan.periods} " + Fmt.freqName(loan.freq))
         if (loan.method == 2 && loan.upfront) pdf.kv(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
         pdf.kv(t("เริ่มสัญญา", "Start date"), Fmt.date(loan.startDay))
-        pdf.kv(t("ครบกำหนดงวดสุดท้าย", "Last due date"), Fmt.date(sum.states.last().inst.due))
+        if (!loan.openEnded) pdf.kv(t("ครบกำหนดงวดสุดท้าย", "Last due date"), Fmt.date(sum.states.last().inst.due))
         pdf.kv(t("ค่าธรรมเนียม", "Fee"), m(loan.fee) + t(" บาท", " THB"))
-        pdf.kv(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), m(sum.total) + t(" บาท", " THB"), true)
+        if (loan.openEnded) pdf.kv(t("ต้นคงเหลือ", "Principal left"), m(sum.principalOutstanding) + t(" บาท", " THB"), true) else pdf.kv(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), m(sum.total) + t(" บาท", " THB"), true)
         Store.collaterals.filter { it.loanId == loan.id }.forEach { pdf.kv(t("หลักประกัน", "Collateral"), "${Fmt.collType(it.type)} ${it.desc} ${it.regNo}".trim().take(60)) }
         pdf.section(t("ตารางชำระ", "Schedule"))
         val w = listOf(1f, 2.2f, 2f, 2f, 2.2f)
@@ -122,7 +122,7 @@ object Docs {
         pdf.line()
         pdf.kv(t("ได้รับเงินจาก", "Received from"), debtor?.name ?: "-")
         pdf.kv(t("สัญญา", "Contract"), loan?.id?.uppercase() ?: "-")
-        pdf.kv(t("งวดที่", "Installment"), "${p.instNo}")
+        pdf.kv(t("งวดที่", "Installment"), if (p.principalPay) t("คืนต้น", "Principal returned") else "${p.instNo}")
         pdf.kv(t("วันที่ เวลา", "Date / time"), Fmt.dateTime(p.at))
         pdf.kv(t("ช่องทาง", "Channel"), p.channel)
         pdf.kv(t("เป็นค่างวด", "Installment part"), m(p.amount - p.penaltyPart) + t(" บาท", " THB"))
@@ -183,7 +183,7 @@ object Docs {
         pdf.row(listOf(t("วันที่", "Date"), t("ลูกหนี้", "Debtor"), t("งวด", "No."), t("ช่องทาง", "Channel"), t("จำนวน", "Amount")), w, true, 4)
         Store.payments.filter { !it.voided && Calc.dayOf(it.at) in from..to }.sortedBy { it.at }.forEach { p ->
             val name = Store.loan(p.loanId)?.let { Store.debtor(it.debtorId)?.name } ?: "-"
-            pdf.row(listOf(Fmt.date(Calc.dayOf(p.at)), name, "${p.instNo}", p.channel, m(p.amount)), w, false, 4)
+            pdf.row(listOf(Fmt.date(Calc.dayOf(p.at)), name, if (p.principalPay) t("คืนต้น", "Ret.") else "${p.instNo}", p.channel, m(p.amount)), w, false, 4)
         }
         pdf.section(t("ลูกหนี้ค้างชำระ", "Overdue debtors"))
         val w2 = listOf(3f, 2f, 2f, 1.4f)

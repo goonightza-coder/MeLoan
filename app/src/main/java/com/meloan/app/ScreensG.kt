@@ -195,3 +195,55 @@ fun ExpenseFormScreen() {
             { Store.removeExpenseCat(c); if (cat == c) cat = Store.expenseCats.firstOrNull() ?: "อื่นๆ"; delCat = null }, { delCat = null })
     }
 }
+
+// ================================================================ คืนต้น (สัญญาไม่กำหนดงวด)
+@Composable
+fun ReturnPrincipalScreen(loanId: String) {
+    val loan = Store.loan(loanId)
+    val debtor = loan?.let { Store.debtor(it.debtorId) }
+    if (loan == null || debtor == null || !loan.openEnded) { Page(t("คืนต้น", "Return principal")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
+    val left = Calc.openLeft(loan, Store.payments.toList())
+    var payDay by remember { mutableStateOf(Calc.today()) }
+    var amountText by remember { mutableStateOf(left.toPlainString()) }
+    var channel by remember { mutableStateOf(0) }
+    var note by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
+    val channels = listOf(t("เงินสด", "Cash"), t("โอนเงิน", "Transfer"), t("พร้อมเพย์", "PromptPay"), t("อื่นๆ", "Other"))
+    val amt = Calc.parseMoney(amountText)
+    val after = if (amt != null) (left - amt).max(Calc.ZERO) else left
+
+    Page(t("คืนต้น", "Return principal"), bottom = {
+        Box(Modifier.padding(12.dp)) {
+            PBtn(t("บันทึกคืนต้น และออกใบเสร็จ", "Save and issue receipt"), {
+                if (done) return@PBtn
+                when {
+                    amt == null || amt.signum() <= 0 -> toast(t("ใส่จำนวนเงินให้ถูกต้อง", "Enter a valid amount"))
+                    amt > left -> toast(t("เกินต้นคงเหลือ (${Fmt.money(left)})", "More than principal left (${Fmt.money(left)})"))
+                    payDay > Calc.today() -> toast(t("วันที่อยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
+                    payDay < loan.startDay -> toast(t("วันที่ก่อนวันเริ่มสัญญาไม่ได้", "Date is before the loan start"))
+                    else -> {
+                        done = true
+                        val at = LocalDate.ofEpochDay(payDay).atTime(java.time.LocalTime.now()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val pay = Payment(Store.id(), loan.id, 0, amt, Calc.ZERO, at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo(payDay), principalPay = true)
+                        Store.addPayment(pay); Nav.replace(Screen.Receipt(pay.id))
+                    }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !done)
+        }
+    }) {
+        Column(Modifier.card()) {
+            Txt(t("คืนต้น — ", "Return — ") + debtor.name, 16, true)
+            KV(t("ต้นที่ปล่อย", "Principal lent"), Fmt.money(loan.principal))
+            KV(t("ต้นคงเหลือ", "Principal left"), Fmt.money(left), P.dark)
+            KV(t("ต้นคงเหลือหลังคืน", "Left after this"), Fmt.money(after), if (after.signum() == 0) P.green else P.text)
+        }
+        Gap(8)
+        Txt(if (after.signum() == 0) t("คืนครบ สัญญาจะปิด (ดอกงวดที่ค้างอยู่ยังต้องจ่ายตามปกติ)", "Fully returned: the loan will close once all interest is paid")
+            else t("ดอกงวดถัดไปจะคิดจากต้นที่เหลือ", "Next interest is calculated on the remaining principal"), 12, false, P.text2)
+        Gap(10)
+        DateField(t("วันที่คืนต้น", "Date"), payDay, { payDay = it })
+        Field(t("จำนวนต้นที่คืน (บาท)", "Principal returned (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
+        Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it }
+        Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
+    }
+}

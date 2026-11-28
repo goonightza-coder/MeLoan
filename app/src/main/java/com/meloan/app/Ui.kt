@@ -91,6 +91,7 @@ sealed class Screen {
     object Capital : Screen()
     object Calendar : Screen()
     object History : Screen()
+    class ReturnPrincipal(val loanId: String) : Screen()
     object Expenses : Screen()
     object ExpenseForm : Screen()
     object Profile : Screen()
