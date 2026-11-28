@@ -116,17 +116,6 @@ fun ReportsScreen() {
                 if (k < rows.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE1E9E4)))
             }
         }
-        Gap(6)
-        Txt(t("1 สัญญา = 1 บรรทัด · ดอกเบี้ย = % ต่อเดือน · งวด = จ่ายแล้ว/ทั้งหมด (สีแดง = มีงวดค้าง) · \"x งวด\" = สัญญาไม่กำหนดงวด จ่ายดอกจนกว่าจะคืนต้น",
-            "1 loan = 1 row · rate = % per month · inst. = paid/total (red = late) · \"x pd\" = open-ended loan"), 11, false, P.text2)
-        Gap(10)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Txt(t("หลักประกัน", "Collateral"), 14, true, P.green, Modifier.clickable { Nav.push(Screen.Collaterals) }.padding(6.dp))
-            Txt("·", 14, true, P.text2, Modifier.padding(6.dp))
-            Txt(t("ติดตามหนี้", "Follow up"), 14, true, P.green, Modifier.clickable { Nav.push(Screen.FollowUp) }.padding(6.dp))
-            Txt("·", 14, true, P.text2, Modifier.padding(6.dp))
-            Txt(t("ประวัติเงินเข้า-ออก", "Cash history"), 14, true, P.green, Modifier.clickable { Nav.push(Screen.History) }.padding(6.dp))
-        }
     }
     if (dlg) {
         var dFrom by remember { mutableStateOf(cFrom) }
@@ -209,6 +198,9 @@ fun SettingsScreen() {
         ListCard(t("การปล่อยกู้", "Lending")) {
             ListRow(t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst."), first = true) { Nav.push(Screen.LoanDefaults) }
             ListRow(t("เงินทุนและกำไร", "Capital & profit")) { Nav.push(Screen.Capital) }
+            ListRow(t("หลักประกัน", "Collateral")) { Nav.push(Screen.Collaterals) }
+            ListRow(t("ติดตามหนี้", "Follow up")) { Nav.push(Screen.FollowUp) }
+            ListRow(t("ประวัติเงินเข้า-ออก", "Cash history")) { Nav.push(Screen.History) }
         }
         ListCard(t("ข้อมูล", "Data")) {
             ListRow(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), if (Store.hasDemo()) t("มีอยู่", "Present") else t("ไม่มี", "None"), first = true) { Nav.push(Screen.DemoData) }
