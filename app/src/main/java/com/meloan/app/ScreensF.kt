@@ -43,7 +43,6 @@ fun HistoryScreen() {
     val today = LocalDate.now()
     var cFrom by remember { mutableStateOf(today.withDayOfMonth(1).toEpochDay()) }
     var cTo by remember { mutableStateOf(today.toEpochDay()) }
-    val savePdf = rememberPdfSaver()
     val all = Calc.ledger(Store.loans.toList(), Store.payments.toList(), Store.capital.toList())
     val first = all.minOfOrNull { it.day } ?: today.toEpochDay()
     val lastMonth = today.minusMonths(1)
@@ -61,14 +60,7 @@ fun HistoryScreen() {
     }
     val inSum = Calc.ledgerIn(list); val outSum = Calc.ledgerOut(list)
     val title = t("ประวัติเงินเข้า-ออก", "Cash history")
-    Page(title, bottom = {
-        Row(Modifier.fillMaxWidth().padding(12.dp)) {
-            PBtn(t("ส่งออก PDF (ช่วงที่เลือก)", "Export PDF (selected range)"), {
-                val rows = list.map { Triple(Fmt.date(it.day), ledgerTitle(it) + " · " + ledgerSub(it), if (it.voided) "-" else (if (it.isIn) "+" else "-") + Fmt.money(it.amount.abs())) }
-                savePdf("meloan-history.pdf", Docs.history(title, from, to, rows, inSum, outSum))
-            }, Modifier.fillMaxWidth())
-        }
-    }) {
+    Page(title) {
         Chips(listOf(t("ทั้งหมด", "All"), t("เงินเข้า", "In"), t("เงินออก", "Out")), type) { type = it }
         Chips(listOf(t("เดือนนี้", "This month"), t("เดือนที่แล้ว", "Last month"), t("ปีนี้", "This year"), t("ทั้งหมด", "All time"), t("กำหนดเอง", "Custom")), per) { per = it }
         if (per == 4) {
@@ -143,6 +135,38 @@ fun DemoSection() {
 }
 
 // ================================================================ ส่วนประกอบตารางที่ใช้ร่วมกัน (รายงาน / ลูกหนี้)
+@Composable
+fun SectionHead(title: String, link: String? = null, onLink: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(title, 17, true, modifier = Modifier.weight(1f))
+        if (link != null) Txt(link, 14, true, P.green, Modifier.clickable { onLink?.invoke() })
+    }
+}
+
+@Composable
+fun ProgressBar(frac: Float, color: Color = P.green) {
+    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE4EBE6))) {
+        Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(color))
+    }
+}
+
+/** แถวรายการในการ์ด (หน้าตั้งค่า) */
+@Composable
+fun ListRow(label: String, value: String = "", first: Boolean = false, onClick: (() -> Unit)? = null) {
+    if (!first) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE8EEEA)))
+    Row(Modifier.fillMaxWidth().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(label, 16, false, P.text, Modifier.weight(1f))
+        Txt(value + if (onClick != null && value.isEmpty()) "›" else if (onClick != null) "  ›" else "", 14, true, if (onClick != null) P.green else P.text2)
+    }
+}
+
+@Composable
+fun ListCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Txt(title, 14, true, P.text2, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White), content = content)
+    Gap(8)
+}
+
 fun shortName(n: String): String = n.removeSuffix(" (ตัวอย่าง)")
 
 @Composable

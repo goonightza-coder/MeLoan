@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,19 +61,14 @@ fun CalendarScreen() {
         else -> green
     }
 
-    Page(t("ปฏิทินเก็บเงิน", "Collection calendar"), back = false, nav = 1) {
-        Row(Modifier.fillMaxWidth().card(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt("‹", 28, true, P.green, Modifier.clickable { ym = ym.minusMonths(1) }.padding(horizontal = 14.dp), TextAlign.Center)
-            Txt(monthName(ym.monthValue) + " " + yearShown, 17, true, modifier = Modifier.weight(1f), align = TextAlign.Center)
-            Txt("›", 28, true, P.green, Modifier.clickable { ym = ym.plusMonths(1) }.padding(horizontal = 14.dp), TextAlign.Center)
+    Page(t("ปฏิทิน", "Calendar"), back = false, nav = 1) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt("‹", 30, true, P.green, Modifier.clickable { ym = ym.minusMonths(1) }.padding(horizontal = 16.dp), TextAlign.Center)
+            Txt(monthName(ym.monthValue) + " " + yearShown, 18, true, modifier = Modifier.weight(1f), align = TextAlign.Center)
+            Txt("›", 30, true, P.green, Modifier.clickable { ym = ym.plusMonths(1) }.padding(horizontal = 16.dp), TextAlign.Center)
         }
-        Gap(8)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CalTile(t("เก็บแล้ว", "Collected"), collected, green, Modifier.weight(1f))
-            CalTile(t("ยังไม่ถึง", "Upcoming"), upcoming, P.orange, Modifier.weight(1f))
-            CalTile(t("เกินกำหนด", "Overdue"), late, P.red, Modifier.weight(1f))
-        }
-        Gap(8)
+        Txt(t("เก็บแล้ว ฿ ", "Collected ฿ ") + Fmt.money(collected) + t(" · รอเก็บ ฿ ", " · upcoming ฿ ") + Fmt.money(upcoming) +
+            if (late.signum() > 0) t(" · ค้าง ฿ ", " · overdue ฿ ") + Fmt.money(late) else "", 12, false, P.text2, Modifier.fillMaxWidth().padding(bottom = 8.dp), TextAlign.Center)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(6.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 listOf(t("อา", "Su"), t("จ", "Mo"), t("อ", "Tu"), t("พ", "We"), t("พฤ", "Th"), t("ศ", "Fr"), t("ส", "Sa")).forEachIndexed { i, n ->
@@ -107,33 +104,36 @@ fun CalendarScreen() {
         }
         Gap(8)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Legend(green, t("เก็บแล้ว", "Collected")); Legend(P.orange, t("ยังไม่ถึง", "Upcoming")); Legend(P.red, t("เกินกำหนด", "Overdue")); Legend(P.blue, t("วันนี้", "Today"))
+            Legend(green, t("เก็บแล้ว", "Collected")); Legend(P.orange, t("รอเก็บ", "Upcoming")); Legend(P.red, t("เกินกำหนด", "Overdue")); Legend(P.blue, t("วันนี้", "Today"))
         }
         Gap(10)
         val dayItems = byDay[sel].orEmpty()
         val selDate = ym.atDay(sel.coerceAtMost(ym.lengthOfMonth()))
-        Column(Modifier.card()) {
-            Txt(t("วันที่ ", "Date ") + Fmt.date(selDate.toEpochDay()) + if (dayItems.isEmpty()) "" else t(" · ครบกำหนด ฿ ", " · due ฿ ") + Fmt.money(dayItems.fold(Calc.ZERO) { a, i -> a + i.st.inst.amount }), 15, true)
-            if (dayItems.isEmpty()) Txt(t("ไม่มีงวดครบกำหนดในวันนี้", "Nothing due on this day"), 13, false, P.text2, Modifier.padding(top = 6.dp))
-            dayItems.forEach { i ->
-                val s = i.st
-                val (label, lc) = when (s.kind) {
-                    0 -> t("จ่ายแล้ว", "Paid") to green
-                    3 -> t("เกินกำหนด ${s.daysOverdue} วัน", "${s.daysOverdue}d overdue") to P.red
-                    2 -> t("ครบกำหนดวันนี้", "Due today") to P.blue
-                    else -> t("ยังไม่ถึงกำหนด", "Upcoming") to P.orange
-                }
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(P.line))
-                Row(Modifier.fillMaxWidth().clickable { Nav.push(Screen.DebtorDetail(i.debtor.id, 0)) }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SectionHead(Fmt.date(selDate.toEpochDay()), if (dayItems.isEmpty()) null else "฿ " + Fmt.money(dayItems.fold(Calc.ZERO) { a, i -> a + i.st.inst.amount }))
+        if (dayItems.isEmpty()) Txt(t("ไม่มีงวดครบกำหนดในวันนี้", "Nothing due on this day"), 14, false, P.text2, Modifier.card())
+        dayItems.forEach { i ->
+            val s = i.st
+            val (label, lc) = when (s.kind) {
+                0 -> t("จ่ายแล้ว", "Paid") to green
+                3 -> t("เกิน ${s.daysOverdue} วัน", "${s.daysOverdue}d overdue") to P.red
+                2 -> t("ครบวันนี้", "Due today") to P.blue
+                else -> t("รอเก็บ", "Upcoming") to P.orange
+            }
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable { Nav.push(Screen.DebtorDetail(i.debtor.id, 0)) }) {
+                Box(Modifier.width(5.dp).fillMaxHeight().background(lc))
+                Row(Modifier.weight(1f).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Txt(i.debtor.name + " · " + t("งวด ", "#") + "${s.inst.no}/${i.total}", 14, true)
-                        Txt(label + if (s.penaltyDue.signum() > 0) t(" · ค่าปรับ ", " · penalty ") + Fmt.money(s.penaltyDue) else "", 12, false, lc)
+                        Txt(shortName(i.debtor.name), 15, true)
+                        Txt(t("งวด ", "Inst. ") + "${s.inst.no}/${i.total} · " + Fmt.method(i.st.loan.method), 12, false, P.text2, maxLines = 1)
                     }
-                    Txt("฿ " + Fmt.money(if (s.isPaid) s.inst.amount else s.unpaid), 15, true, lc)
+                    Column(horizontalAlignment = Alignment.End) {
+                        Txt("฿ " + Fmt.money(if (s.isPaid) s.inst.amount else s.unpaid), 16, true)
+                        SoftPill(label, lc)
+                    }
                 }
             }
+            Gap(8)
         }
-        Txt(t("ยอดในปฏิทินคือค่างวด (ต้น+ดอก+ธรรมเนียม) แตะรายชื่อเพื่อเปิดลูกหนี้และรับเงิน", "Amounts are installments. Tap a name to open the debtor."), 11, false, P.text2, Modifier.padding(top = 8.dp))
     }
 }
 

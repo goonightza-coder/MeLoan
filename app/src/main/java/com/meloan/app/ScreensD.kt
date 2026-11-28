@@ -45,7 +45,6 @@ import java.time.LocalDate
 @Composable
 fun ReportsScreen() {
     var r by remember { mutableStateOf(1) }
-    val savePdf = rememberPdfSaver()
     val today = LocalDate.now()
     val loans = Store.loans.toList(); val pays = Store.payments.toList()
     val from: Long = when (r) {
@@ -62,20 +61,17 @@ fun ReportsScreen() {
     val sumLeft = rows.fold(Calc.ZERO) { a, d -> a + d.outstanding }
     val rateSet = rows.map { it.rate }.toSet()
     Page(t("รายงาน", "Reports"), back = false, nav = 2, bottom = {
-        Column {
-            TotalBar(t("รวม ${rows.size} ราย", "Total ${rows.size}"), t("ต้น ", "Principal ") + Fmt.money(sumPrin) + t(" · งวด ", " · inst. ") + "${rows.sumOf { it.paidInst }}/${rows.sumOf { it.totalInst }}",
-                t("คงค้างรวม", "Outstanding"), "฿ " + Fmt.money(sumLeft))
-            Row(Modifier.fillMaxWidth().background(Color.White).padding(12.dp)) {
-                PBtn(t("ส่งออกรายงาน PDF (ช่วงที่เลือก)", "Export PDF (selected range)"), { savePdf("meloan-report.pdf", Docs.report(title, from, to)) }, Modifier.fillMaxWidth())
-            }
-        }
+        TotalBar(t("รวม ${rows.size} ราย", "Total ${rows.size}"), t("ต้น ", "Principal ") + Fmt.money(sumPrin) + t(" · งวด ", " · inst. ") + "${rows.sumOf { it.paidInst }}/${rows.sumOf { it.totalInst }}",
+            t("คงค้างรวม", "Outstanding"), "฿ " + Fmt.money(sumLeft))
     }) {
         Chips(listOf(t("วันนี้", "Today"), t("เดือนนี้", "This month"), t("ปีนี้", "This year"), t("ทั้งหมด", "All time")), r) { r = it }
         Txt(Fmt.date(from) + " – " + Fmt.date(to), 12, false, P.text2); Gap(6)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ReportTile(t("รับเงินช่วงนี้", "Received"), "฿ " + Fmt.money(gotRange), P.green, Modifier.weight(1f))
-            ReportTile(t("คงค้างรวม", "Outstanding"), "฿ " + Fmt.money(st.outstanding), P.orange, Modifier.weight(1f))
-            ReportTile(t("เกินกำหนด", "Overdue"), "฿ " + Fmt.money(st.overdue), P.red, Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            SumCol(t("รับเงินช่วงนี้", "Received"), Fmt.money(gotRange), P.green, Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFE1E9E4)))
+            SumCol(t("คงค้าง", "Outstanding"), Fmt.money(st.outstanding), P.text, Modifier.weight(1f))
+            Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFE1E9E4)))
+            SumCol(t("เกินกำหนด", "Overdue"), Fmt.money(st.overdue), P.red, Modifier.weight(1f))
         }
         Gap(12)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
@@ -99,13 +95,21 @@ fun ReportsScreen() {
         Gap(6)
         Txt((if (rateSet.size == 1) t("ดอกเบี้ย ${rateSet.first()} ต่อเดือน · ", "Interest ${rateSet.first()} per month · ") else "") +
             t("งวด = จ่ายครบแล้ว/ทั้งหมด · ค้าง = งวดที่เกินกำหนดและยังไม่จ่ายครบ", "Inst. = paid/total · late = overdue and unpaid"), 11, false, P.text2)
-        Gap(6)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PBtn(t("หลักประกัน", "Collateral"), { Nav.push(Screen.Collaterals) }, Modifier.weight(1f), outline = true)
-            PBtn(t("ติดตามหนี้", "Follow up"), { Nav.push(Screen.FollowUp) }, Modifier.weight(1f), outline = true)
+        Gap(10)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            Txt(t("หลักประกัน", "Collateral"), 14, true, P.green, Modifier.clickable { Nav.push(Screen.Collaterals) }.padding(6.dp))
+            Txt("·", 14, true, P.text2, Modifier.padding(6.dp))
+            Txt(t("ติดตามหนี้", "Follow up"), 14, true, P.green, Modifier.clickable { Nav.push(Screen.FollowUp) }.padding(6.dp))
+            Txt("·", 14, true, P.text2, Modifier.padding(6.dp))
+            Txt(t("ประวัติเงินเข้า-ออก", "Cash history"), 14, true, P.green, Modifier.clickable { Nav.push(Screen.History) }.padding(6.dp))
         }
-        Gap(8)
-        PBtn(t("ประวัติเงินเข้า-ออก", "Cash history"), { Nav.push(Screen.History) }, Modifier.fillMaxWidth(), outline = true)
+    }
+}
+
+@Composable
+private fun SumCol(label: String, value: String, color: Color, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Txt(label, 12, false, P.text2, maxLines = 1); Gap(4); Txt(value, 16, true, color, maxLines = 1)
     }
 }
 
@@ -157,61 +161,83 @@ private fun SRow(label: String, value: String = "", onClick: (() -> Unit)? = nul
 
 @Composable
 fun SettingsScreen() {
-    var pinMode by remember { mutableStateOf<String?>(null) }
+    val on = t("เปิด", "On"); val off = t("ปิด", "Off")
+    Page(t("ตั้งค่า", "Settings"), back = false, nav = 4) {
+        ListCard(t("บัญชีและความเป็นส่วนตัว", "Account & privacy")) {
+            ListRow(t("ชื่อผู้ใช้และบริษัท", "Username & company"), App.prefs.ownerName.value, first = true) { Nav.push(Screen.Profile) }
+            ListRow(t("ซ่อนหน้าจอ / กันจับภาพ", "Hide screen / block screenshots"), if (App.prefs.secure.value) on else off) { App.prefs.setSecure(!App.prefs.secure.value) }
+            ListRow(t("ชื่อลูกหนี้ในการแจ้งเตือน", "Names in notifications"), if (App.prefs.showNamesInNotice.value) t("แสดง", "Show") else t("ซ่อน", "Hide")) { App.prefs.setShowNames(!App.prefs.showNamesInNotice.value) }
+        }
+        ListCard(t("การปล่อยกู้", "Lending")) {
+            ListRow(t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst."), first = true) { Nav.push(Screen.LoanDefaults) }
+            ListRow(t("เงินทุนและกำไร", "Capital & profit")) { Nav.push(Screen.Capital) }
+        }
+        ListCard(t("ข้อมูล", "Data")) {
+            ListRow(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), if (Store.hasDemo()) t("มีอยู่", "Present") else t("ไม่มี", "None"), first = true) { Nav.push(Screen.DemoData) }
+            ListRow(t("พื้นที่เก็บข้อมูล", "Storage")) { Nav.push(Screen.StorageScreen) }
+            ListRow(t("ประวัติการแก้ไข", "Audit log")) { Nav.push(Screen.AuditLog) }
+        }
+        ListCard(t("ทั่วไป", "General")) {
+            ListRow(t("ภาษา", "Language"), if (App.prefs.lang.value == "en") "English" else "ไทย", first = true) { App.prefs.setLang(if (App.prefs.lang.value == "en") "th" else "en") }
+            ListRow(t("วินิจฉัยปัญหา", "Diagnostics")) { Nav.push(Screen.Diagnostics) }
+        }
+        Txt("MeLoan " + BuildConfig.VERSION_NAME + t(" · ข้อมูลเก็บในเครื่องนี้เท่านั้น ถอนแอปแล้วข้อมูลหาย", " · data stays on this device; uninstalling deletes it"), 12, false, P.text2, Modifier.fillMaxWidth().padding(top = 6.dp), TextAlign.Center)
+    }
+}
+
+@Composable
+fun ProfileScreen() {
     var company by remember { mutableStateOf(App.prefs.company.value) }
     var owner by remember { mutableStateOf(App.prefs.ownerName.value) }
+    Page(t("ชื่อผู้ใช้และบริษัท", "Username & company"), bottom = {
+        Row(Modifier.fillMaxWidth().padding(12.dp)) {
+            PBtn(t("บันทึก", "Save"), { App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); toast(t("บันทึกแล้ว", "Saved")); Nav.pop() }, Modifier.fillMaxWidth())
+        }
+    }) {
+        Column(Modifier.card()) {
+            Field(t("ชื่อผู้ใช้ (แสดงในใบเสร็จและประวัติการแก้ไข)", "Username (on receipts and audit log)"), owner, { owner = it })
+            Field(t("ชื่อบริษัท (แสดงบน PDF)", "Company name (on PDFs)"), company, { company = it })
+        }
+    }
+}
+
+@Composable
+fun LoanDefaultsScreen() {
     var rate by remember { mutableStateOf(App.prefs.defaultRate.value) }
     var dPeriods by remember { mutableStateOf(App.prefs.defaultPeriods.value) }
     var dFreq by remember { mutableStateOf(App.prefs.defaultFreq.value) }
     var dMethod by remember { mutableStateOf(App.prefs.defaultMethod.value) }
     var dUp by remember { mutableStateOf(App.prefs.defaultUpfront.value) }
     val hours = listOf(7, 8, 9, 10, 12, 18)
-    Page(t("ตั้งค่า", "Settings"), back = false, nav = 4) {
-        Txt(t("ความปลอดภัย", "Security"), 17, true); Gap(6)
-        Column(Modifier.card()) {
-            SRow(t("รหัสผ่าน", "Password"), t("ตั้งแล้ว", "Set"))
-            SRow(t("เปลี่ยนรหัสผ่าน", "Change password"), ">") { pinMode = "change" }
-            if (Security.available(androidx.compose.ui.platform.LocalContext.current))
-                SRow(t("สแกนลายนิ้วมือ / ใบหน้า", "Fingerprint / face unlock"), if (App.prefs.biometric.value) t("เปิด", "On") else t("ปิด", "Off")) { App.prefs.setBiometric(!App.prefs.biometric.value) }
-            SRow(t("ซ่อนหน้าจอในรายการแอปล่าสุด/จับภาพหน้าจอ", "Hide screen in recents / screenshots"), if (App.prefs.secure.value) t("เปิด", "On") else t("ปิด", "Off")) { App.prefs.setSecure(!App.prefs.secure.value) }
-            SRow(t("แสดงชื่อลูกหนี้ในการแจ้งเตือน", "Show names in notifications"), if (App.prefs.showNamesInNotice.value) t("แสดง", "Show") else t("ซ่อน", "Hide")) { App.prefs.setShowNames(!App.prefs.showNamesInNotice.value) }
-            SRow(t("ประวัติการแก้ไข (Audit Log)", "Audit log"), ">") { Nav.push(Screen.AuditLog) }
+    Page(t("ค่าตั้งต้นสัญญา", "Loan defaults"), bottom = {
+        Row(Modifier.fillMaxWidth().padding(12.dp)) {
+            PBtn(t("บันทึก", "Save"), {
+                if (rate.toBigDecimalOrNull() == null || (dPeriods.toIntOrNull() ?: 0) !in 1..360) toast(t("ตัวเลขไม่ถูกต้อง", "Invalid number"))
+                else { App.prefs.setDefaults(rate.trim(), "0"); App.prefs.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); toast(t("บันทึกแล้ว", "Saved")); Nav.pop() }
+            }, Modifier.fillMaxWidth())
         }
-        Txt(t("ยังไม่มีระบบสิทธิ์พนักงาน (รุ่นนี้เก็บข้อมูลในเครื่องเดียว) สแกนลายนิ้วมือจะแสดงเมื่อเครื่องลงทะเบียนลายนิ้วมือไว้แล้ว", "Staff roles are not in this version. Fingerprint unlock appears once a fingerprint is enrolled."), 12, false, P.text2, Modifier.padding(top = 4.dp))
-        Gap(14)
-        Txt(t("บริษัทและค่าตั้งต้น", "Company & defaults"), 17, true); Gap(6)
+    }) {
         Column(Modifier.card()) {
-            Field(t("ชื่อบริษัท (แสดงบน PDF)", "Company name (on PDFs)"), company, { company = it })
-            Field(t("ชื่อผู้ใช้ (แสดงในใบเสร็จและประวัติการแก้ไข)", "Username (shown on receipts and audit log)"), owner, { owner = it })
             Field(t("ดอกเบี้ยตั้งต้น (% ต่อเดือน)", "Default rate (% per month)"), rate, { rate = it }, KeyboardType.Decimal)
             Field(t("จำนวนงวดตั้งต้น", "Default installments"), dPeriods, { dPeriods = it.filter { c -> c.isDigit() } }, KeyboardType.Number)
-            Txt(t("ความถี่ตั้งต้น", "Default frequency"), 13, false, P.text2)
+            Txt(t("ความถี่", "Frequency"), 13, false, P.text2)
             Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly"), t("รายวัน", "Daily")), dFreq) { dFreq = it }
-            Txt(t("รูปแบบดอกเบี้ยตั้งต้น", "Default interest type"), 13, false, P.text2)
+            Txt(t("รูปแบบดอกเบี้ย", "Interest type"), 13, false, P.text2)
             Chips(methodOrder.map { Fmt.method(it) }, methodOrder.indexOf(dMethod)) { dMethod = methodOrder[it] }
             Txt(t("การหักดอกงวดแรก (แบบจ่ายแต่ดอก)", "First-interest deduction (interest-only)"), 13, false, P.text2)
             Chips(listOf(t("หักดอกงวดแรกเลย", "Deduct upfront"), t("ไม่หัก", "No deduction")), if (dUp) 0 else 1) { dUp = it == 0 }
+        }
+        Gap(10)
+        Column(Modifier.card()) {
             Txt(t("เวลาแจ้งเตือนประจำวัน", "Daily alert time"), 13, false, P.text2)
             Chips(hours.map { "%02d:00".format(it) }, hours.indexOf(App.prefs.notifyHour.value).coerceAtLeast(0)) { App.prefs.setNotifyHour(hours[it]) }
-            PBtn(t("บันทึก", "Save"), {
-                if (rate.toBigDecimalOrNull() == null || (dPeriods.toIntOrNull() ?: 0) !in 1..360) toast(t("ตัวเลขไม่ถูกต้อง", "Invalid number"))
-                else { App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); App.prefs.setDefaults(rate.trim(), "0"); App.prefs.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); toast(t("บันทึกแล้ว", "Saved")) }
-            }, Modifier.fillMaxWidth())
         }
-        Gap(14)
-        DemoSection()
-        Gap(14)
-        Txt(t("ทั่วไป", "General"), 17, true); Gap(6)
-        Column(Modifier.card()) {
-            Txt(t("ภาษา", "Language"), 13, false, P.text2)
-            Chips(listOf("ไทย", "English"), if (App.prefs.lang.value == "en") 1 else 0) { App.prefs.setLang(if (it == 1) "en" else "th") }
-            SRow(t("จัดการพื้นที่", "Storage"), ">") { Nav.push(Screen.StorageScreen) }
-            SRow(t("รายงานวินิจฉัย (คัดลอกส่งผู้พัฒนา)", "Diagnostics report"), ">") { Nav.push(Screen.Diagnostics) }
-            SRow(t("เวอร์ชัน", "Version"), BuildConfig.VERSION_NAME)
-        }
-        Txt(t("ข้อมูลทั้งหมดเก็บในเครื่องนี้ ไม่ส่งออกนอกเครื่องเอง ถ้าล้างข้อมูลแอปหรือถอนการติดตั้ง ข้อมูลลูกหนี้จะหาย", "All data stays on this device. Clearing app data or uninstalling deletes it."), 12, false, P.red, Modifier.padding(top = 8.dp))
     }
-    if (pinMode != null) PinDialog { pinMode = null }
+}
+
+@Composable
+fun DemoDataScreen() {
+    Page(t("ข้อมูลสมมุติ", "Demo data")) { DemoSection() }
 }
 
 // ================================================================ จัดการพื้นที่

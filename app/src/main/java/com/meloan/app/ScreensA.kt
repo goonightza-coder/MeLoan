@@ -58,73 +58,61 @@ fun HomeScreen() {
     val st = Calc.stats(loans, pays)
     var menu by remember { mutableStateOf(false) }
     Page("MeLoan", back = false, nav = 0, fab = { menu = true }) {
-        if (!App.prefs.hasPin) {
-            Txt(t("ยังไม่ได้ตั้งรหัสผ่าน: แตะเพื่อตั้งค่าความปลอดภัย", "No password set: tap to secure the app"), 14, true, P.orange,
-                Modifier.card().clickable { Nav.tab(Screen.Settings) }); Gap(10)
-        }
         if (Store.debtors.any { it.id.startsWith("demo-") }) {
-            Txt(t("มีข้อมูลสมมุติอยู่ (รวมในตัวเลขทั้งหมด) ลบได้ที่ ตั้งค่า > ข้อมูลสมมุติ ก่อนใช้งานจริง", "Demo data is present (included in all totals). Delete it in Settings before real use."), 13, true, P.orange,
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF0DC)).clickable { Nav.tab(Screen.Settings) }.padding(12.dp)); Gap(10)
+            Txt(t("มีข้อมูลสมมุติอยู่ ลบได้ที่ ตั้งค่า > ข้อมูลสมมุติ", "Demo data present: delete it in Settings"), 13, true, P.orange,
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF0DC)).clickable { Nav.push(Screen.DemoData) }.padding(12.dp)); Gap(10)
         }
         run {
             val capList = Store.capital.toList()
             val capLeft = Calc.available(Calc.capitalTotal(capList), st.principalLeft)
             val profLeft = Calc.profitRemaining(loans, pays, capList)
-            val gold = Color(0xFFFFE08A); val soft = Color(0xFFD8F3E3); val faint = Color(0xFF9FD8B7)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.dark).clickable { Nav.push(Screen.Capital) }.padding(16.dp)) {
+            val soft = Color(0xFFD8F3E3)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(P.dark).clickable { Nav.push(Screen.Capital) }.padding(18.dp)) {
                 if (capList.isEmpty() && profLeft.signum() == 0) {
-                    Txt(t("ยังไม่ได้ตั้งเงินทุน: แตะเพื่อใส่เงินทุนสำหรับปล่อย", "No capital yet: tap to add"), 14, true, Color.White)
+                    Txt(t("ยังไม่ได้ตั้งเงินทุน: แตะเพื่อใส่เงินทุนสำหรับปล่อย", "No capital yet: tap to add"), 15, true, Color.White)
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Txt(t("วงเงินที่ปล่อยได้ทั้งหมด", "Total lending limit"), 13, false, soft, Modifier.weight(1f))
-                        Txt("฿ " + Fmt.money(capLeft + profLeft), 22, true, Color.White)
-                    }
+                    Txt(t("วงเงินที่ปล่อยได้", "Lending limit"), 14, false, soft)
+                    Txt("฿ " + Fmt.money(capLeft + profLeft), 34, true, Color.White)
                     Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(1.dp).background(Color(0xFF3F8F69)))
                     Row {
-                        Column(Modifier.weight(1f)) {
-                            Txt(t("เงินทุนคงเหลือ", "Capital left"), 12, false, soft)
-                            Txt("฿ " + Fmt.money(capLeft), 22, true, Color.White)
-                            Txt(t("ทุน ", "Capital ") + Fmt.money(Calc.capitalTotal(capList)) + t(" - ปล่อยอยู่ ", " - lent ") + Fmt.money(st.principalLeft), 10, false, faint)
-                        }
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                            Txt(t("กำไรคงเหลือ", "Profit left"), 12, false, gold)
-                            Txt("฿ " + Fmt.money(profLeft), 22, true, gold)
-                            Txt(t("ดอกเก็บแล้ว ", "Interest ") + Fmt.money(Calc.profitInterest(loans, pays)) + t(" - ถอน ", " - out ") + Fmt.money(Calc.profitWithdrawn(capList)), 10, false, faint, align = TextAlign.End)
-                        }
+                        Txt(t("เงินทุน ฿ ", "Capital ฿ ") + Fmt.money(capLeft), 14, false, Color.White, Modifier.weight(1f))
+                        Txt(t("กำไร ฿ ", "Profit ฿ ") + Fmt.money(profLeft), 14, true, Color(0xFFFFE08A))
                     }
                 }
             }
         }
-        Gap(12)
+        Gap(14)
+        SectionHead(t("ต้องเก็บวันนี้", "To collect today"), t("ดูทั้งหมด ›", "See all ›")) { Nav.push(Screen.FollowUp) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DueTile(t("ครบกำหนดวันนี้", "Due today"), st.dueTodayCount, st.dueToday, P.blue, Color(0xFFE3EEFB), Modifier.weight(1f))
+            DueTile(t("เกินกำหนด", "Overdue"), st.overdueCount, st.overdue, P.red, Color(0xFFFDE7E7), Modifier.weight(1f))
+        }
+        Gap(14)
         run {
             val mi = Calc.monthInterest(loans, pays)
             val now = LocalDate.now()
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(P.green).padding(20.dp)) {
-                Txt(t("ดอกเบี้ยที่ต้องเก็บเดือนนี้ (", "Interest to collect this month (") + monthName(now.monthValue) + " " + (if (App.prefs.lang.value == "en") now.year else now.year + 543) + ")", 14, false, Color(0xFFD8F3E3))
-                Gap(4); Txt("฿ " + Fmt.money(mi.total), 36, true, Color.White)
-                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(1.dp).background(Color(0xFF6FC194)))
-                Row { Txt(t("เก็บแล้ว", "Collected"), 15, false, Color.White, Modifier.weight(1f)); Txt("฿ " + Fmt.money(mi.collected), 16, true, Color.White) }
-                Gap(4)
-                Row { Txt(t("ยังไม่ได้เก็บ", "Not yet collected"), 15, false, Color(0xFFFFF3C4), Modifier.weight(1f)); Txt("฿ " + Fmt.money(mi.pending), 16, true, Color(0xFFFFF3C4)) }
+            SectionHead(t("ดอกเบี้ยเดือนนี้", "Interest this month"))
+            Column(Modifier.card(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Txt("฿ " + Fmt.money(mi.total), 24, true, modifier = Modifier.weight(1f))
+                    Txt(monthName(now.monthValue) + " " + (if (App.prefs.lang.value == "en") now.year else now.year + 543), 13, false, P.text2)
+                }
+                Gap(10)
+                ProgressBar(if (mi.total.signum() > 0) mi.collected.toFloat() / mi.total.toFloat() else 0f)
+                Gap(10)
+                Row {
+                    Txt(t("เก็บแล้ว ฿ ", "Collected ฿ ") + Fmt.money(mi.collected), 14, true, P.green, Modifier.weight(1f))
+                    Txt(t("ยังไม่เก็บ ฿ ", "Pending ฿ ") + Fmt.money(mi.pending), 14, true, P.orange)
+                }
             }
         }
-        Gap(12)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile(t("รับเงินแล้ว", "Received"), "฿ " + Fmt.money(st.received), "(" + pct(st.received, st.total) + "%)", P.green, Modifier.weight(1f))
-            Tile(t("ยังไม่ได้รับ", "Outstanding"), "฿ " + Fmt.money(st.outstanding), "(" + pct(st.outstanding, st.total) + "%)", P.orange, Modifier.weight(1f))
+        Gap(14)
+        SectionHead(t("ทางลัด", "Shortcuts"))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Shortcut(t("ประวัติเงิน\nเข้า-ออก", "Cash\nhistory"), Modifier.weight(1f)) { Nav.push(Screen.History) }
+            Shortcut(t("เงินทุน\nและกำไร", "Capital\n& profit"), Modifier.weight(1f)) { Nav.push(Screen.Capital) }
+            Shortcut(t("ติดตามหนี้", "Follow up"), Modifier.weight(1f)) { Nav.push(Screen.FollowUp) }
         }
-        Gap(12)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile(t("ครบกำหนดวันนี้", "Due today"), "${st.dueTodayCount} " + t("ราย", ""), "฿ " + Fmt.money(st.dueToday), P.blue, Modifier.weight(1f)) { Nav.push(Screen.FollowUp) }
-            Tile(t("เกินกำหนด", "Overdue"), "${st.overdueCount} " + t("ราย", ""), "฿ " + Fmt.money(st.overdue), P.red, Modifier.weight(1f)) { Nav.push(Screen.FollowUp) }
-        }
-        Gap(12)
-        Txt(t("ปล่อยแล้ว ${st.loanCount} สัญญา · ต้นคงเหลือ ฿ ", "${st.loanCount} loans · principal left ฿ ") + Fmt.money(st.principalLeft), 14, true, P.dark,
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(P.light).padding(14.dp))
-        Gap(12)
-        PBtn(t("ประวัติเงินเข้า-ออก", "Cash history"), { Nav.push(Screen.History) }, Modifier.fillMaxWidth(), outline = true)
-        Gap(12)
-        MonthChart(loans, pays)
     }
     if (menu) {
         androidx.compose.material3.AlertDialog(onDismissRequest = { menu = false }, title = { androidx.compose.material3.Text(t("เพิ่มรายการ", "Add")) },
@@ -138,6 +126,22 @@ fun HomeScreen() {
     }
 }
 
+@Composable
+private fun DueTile(label: String, count: Int, amount: BigDecimal, color: Color, bg: Color, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(bg).clickable { Nav.push(Screen.FollowUp) }.padding(14.dp)) {
+        Txt(label, 13, true, color, maxLines = 1); Gap(4)
+        Txt("$count " + t("ราย", ""), 24, true); Txt("฿ " + Fmt.money(amount), 13, false, P.text2, maxLines = 1)
+    }
+}
+
+@Composable
+private fun Shortcut(label: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(76.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable { onClick() }.padding(6.dp), contentAlignment = Alignment.Center) {
+        Txt(label, 13, true, P.dark, align = TextAlign.Center)
+    }
+}
+
+@Suppress("unused")
 @Composable
 private fun MonthChart(loans: List<Loan>, pays: List<Payment>) {
     val states = loans.flatMap { Calc.states(it, pays) }
@@ -202,13 +206,8 @@ fun DebtorsScreen(pick: Boolean) {
         Field(t("ค้นหาชื่อหรือเบอร์", "Search name or phone"), q, { q = it })
         Chips(listOf(t("ทั้งหมด (${all.size})", "All (${all.size})"), t("ค้างชำระ ($nOver)", "Overdue ($nOver)"), t("จ่ายครบ ($nPaid)", "Paid off ($nPaid)")), f) { f = it }
         if (!pick) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReportTile(t("กำไรที่ได้รวม", "Total profit"), "฿ " + Fmt.money(sumProfit), P.green, Modifier.weight(1f))
-                ReportTile(t("คงค้างรวม", "Outstanding"), "฿ " + Fmt.money(sumLeft), P.orange, Modifier.weight(1f))
-                ReportTile(t("ลูกหนี้", "Debtors"), "${all.size} " + t("ราย", ""), P.dark, Modifier.weight(1f))
-            }
-            Gap(10)
-            Chips(listOf(t("เรียง: กำไรมากสุด", "Sort: profit"), t("คงค้างมากสุด", "Outstanding"), t("ชื่อ", "Name")), sort) { sort = it }
+            val sorts = listOf(t("เรียง: กำไรมากสุด", "Sort: profit"), t("เรียง: คงค้างมากสุด", "Sort: outstanding"), t("เรียง: ชื่อ", "Sort: name"))
+            Txt(sorts[sort] + "  ›", 13, true, P.green, Modifier.clickable { sort = (sort + 1) % 3 }.padding(bottom = 8.dp))
         }
         if (list.isEmpty()) Txt(t("ยังไม่มีรายชื่อ กด + เพื่อเพิ่ม", "No debtors yet, tap + to add"), 15, false, P.text2, Modifier.padding(24.dp).fillMaxWidth(), TextAlign.Center)
         if (pick) {
@@ -234,7 +233,7 @@ fun DebtorsScreen(pick: Boolean) {
                         { Txt("${v.sums.size}", 15) },
                         { Txt("+" + Fmt.money(profits[v.debtor.id] ?: Calc.ZERO), 15, true, P.green) },
                         { Txt(Fmt.money(v.outstanding), 16, true, if (v.overdue.signum() > 0) P.red else P.text) }
-                    )) { Nav.push(Screen.DebtorDetail(v.debtor.id, if (v.hasLoans) 3 else 0)) }
+                    )) { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
                     if (k < list.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE1E9E4)))
                 }
             }
@@ -300,34 +299,30 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
     val ctx = LocalContext.current
     val savePdf = rememberPdfSaver()
     val (stTxt, stCol) = statusOf(v)
-    Page(t("รายละเอียดลูกหนี้", "Debtor"), right = t("แก้ไข", "Edit"), onRight = { Nav.push(Screen.DebtorForm(id)) }, bottom = {
-        if (tab == 0) Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Page(shortName(d.name), right = t("แก้ไข", "Edit"), onRight = { Nav.push(Screen.DebtorForm(id)) }, bottom = {
+        Row(Modifier.fillMaxWidth().background(Color.White).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PBtn(t("บันทึกการชำระ", "Record payment"), {
                 val target = v.sums.flatMap { it.states }.filter { !it.isPaid }.maxWithOrNull(compareBy<Calc.InstState>({ it.daysOverdue }, { -it.inst.due }))
                 if (target == null) toast(t("ไม่มีงวดที่ค้างชำระ", "Nothing to collect")) else Nav.push(Screen.Receive(target.loan.id, target.inst.no))
             }, Modifier.weight(1f))
-            PBtn(t("ออกใบแจ้งหนี้", "Invoice"), {
-                val l = v.sums.firstOrNull { !it.closed }?.loan
-                if (l == null) toast(t("ไม่มีสัญญาที่ค้างอยู่", "No open loan")) else savePdf("invoice-${l.id}.pdf", Docs.invoice(l, d))
-            }, Modifier.weight(1f), outline = true)
+            PBtn(t("ปล่อยเงินใหม่", "New loan"), { Nav.push(Screen.LoanForm(d.id)) }, Modifier.weight(1f), outline = true)
         }
     }) {
-        Row(Modifier.card(), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(d.photo, d.name, 60); Box(Modifier.size(12.dp))
+        Row(Modifier.card(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(d.photo, d.name, 52); Box(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
-                Txt(d.name, 18, true); Txt(d.phone, 14, false, P.text2)
-                if (d.phone.isNotBlank()) Txt(t("โทร", "Call"), 13, true, P.green, Modifier.clickable { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) })
+                Txt(d.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }, 15, false, P.text2); Gap(4)
+                SoftPill(stTxt, stCol)
             }
-            Pill(stTxt, stCol)
+            if (d.phone.isNotBlank()) PBtn(t("โทร", "Call"), { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, outline = true)
         }
         Gap(10)
-        Chips(listOf(t("ข้อมูลทั่วไป", "Info"), t("ประวัติจ่าย", "Payments"), t("หลักประกัน", "Collateral"), t("สัญญา", "Loans"), t("การติดต่อ", "Contacts")), tab) { tab = it }
+        Chips(listOf(t("สัญญา", "Loans"), t("ประวัติ", "History"), t("ข้อมูล", "Info"), t("หลักประกัน", "Collateral")), tab) { tab = it }
         when (tab) {
-            0 -> DetailInfo(d, v)
-            1 -> DetailPayments(v)
-            2 -> DetailCollateral(d)
-            3 -> DetailLoans(d, v)
-            else -> DetailContacts(d)
+            0 -> DetailLoans(d, v) { l -> savePdf("invoice-${l.id}.pdf", Docs.invoice(l, d)) }
+            1 -> { DetailPayments(v); Gap(10); DetailContacts(d) }
+            2 -> DetailInfo(d, v)
+            else -> DetailCollateral(d)
         }
     }
 }
@@ -412,50 +407,53 @@ fun CollateralRow(c: Collateral, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DetailLoans(d: Debtor, v: Store.DebtorView) {
+private fun DetailLoans(d: Debtor, v: Store.DebtorView, onInvoice: (Loan) -> Unit) {
     val pays = Store.payments.toList()
-    if (v.sums.isEmpty()) Txt(t("ยังไม่มีสัญญา", "No loans"), 14, false, P.text2, Modifier.card())
-    else {
-        val events = v.sums.flatMap { Calc.profitEvents(it.loan, pays) }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(P.light).padding(14.dp)) {
-            Txt(t("กำไรที่เคยได้จากลูกหนี้คนนี้", "Profit earned from this debtor"), 13, false, P.dark)
+    var showMonths by remember { mutableStateOf(false) }
+    if (v.sums.isEmpty()) { Txt(t("ยังไม่มีสัญญา กด \"ปล่อยเงินใหม่\" ด้านล่าง", "No loans yet. Tap \"New loan\" below."), 14, false, P.text2, Modifier.card()); return }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(P.light).padding(16.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            Txt(t("กำไรที่ได้จากคนนี้", "Profit from this debtor"), 13, false, P.dark)
             Txt("+฿ " + Fmt.money(v.profit), 26, true, P.green)
-            Txt("${v.sums.size} " + t("สัญญา · ดอกเบี้ยที่เก็บได้แล้ว ไม่รวมค่าธรรมเนียม", "loans · interest collected, no fees"), 12, false, P.text2)
         }
-        Gap(10)
-        v.sums.sortedBy { it.loan.startDay }.forEachIndexed { i, s ->
-            val prof = Calc.profitOfLoan(s.loan, pays)
-            Column(Modifier.card().clickable { Nav.push(Screen.Schedule(s.loan.id)) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Txt(t("สัญญาที่ ${i + 1} · ", "Loan ${i + 1} · ") + s.loan.id.uppercase(), 15, true, modifier = Modifier.weight(1f))
-                    SoftPill(if (s.closed) t("จ่ายครบ", "Paid off") else if (s.maxDaysOverdue > 0) t("เกิน ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") else t("ปกติ", "Normal"),
-                        if (s.closed) P.grey else if (s.maxDaysOverdue > 0) P.red else P.green)
-                }
-                Txt(Fmt.method(s.loan.method) + " · " + Fmt.monthRate(s.loan), 12, false, P.text2)
-                Txt(t("ต้น ", "Principal ") + Fmt.money(s.loan.principal) + " · ${s.loan.periods} " + t("งวด", "inst.") + " · " + Fmt.date(s.loan.startDay), 13, false, P.text2)
-                Gap(4)
-                Row {
-                    Txt(t("ได้รับ ", "Received ") + Fmt.money(s.received) + t(" / ", " / ") + Fmt.money(s.total), 13, true, if (s.closed) P.blue else P.text, Modifier.weight(1f))
-                    Txt(t("กำไร +", "Profit +") + Fmt.money(prof), 14, true, P.green)
+        Txt("${v.sums.size} " + t("สัญญา", "loans"), 13, false, P.text2)
+    }
+    Gap(10)
+    v.sums.sortedBy { it.loan.startDay }.forEachIndexed { i, s ->
+        val prof = Calc.profitOfLoan(s.loan, pays)
+        val paidN = s.states.count { it.isPaid }
+        val (st, sc) = when { s.closed -> t("จ่ายครบ", "Paid off") to P.grey; s.maxDaysOverdue > 0 -> t("เกิน ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") to P.red
+            s.states.any { it.kind == 2 } -> t("ครบวันนี้", "Due today") to P.blue; else -> t("ปกติ", "Normal") to P.green }
+        Column(Modifier.card(16.dp).clickable { Nav.push(Screen.Schedule(s.loan.id)) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(t("สัญญาที่ ${i + 1}", "Loan ${i + 1}"), 17, true, modifier = Modifier.weight(1f)); SoftPill(st, sc)
+            }
+            Gap(4)
+            Txt(Fmt.method(s.loan.method) + " · " + Fmt.monthRate(s.loan) + " · " + t("ต้น ", "principal ") + Fmt.money(s.loan.principal), 12, false, P.text2)
+            Gap(10)
+            ProgressBar(if (s.states.isEmpty()) 0f else paidN.toFloat() / s.states.size, if (s.closed) P.grey else P.green)
+            Gap(10)
+            Row {
+                Txt(t("ได้รับ ", "Received ") + Fmt.money(s.received) + " / " + Fmt.money(s.total) + "  ($paidN/${s.states.size})", 13, false, P.text, Modifier.weight(1f))
+                Txt(t("กำไร +", "Profit +") + Fmt.money(prof), 14, true, P.green)
+            }
+            if (!s.closed) Txt(t("ออกใบแจ้งหนี้ (PDF)", "Invoice (PDF)"), 13, true, P.green, Modifier.padding(top = 8.dp).clickable { onInvoice(s.loan) })
+        }
+        Gap(8)
+    }
+    val events = v.sums.flatMap { Calc.profitEvents(it.loan, pays) }
+    if (events.isNotEmpty()) {
+        Txt(if (showMonths) t("ซ่อนกำไรรายเดือน", "Hide profit by month") else t("ดูกำไรรายเดือน ›", "Profit by month ›"), 14, true, P.green,
+            Modifier.fillMaxWidth().clickable { showMonths = !showMonths }.padding(vertical = 8.dp), TextAlign.Center)
+        if (showMonths) Column(Modifier.card()) {
+            events.groupBy { java.time.YearMonth.from(LocalDate.ofEpochDay(it.day)) }.toSortedMap(compareByDescending<java.time.YearMonth> { it }).forEach { (m, list) ->
+                Row(Modifier.padding(vertical = 5.dp)) {
+                    Txt(monthName(m.monthValue) + " " + (if (App.prefs.lang.value == "en") m.year else m.year + 543), 14, false, P.text2, Modifier.weight(1f))
+                    Txt("+" + Fmt.money(list.fold(Calc.ZERO) { a, e -> a + e.amount }), 14, true, P.green)
                 }
             }
-            Gap(8)
-        }
-        val byMonth = events.groupBy { java.time.YearMonth.from(LocalDate.ofEpochDay(it.day)) }.toSortedMap(compareByDescending<java.time.YearMonth> { it })
-        if (byMonth.isNotEmpty()) {
-            Column(Modifier.card()) {
-                Txt(t("ประวัติกำไรรายเดือน", "Profit by month"), 16, true)
-                byMonth.forEach { (m, list) ->
-                    Row(Modifier.padding(top = 8.dp)) {
-                        Txt(monthName(m.monthValue) + " " + (if (App.prefs.lang.value == "en") m.year else m.year + 543), 14, false, P.text2, Modifier.weight(1f))
-                        Txt("+" + Fmt.money(list.fold(Calc.ZERO) { a, e -> a + e.amount }), 14, true, P.green)
-                    }
-                }
-            }
-            Gap(8)
         }
     }
-    PBtn(t("ปล่อยเงินใหม่", "New loan"), { Nav.push(Screen.LoanForm(d.id)) }, Modifier.fillMaxWidth())
 }
 
 @Composable

@@ -72,7 +72,26 @@ private fun FingerIcon(color: Color) {
     }
 }
 
-// ================================================================ ตั้งชื่อผู้ใช้และรหัสผ่าน (ติดตั้งครั้งแรก)
+// ================================================================ เข้าใช้งานแบบไม่ใช้รหัส (ช่วงทดลอง ก่อนทำระบบล็อกอินจริงกับ Firebase)
+@Composable
+fun SimpleLoginScreen(onEnter: () -> Unit) {
+    var user by remember { mutableStateOf(App.prefs.ownerName.value) }
+    Column(Modifier.fillMaxSize().background(P.dark).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Gap(56); LoginBrand()
+        Txt(t("ระบบปล่อยกู้ภายในบริษัท", "Internal lending app"), 15, false, Color(0xFFCDEEDD)); Gap(28)
+        LoginField(t("ชื่อผู้ใช้", "Username"), user, { user = it.take(40) })
+        Gap(8)
+        PBtn(t("เข้าใช้งาน", "Enter"), {
+            val u = user.trim().ifBlank { "เจ้าของ" }
+            if (u != App.prefs.ownerName.value) App.prefs.setCompany(App.prefs.company.value, u)
+            Diag.count("login.enter"); onEnter()
+        }, Modifier.fillMaxWidth())
+        Gap(20)
+        Txt(t("ช่วงทดลองยังไม่ต้องใช้รหัสผ่าน", "No password needed during the trial"), 12, false, Color(0xFFA9DCC0), align = TextAlign.Center)
+    }
+}
+
+// ================================================================ ตั้งชื่อผู้ใช้และรหัสผ่าน (ติดตั้งครั้งแรก) — ปิดไว้ในช่วงทดลอง
 @Composable
 fun SetupScreen(onDone: () -> Unit) {
     var user by remember { mutableStateOf("") }

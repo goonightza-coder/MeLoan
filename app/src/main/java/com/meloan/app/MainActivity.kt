@@ -48,7 +48,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!Security.initialized) { Security.initialized = true; Security.locked = App.prefs.hasPin; Security.needSetup = !App.prefs.hasPin }
+        if (!Security.initialized) { Security.initialized = true; Security.locked = true; Security.needSetup = false }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -58,7 +58,7 @@ class MainActivity : FragmentActivity() {
     override fun onStop() { stoppedAt = System.currentTimeMillis(); super.onStop() }
     override fun onStart() {
         super.onStart()
-        if (stoppedAt > 0 && App.prefs.hasPin && System.currentTimeMillis() - stoppedAt > 60_000) Security.locked = true
+        if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 60_000) Security.locked = true
     }
 }
 
@@ -70,12 +70,8 @@ fun Root() {
         val w = (ctx as? ComponentActivity)?.window
         if (secure) w?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE) else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
-    if (Security.needSetup) {
-        SetupScreen { Security.needSetup = false; Security.locked = false; if (Security.available(ctx)) Security.askBio = true }
-        return
-    }
-    if (Security.locked && App.prefs.hasPin) {
-        LockScreen { Security.locked = false }
+    if (Security.locked) {
+        SimpleLoginScreen { Security.locked = false }
         return
     }
     BackHandler(enabled = Nav.stack.size > 1) { Nav.pop() }
@@ -97,11 +93,13 @@ fun Root() {
         is Screen.Capital -> CapitalScreen()
         is Screen.Calendar -> CalendarScreen()
         is Screen.History -> HistoryScreen()
+        is Screen.Profile -> ProfileScreen()
+        is Screen.LoanDefaults -> LoanDefaultsScreen()
+        is Screen.DemoData -> DemoDataScreen()
         is Screen.Settings -> SettingsScreen()
         is Screen.StorageScreen -> StorageScreen()
         is Screen.AuditLog -> AuditLogScreen()
         is Screen.Diagnostics -> DiagnosticsScreen()
     }
-    if (Security.askBio) BioAskDialog { Security.askBio = false }
     CrashLog.lastCrash?.let { CrashDialog(it) }
 }
