@@ -42,59 +42,83 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 // ================================================================ รายงาน
+private class ContractRow(val sum: Calc.LoanSummary, val debtor: Debtor, val name: String)
+
 @Composable
 fun ReportsScreen() {
     var r by remember { mutableStateOf(1) }
     val today = LocalDate.now()
+    var cFrom by remember { mutableStateOf(today.withDayOfMonth(1).toEpochDay()) }
+    var cTo by remember { mutableStateOf(today.toEpochDay()) }
+    var dlg by remember { mutableStateOf(false) }
     val loans = Store.loans.toList(); val pays = Store.payments.toList()
-    val from: Long = when (r) {
-        0 -> today.toEpochDay(); 1 -> today.withDayOfMonth(1).toEpochDay(); 2 -> today.withDayOfYear(1).toEpochDay()
-        else -> loans.minOfOrNull { it.startDay } ?: today.toEpochDay()
+    val firstDay = loans.minOfOrNull { it.startDay } ?: today.toEpochDay()
+    val (from, to) = when (r) {
+        0 -> today.toEpochDay() to today.toEpochDay()
+        1 -> today.withDayOfMonth(1).toEpochDay() to today.toEpochDay()
+        2 -> today.withDayOfYear(1).toEpochDay() to today.toEpochDay()
+        3 -> firstDay to today.toEpochDay()
+        else -> cFrom to cTo
     }
-    val to = today.toEpochDay()
-    val st = Calc.stats(loans, pays)
-    val inRange = pays.filter { !it.voided && Calc.dayOf(it.at) in from..to }
-    val gotRange = inRange.fold(Calc.ZERO) { a, p -> a + p.amount }
-    val rows = Store.debtorRows()
-    val title = t("รายงานสรุป", "Summary report")
-    val sumPrin = rows.fold(Calc.ZERO) { a, d -> a + d.principal }
-    val sumLeft = rows.fold(Calc.ZERO) { a, d -> a + d.outstanding }
-    val rateSet = rows.map { it.rate }.toSet()
+    val gotRange = pays.filter { !it.voided && Calc.dayOf(it.at) in from..to }.fold(Calc.ZERO) { a, p -> a + p.amount }
+    // สัญญาที่ยังเปิดอยู่ในช่วงที่เลือก = เริ่มก่อนสิ้นช่วง และ (ยังไม่ปิด หรือปิดหลังต้นช่วง) ; "ทั้งหมด" แสดงทุกสัญญา
+    fun lastDay(l: Loan): Long = pays.filter { it.loanId == l.id && !it.voided }.maxOfOrNull { Calc.dayOf(it.at) } ?: l.startDay
+    val sums = loans.map { Calc.summary(it, pays) }.filter { s -> s.loan.startDay <= to && (r == 3 || !s.closed || lastDay(s.loan) >= from) }
+    val rows = ArrayList<ContractRow>()
+    sums.groupBy { it.loan.debtorId }.entries.sortedByDescending { e -> e.value.fold(Calc.ZERO) { a, s -> a + s.outstanding } }.forEach { (id, list) ->
+        val d = Store.debtor(id) ?: return@forEach
+        val all = loans.filter { it.debtorId == id }.sortedBy { it.startDay }
+        list.sortedBy { it.loan.startDay }.forEach { s ->
+            rows.add(ContractRow(s, d, shortName(d.name) + if (all.size > 1) " (${all.indexOfFirst { it.id == s.loan.id } + 1})" else ""))
+        }
+    }
+    val sumPrin = sums.fold(Calc.ZERO) { a, s -> a + Calc.r2(s.loan.principal) }
+    val sumLeft = sums.fold(Calc.ZERO) { a, s -> a + s.outstanding }
+    val sumOver = sums.fold(Calc.ZERO) { a, s -> a + s.overdueAmount }
+    val openN = sums.count { it.loan.openEnded }
+    val wts = listOf(2.5f, 1.9f, 1.5f, 1.1f, 1.2f)
     Page(t("รายงาน", "Reports"), back = false, nav = 2, bottom = {
-        TotalBar(t("รวม ${rows.size} ราย", "Total ${rows.size}"), t("ต้น ", "Principal ") + Fmt.money(sumPrin) + t(" · งวด ", " · inst. ") + "${rows.sumOf { it.paidInst }}/${rows.sumOf { it.totalInst }}",
+        TotalBar(t("รวม ${rows.size} สัญญา · ${rows.map { it.debtor.id }.toSet().size} ราย", "${rows.size} loans · ${rows.map { it.debtor.id }.toSet().size} debtors"),
+            t("ต้น ", "Principal ") + Fmt.money(sumPrin) + if (openN > 0) t(" · ต่อเนื่อง $openN", " · open-ended $openN") else "",
             t("คงค้างรวม", "Outstanding"), "฿ " + Fmt.money(sumLeft))
     }) {
-        Chips(listOf(t("วันนี้", "Today"), t("เดือนนี้", "This month"), t("ปีนี้", "This year"), t("ทั้งหมด", "All time")), r) { r = it }
+        Chips(listOf(t("วันนี้", "Today"), t("เดือนนี้", "This month"), t("ปีนี้", "This year"), t("ทั้งหมด", "All time"), t("เลือกช่วง", "Custom")), r) { if (it == 4) dlg = true else r = it }
         Txt(Fmt.date(from) + " – " + Fmt.date(to), 12, false, P.text2); Gap(6)
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             SumCol(t("รับเงินช่วงนี้", "Received"), Fmt.money(gotRange), P.green, Modifier.weight(1f))
             Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFE1E9E4)))
-            SumCol(t("คงค้าง", "Outstanding"), Fmt.money(st.outstanding), P.text, Modifier.weight(1f))
+            SumCol(t("คงค้าง", "Outstanding"), Fmt.money(sumLeft), P.text, Modifier.weight(1f))
             Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFE1E9E4)))
-            SumCol(t("เกินกำหนด", "Overdue"), Fmt.money(st.overdue), P.red, Modifier.weight(1f))
+            SumCol(t("เกินกำหนด", "Overdue"), Fmt.money(sumOver), P.red, Modifier.weight(1f))
         }
         Gap(12)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
-            TableHead(listOf(t("ลูกหนี้", "Debtor") to 2.7f, t("ต้น", "Principal") to 1.4f, t("งวด", "Inst.") to 1.1f, t("คงค้าง", "Left") to 1.8f))
-            if (rows.isEmpty()) Txt(t("ยังไม่มีสัญญา", "No loans yet"), 14, false, P.text2, Modifier.padding(16.dp))
-            rows.forEachIndexed { k, d ->
-                val col = when { d.allPaid -> P.grey; d.maxDays > 0 -> P.red; d.dueToday -> P.blue; else -> P.green }
-                var status = when { d.allPaid -> t("จ่ายครบ", "Paid off"); d.maxDays > 0 -> t("เกิน ${d.maxDays} วัน", "${d.maxDays}d overdue"); d.dueToday -> t("ครบวันนี้", "Due today"); else -> t("ปกติ", "On track") }
-                if (rateSet.size > 1) status += " · " + d.rate
-                TableRow(k % 2 == 1, col, d.debtor.name, status, listOf(2.7f, 1.4f, 1.1f, 1.8f), listOf(
-                    { Txt(Fmt.money(d.principal), 15) },
-                    { Column(horizontalAlignment = Alignment.End) {
-                        Txt("${d.paidInst}/${d.totalInst}", 15, true, if (d.overdueInst > 0) P.text else P.green)
-                        if (d.overdueInst > 0) Txt(t("ค้าง ${d.overdueInst}", "late ${d.overdueInst}"), 12, true, P.red)
-                    } },
-                    { Txt(Fmt.money(d.outstanding), 16, true, if (d.maxDays > 0) P.red else P.text) }
-                )) { Nav.push(Screen.DebtorDetail(d.debtor.id, 0)) }
+            Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 12.dp, vertical = 12.dp)) {
+                listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("ต้น", "Principal"), t("ดอกเบี้ย", "Rate"), t("งวด", "Inst.")).forEachIndexed { i, h ->
+                    Txt(h, 12, true, P.dark, Modifier.weight(wts[i]), if (i <= 1) TextAlign.Start else TextAlign.End, 1)
+                }
+            }
+            if (rows.isEmpty()) Txt(t("ไม่มีสัญญาในช่วงนี้", "No loans in this range"), 14, false, P.text2, Modifier.padding(16.dp))
+            rows.forEachIndexed { k, row ->
+                val s = row.sum
+                val paidN = s.states.count { it.isPaid }
+                val late = s.states.count { it.kind == 3 }
+                val (status, col) = when { s.closed -> t("จ่ายครบ", "Paid off") to P.grey; s.maxDaysOverdue > 0 -> t("เกิน ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") to P.red
+                    s.states.any { it.kind == 2 } -> t("ครบวันนี้", "Due today") to P.blue; else -> t("ปกติ", "On track") to P.green }
+                Row(Modifier.fillMaxWidth().background(if (k % 2 == 1) Color(0xFFF7FAF8) else Color.White).clickable { Nav.push(Screen.DebtorDetail(row.debtor.id, 0)) }
+                    .padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt(row.name, 13, true, modifier = Modifier.weight(wts[0]), maxLines = 1)
+                    Box(Modifier.weight(wts[1])) { Txt(status, 11, true, col, Modifier.clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = 0.13f)).padding(horizontal = 7.dp, vertical = 3.dp), maxLines = 1) }
+                    Txt(Fmt.money(s.loan.principal), 13, false, modifier = Modifier.weight(wts[2]), align = TextAlign.End, maxLines = 1)
+                    Txt(Calc.monthlyRate(s.loan.ratePct, s.loan.freq).toPlainString() + "%", 13, true, modifier = Modifier.weight(wts[3]), align = TextAlign.End, maxLines = 1)
+                    Txt(if (s.loan.openEnded) t("$paidN งวด", "$paidN pd") else "$paidN/${s.states.size}", 13, true, if (late > 0) P.red else P.green, Modifier.weight(wts[4]), TextAlign.End, 1)
+                }
                 if (k < rows.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE1E9E4)))
             }
         }
         Gap(6)
-        Txt((if (rateSet.size == 1) t("ดอกเบี้ย ${rateSet.first()} ต่อเดือน · ", "Interest ${rateSet.first()} per month · ") else "") +
-            t("งวด = จ่ายครบแล้ว/ทั้งหมด · ค้าง = งวดที่เกินกำหนดและยังไม่จ่ายครบ", "Inst. = paid/total · late = overdue and unpaid"), 11, false, P.text2)
+        Txt(t("1 สัญญา = 1 บรรทัด · ดอกเบี้ย = % ต่อเดือน · งวด = จ่ายแล้ว/ทั้งหมด (สีแดง = มีงวดค้าง) · \"x งวด\" = สัญญาไม่กำหนดงวด จ่ายดอกจนกว่าจะคืนต้น",
+            "1 loan = 1 row · rate = % per month · inst. = paid/total (red = late) · \"x pd\" = open-ended loan"), 11, false, P.text2)
         Gap(10)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Txt(t("หลักประกัน", "Collateral"), 14, true, P.green, Modifier.clickable { Nav.push(Screen.Collaterals) }.padding(6.dp))
@@ -103,6 +127,20 @@ fun ReportsScreen() {
             Txt("·", 14, true, P.text2, Modifier.padding(6.dp))
             Txt(t("ประวัติเงินเข้า-ออก", "Cash history"), 14, true, P.green, Modifier.clickable { Nav.push(Screen.History) }.padding(6.dp))
         }
+    }
+    if (dlg) {
+        var dFrom by remember { mutableStateOf(cFrom) }
+        var dTo by remember { mutableStateOf(cTo) }
+        AlertDialog(onDismissRequest = { dlg = false }, title = { Text(t("เลือกช่วงเวลา", "Select range")) },
+            text = {
+                Column {
+                    DateField(t("จากวันที่", "From"), dFrom, { dFrom = it })
+                    DateField(t("ถึงวันที่", "To"), dTo, { dTo = it })
+                    Txt(if (dTo >= dFrom) t("รวม ${dTo - dFrom + 1} วัน", "${dTo - dFrom + 1} days") else t("วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด", "Start must not be after end"), 12, false, if (dTo >= dFrom) P.text2 else P.red)
+                }
+            },
+            confirmButton = { TextButton(onClick = { if (dTo >= dFrom) { cFrom = dFrom; cTo = dTo; r = 4; dlg = false } else toast(t("ช่วงวันที่ไม่ถูกต้อง", "Invalid range")) }) { Text(t("ตกลง", "OK")) } },
+            dismissButton = { TextButton(onClick = { dlg = false }) { Text(t("ยกเลิก", "Cancel")) } })
     }
 }
 

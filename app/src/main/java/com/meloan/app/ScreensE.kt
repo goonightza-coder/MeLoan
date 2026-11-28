@@ -85,18 +85,22 @@ fun CalendarScreen() {
                 Row(Modifier.fillMaxWidth()) {
                     for (c in 0 until 7) {
                         val day = w * 7 + c - first + 1
-                        if (day < 1 || day > ym.lengthOfMonth()) { Box(Modifier.weight(1f).height(56.dp)); continue }
+                        if (day < 1 || day > ym.lengthOfMonth()) { Box(Modifier.weight(1f).height(64.dp)); continue }
                         val list = byDay[day].orEmpty()
                         val isToday = YearMonth.from(today) == ym && today.dayOfMonth == day
                         val isSel = sel == day
-                        Column(Modifier.weight(1f).height(56.dp).clickable { sel = day }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.padding(top = 2.dp).size(36.dp).clip(CircleShape)
+                        val amount = if (list.isEmpty()) null else if (list.all { it.st.isPaid }) list.fold(Calc.ZERO) { a, i -> a + i.st.inst.amount } else list.fold(Calc.ZERO) { a, i -> a + i.st.unpaid }
+                        val dc = if (list.isEmpty()) Color.Transparent else dayColor(list)
+                        Column(Modifier.weight(1f).height(64.dp).clickable { sel = day }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.padding(top = 2.dp).size(34.dp).clip(CircleShape)
                                 .background(if (isSel) P.dark else Color.Transparent)
                                 .then(if (isToday && !isSel) Modifier.border(2.dp, P.blue, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
                                 Txt("$day", 15, isSel || isToday, if (isSel) Color.White else if (c == 0) P.red else P.text)
                             }
-                            Gap(4)
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (list.isEmpty()) Color.Transparent else dayColor(list)))
+                            if (amount != null) {
+                                Txt(compactMoney(amount), 10, true, dc, maxLines = 1)
+                                Box(Modifier.size(width = 18.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(dc))
+                            }
                         }
                     }
                 }
@@ -140,6 +144,12 @@ fun CalendarScreen() {
     }
 }
 
+
+/** ตัวเลขสั้นในช่องปฏิทิน: 1,500 -> 1.5k */
+private fun compactMoney(v: BigDecimal): String {
+    val n = v.setScale(0, java.math.RoundingMode.HALF_UP).toLong()
+    return if (n >= 10_000) "${n / 1000}k" else if (n >= 1000) { val k = n / 100; if (k % 10 == 0L) "${k / 10}k" else "${k / 10}.${k % 10}k" } else "$n"
+}
 
 @Composable
 private fun Legend(c: Color, label: String) {

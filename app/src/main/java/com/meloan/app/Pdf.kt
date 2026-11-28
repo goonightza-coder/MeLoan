@@ -96,7 +96,7 @@ object Docs {
         pdf.kv(t("ผู้กู้", "Borrower"), debtor.name)
         pdf.kv(t("ที่อยู่", "Address"), debtor.address.take(60))
         pdf.kv(t("เงินต้น", "Principal"), m(loan.principal) + t(" บาท", " THB"))
-        pdf.kv(t("ดอกเบี้ย", "Interest"), Fmt.monthRate(loan) + " (" + Fmt.method(loan.method) + ")")
+        pdf.kv(t("ดอกเบี้ย", "Interest"), Fmt.monthRate(loan) + " (" + Fmt.methodOf(loan) + ")")
         pdf.kv(t("จำนวนงวด", "Installments"), if (loan.openEnded) t("ไม่กำหนด (จ่ายดอก", "Open-ended (interest ") + Fmt.freqName(loan.freq) + t(" จนกว่าจะคืนต้น)", " until principal returned)") else "${loan.periods} " + Fmt.freqName(loan.freq))
         if (loan.method == 2 && loan.upfront) pdf.kv(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
         pdf.kv(t("เริ่มสัญญา", "Start date"), Fmt.date(loan.startDay))

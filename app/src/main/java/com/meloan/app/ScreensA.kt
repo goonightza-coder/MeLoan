@@ -421,7 +421,7 @@ private fun DetailLoans(d: Debtor, v: Store.DebtorView, onInvoice: (Loan) -> Uni
                 Txt(t("สัญญาที่ ${i + 1}", "Loan ${i + 1}"), 17, true, modifier = Modifier.weight(1f)); SoftPill(st, sc)
             }
             Gap(4)
-            Txt(Fmt.method(s.loan.method) + " · " + Fmt.monthRate(s.loan) + " · " + t("ต้น ", "principal ") + Fmt.money(s.loan.principal), 12, false, P.text2)
+            Txt(Fmt.methodOf(s.loan) + " · " + Fmt.monthRate(s.loan) + " · " + t("ต้น ", "principal ") + Fmt.money(s.loan.principal), 12, false, P.text2)
             Gap(10)
             val prinFrac = if (s.loan.principal.signum() > 0) (Calc.r2(s.loan.principal) - s.principalOutstanding).toFloat() / Calc.r2(s.loan.principal).toFloat() else 0f
             ProgressBar(if (s.loan.openEnded) prinFrac else if (s.states.isEmpty()) 0f else paidN.toFloat() / s.states.size, if (s.closed) P.grey else P.green)

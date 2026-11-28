@@ -142,7 +142,7 @@ fun ContractScreen(loanId: String) {
             Gap(8)
             KV(t("ผู้กู้", "Borrower"), debtor.name)
             KV(t("เงินต้น", "Principal"), Fmt.money(loan.principal) + t(" บาท", " THB"))
-            KV(t("ดอกเบี้ย", "Interest"), "${Fmt.monthRate(loan)} (${Fmt.method(loan.method)})")
+            KV(t("ดอกเบี้ย", "Interest"), "${Fmt.monthRate(loan)} (${Fmt.methodOf(loan)})")
             KV(t("จำนวนงวด", "Installments"), if (loan.openEnded) t("ไม่กำหนด (จ่ายดอกจนกว่าจะคืนต้น)", "Open-ended") else "${loan.periods}")
             if (loan.method == 2 && loan.upfront) KV(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
             KV(t("เริ่มสัญญา", "Start"), Fmt.date(loan.startDay))

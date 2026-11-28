@@ -42,11 +42,58 @@ private val Divider = Color(0xFFE8EEEA)
 @Composable
 fun MonthSwitcher(ym: YearMonth, onChange: (YearMonth) -> Unit) {
     val year = if (App.prefs.lang.value == "en") ym.year else ym.year + 543
+    var dlg by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt("‹", 30, true, P.dark, Modifier.clickable { onChange(ym.minusMonths(1)) }.padding(horizontal = 16.dp), TextAlign.Center)
-        Txt(monthFull(ym.monthValue) + " " + year, 19, true, modifier = Modifier.weight(1f), align = TextAlign.Center)
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(RoundedCornerShape(24.dp)).background(P.light).clickable { dlg = true }.padding(horizontal = 18.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(monthFull(ym.monthValue) + " " + year, 18, true, maxLines = 1)
+                Txt("  ▼", 11, true, P.dark)
+            }
+        }
         Txt("›", 30, true, P.dark, Modifier.clickable { onChange(ym.plusMonths(1)) }.padding(horizontal = 16.dp), TextAlign.Center)
     }
+    if (dlg) MonthPickerDialog(ym, { onChange(it); dlg = false }, { dlg = false })
+}
+
+/** เลือกเดือนแบบกว้าง: ตาราง 12 เดือน + เปลี่ยนปีได้ */
+@Composable
+fun MonthPickerDialog(current: YearMonth, onPick: (YearMonth) -> Unit, onDismiss: () -> Unit) {
+    var year by remember { mutableStateOf(current.year) }
+    var sel by remember { mutableStateOf(current) }
+    val en = App.prefs.lang.value == "en"
+    val names = if (en) listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        else listOf("ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.")
+    val now = YearMonth.now()
+    AlertDialog(onDismissRequest = onDismiss, title = null,
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Txt("‹", 30, true, P.dark, Modifier.clickable { year-- }.padding(horizontal = 18.dp, vertical = 4.dp))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Txt(if (en) "$year" else "${year + 543}", 24, true)
+                        if (!en) Txt("(ค.ศ. $year)", 12, false, P.text2)
+                    }
+                    Txt("›", 30, true, P.dark, Modifier.clickable { year++ }.padding(horizontal = 18.dp, vertical = 4.dp))
+                }
+                Gap(10)
+                for (row in 0 until 4) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (c in 0 until 3) {
+                            val m = row * 3 + c + 1
+                            val ym = YearMonth.of(year, m)
+                            val on = ym == sel
+                            Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(if (on) P.dark else Color.White)
+                                .border(1.dp, if (on) P.dark else if (ym == now) P.blue else Border, RoundedCornerShape(16.dp)).clickable { sel = ym }, contentAlignment = Alignment.Center) {
+                                Txt(names[m - 1], 16, true, if (on) Color.White else if (ym == now) P.blue else P.text)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(sel) }) { Text(t("ตกลง", "OK")) } },
+        dismissButton = { Row { TextButton(onClick = { year = now.year; sel = now }) { Text(t("เดือนนี้", "This month")) }; TextButton(onClick = onDismiss) { Text(t("ยกเลิก", "Cancel")) } } })
 }
 
 fun monthFull(m: Int): String = if (App.prefs.lang.value == "en") java.time.Month.of(m).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)

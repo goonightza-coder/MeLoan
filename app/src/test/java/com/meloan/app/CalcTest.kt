@@ -298,4 +298,48 @@ class CalcTest {
         // ไม่ส่งรายจ่าย = ค่าเดิม
         assertEquals(bd("50000.00"), Calc.capitalTotal(caps))
     }
+
+    private fun openLoan(upfront: Boolean = false) =
+        Loan("L1", "D1", bd("10000"), bd("3"), 2, 0, 0, start, bd("0"), bd("0"), "", 0L, upfront, true)
+
+    private fun ret(amount: String, day: Long, id: String = "R$day") =
+        Payment(id, "L1", 0, bd(amount), bd("0"), LocalDate.ofEpochDay(day).atStartOfDay(ZoneId.systemDefault()).plusHours(12).toInstant().toEpochMilli(),
+            "cash", "", "owner", "RC-R", false, true)
+
+    @Test fun openEndedInterestEveryPeriodUntilPrincipalReturned() {
+        val l = openLoan()
+        val today = LocalDate.of(2026, 1, 1).toEpochDay()
+        val sch = Calc.schedule(l, emptyList(), today)
+        assertTrue(sch.size >= 4)
+        sch.forEach { assertEquals(bd("300.00"), it.interest); assertEquals(bd("0"), it.principal.setScale(0)) }
+        assertTrue(sch.last().due > today)
+    }
+
+    @Test fun openEndedPartialReturnLowersLaterInterest() {
+        val l = openLoan()
+        val r = ret("4000", LocalDate.of(2025, 10, 30).toEpochDay())
+        val sch = Calc.schedule(l, listOf(r), LocalDate.of(2026, 1, 1).toEpochDay())
+        assertEquals(bd("300.00"), sch[0].interest)
+        assertEquals(bd("300.00"), sch[1].interest)
+        assertEquals(bd("180.00"), sch[2].interest)
+        assertEquals(bd("6000.00"), Calc.openLeft(l, listOf(r)))
+    }
+
+    @Test fun openEndedClosesOnlyWhenPrincipalGone() {
+        val l = openLoan()
+        val today = LocalDate.of(2026, 1, 1).toEpochDay()
+        val r1 = ret("4000", LocalDate.of(2025, 10, 30).toEpochDay())
+        assertEquals(null, Calc.closedDay(l, listOf(r1)))
+        val r2 = ret("6000", LocalDate.of(2025, 11, 30).toEpochDay())
+        assertEquals(LocalDate.of(2025, 11, 30).toEpochDay(), Calc.closedDay(l, listOf(r1, r2)))
+        val sch = Calc.schedule(l, listOf(r1, r2), today)
+        assertTrue(sch.last().due >= LocalDate.of(2025, 11, 30).toEpochDay())
+        assertTrue(sch.size < 6)
+    }
+
+    @Test fun openEndedUpfrontFirstInterestIsZero() {
+        val sch = Calc.schedule(openLoan(true), emptyList(), LocalDate.of(2026, 1, 1).toEpochDay())
+        assertEquals(bd("0.00"), sch[0].interest)
+        assertEquals(bd("300.00"), sch[1].interest)
+    }
 }
