@@ -89,6 +89,7 @@ sealed class Screen {
     class CollateralForm(val id: String?, val debtorId: String?) : Screen()
     object Reports : Screen()
     object Capital : Screen()
+    object Calendar : Screen()
     object Settings : Screen()
     object StorageScreen : Screen()
     object AuditLog : Screen()
@@ -125,14 +126,14 @@ fun Modifier.card(pad: Dp = 16.dp): Modifier = this.fillMaxWidth().clip(RoundedC
 
 @Composable
 fun Page(title: String, back: Boolean = true, right: String? = null, onRight: (() -> Unit)? = null, nav: Int? = null,
-         bottom: (@Composable () -> Unit)? = null, fab: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+         bottom: (@Composable () -> Unit)? = null, fab: (() -> Unit)? = null, bell: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(P.bg)) {
         Row(Modifier.fillMaxWidth().background(P.dark).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (back) Txt("‹", 30, true, Color.White, Modifier.width(44.dp).clickable { Nav.pop() }, TextAlign.Center)
             else Spacer(Modifier.width(44.dp))
             Txt(title, 20, true, Color.White, Modifier.weight(1f), TextAlign.Center, 1)
             if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)
-            else Spacer(Modifier.width(60.dp))
+            if (bell) BellButton() else Spacer(Modifier.width(48.dp))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (fab != null) 88.dp else 12.dp), content = content)
@@ -170,6 +171,13 @@ private fun NavIcon(i: Int, col: Color) {
                 drawRect(col, androidx.compose.ui.geometry.Offset(w * .4f, h * .32f), androidx.compose.ui.geometry.Size(w * .2f, h * .6f))
                 drawRect(col, androidx.compose.ui.geometry.Offset(w * .7f, h * .08f), androidx.compose.ui.geometry.Size(w * .2f, h * .84f))
             }
+            5 -> {
+                drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * .08f, h * .16f), androidx.compose.ui.geometry.Size(w * .84f, h * .76f), androidx.compose.ui.geometry.CornerRadius(w * .1f, w * .1f))
+                drawRect(Color.White, androidx.compose.ui.geometry.Offset(w * .16f, h * .42f), androidx.compose.ui.geometry.Size(w * .68f, h * .42f))
+                for (k in 0 until 3) drawRect(col, androidx.compose.ui.geometry.Offset(w * (.24f + k * .22f), h * .54f), androidx.compose.ui.geometry.Size(w * .12f, h * .12f))
+                drawRect(col, androidx.compose.ui.geometry.Offset(w * .24f, h * .04f), androidx.compose.ui.geometry.Size(w * .1f, h * .2f))
+                drawRect(col, androidx.compose.ui.geometry.Offset(w * .66f, h * .04f), androidx.compose.ui.geometry.Size(w * .1f, h * .2f))
+            }
             else -> {
                 val c = androidx.compose.ui.geometry.Offset(w * .5f, h * .5f)
                 for (k in 0 until 4) rotate(k * 45f, c) {
@@ -183,15 +191,28 @@ private fun NavIcon(i: Int, col: Color) {
 }
 
 @Composable
+private fun BellButton() {
+    val st = Calc.stats(Store.loans.toList(), Store.payments.toList())
+    val n = st.dueTodayCount + st.overdueCount
+    Box(Modifier.width(48.dp).clickable { if (Nav.current !is Screen.Notifications) Nav.push(Screen.Notifications) }, contentAlignment = Alignment.Center) {
+        NavIcon(2, Color.White)
+        if (n > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 0.dp).clip(CircleShape).background(P.red).padding(horizontal = 5.dp, vertical = 1.dp)) {
+            Txt(if (n > 99) "99+" else "$n", 10, true, Color.White)
+        }
+    }
+}
+
+@Composable
 fun BottomNav(active: Int) {
-    val items = listOf(t("หน้าหลัก", "Home") to Screen.Home, t("ลูกหนี้", "Debtors") to Screen.Debtors(), t("แจ้งเตือน", "Alerts") to Screen.Notifications,
-        t("รายงาน", "Reports") to Screen.Reports, t("ตั้งค่า", "Settings") to Screen.Settings)
+    val items = listOf(Triple(t("หน้าหลัก", "Home"), Screen.Home as Screen, 0), Triple(t("ปฏิทิน", "Calendar"), Screen.Calendar as Screen, 5),
+        Triple(t("รายงาน", "Reports"), Screen.Reports as Screen, 3), Triple(t("ลูกหนี้", "Debtors"), Screen.Debtors() as Screen, 1),
+        Triple(t("ตั้งค่า", "Settings"), Screen.Settings as Screen, 4))
     Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 6.dp)) {
-        items.forEachIndexed { i, (label, s) ->
+        items.forEachIndexed { i, (label, s, icon) ->
             val on = i == active
             Column(Modifier.weight(1f).clickable { if (!on) Nav.tab(s) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) P.light else Color.Transparent).padding(horizontal = 18.dp, vertical = 5.dp)) {
-                    NavIcon(i, if (on) P.dark else P.grey)
+                    NavIcon(icon, if (on) P.dark else P.grey)
                 }
                 Txt(label, 12, on, if (on) P.dark else P.grey)
             }

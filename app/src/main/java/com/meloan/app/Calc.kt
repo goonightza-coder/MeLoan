@@ -173,7 +173,19 @@ object Calc {
     fun risk(maxDays: Int): Int = when { maxDays <= 0 -> 0; maxDays <= 7 -> 1; maxDays <= 30 -> 2; else -> 3 }
 
     /** ดอกเบี้ยเทียบเป็นต่อปี (ต่อเดือน x12, ต่อสัปดาห์ x52) ใช้เตือนเรื่องเพดานตามกฎหมาย */
-    fun annualPct(ratePct: BigDecimal, freq: Int): BigDecimal = ratePct.multiply(BigDecimal(when (freq) { 2 -> 365; 1 -> 52; else -> 12 }))
+    /** อัตราที่ผู้ใช้กรอกเป็น % ต่อเดือนเสมอ แปลงเป็นอัตราต่องวดตามความถี่ (1 เดือน = 30 วัน): รายวัน = เดือน/30, รายสัปดาห์ = เดือน x 7/30 */
+    fun periodRate(monthly: BigDecimal, freq: Int): BigDecimal = when (freq) {
+        2 -> monthly.divide(BigDecimal(30), 8, RoundingMode.HALF_UP)
+        1 -> monthly.multiply(BigDecimal(7)).divide(BigDecimal(30), 8, RoundingMode.HALF_UP)
+        else -> monthly
+    }
+    /** แปลงอัตราต่องวดที่เก็บในสัญญา กลับเป็น % ต่อเดือน (ใช้แสดงผล) */
+    fun monthlyRate(ratePct: BigDecimal, freq: Int): BigDecimal = when (freq) {
+        2 -> ratePct.multiply(BigDecimal(30))
+        1 -> ratePct.multiply(BigDecimal(30)).divide(BigDecimal(7), 8, RoundingMode.HALF_UP)
+        else -> ratePct
+    }.setScale(4, RoundingMode.HALF_UP).stripTrailingZeros()
+    fun annualPct(ratePct: BigDecimal, freq: Int): BigDecimal = monthlyRate(ratePct, freq).multiply(BigDecimal(12))
     /** ดอกที่หักจากยอดที่ให้ยืมตั้งแต่วันปล่อย (เฉพาะแบบจ่ายแต่ดอกที่เลือกหักล่วงหน้า) */
     fun upfrontInterest(l: Loan): BigDecimal = if (l.method == 2 && l.upfront) r2(r2(l.principal).multiply(l.ratePct.divide(HUNDRED, MC), MC)) else ZERO
     fun netDisbursed(l: Loan): BigDecimal = r2(l.principal) - upfrontInterest(l)

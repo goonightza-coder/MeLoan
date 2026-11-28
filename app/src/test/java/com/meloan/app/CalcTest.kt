@@ -134,8 +134,8 @@ class CalcTest {
     }
 
     @Test fun annualRateForLegalWarning() {
-        assertEquals(bd("60"), Calc.annualPct(bd("5"), 0))
-        assertEquals(bd("52"), Calc.annualPct(bd("1"), 1))
+        assertEquals(0, bd("60").compareTo(Calc.annualPct(bd("5"), 0)))
+        assertEquals(0, bd("51.4284").compareTo(Calc.annualPct(bd("1"), 1)))
     }
 
     @Test fun parseMoney() {
@@ -215,5 +215,22 @@ class CalcTest {
         assertEquals(bd("500.00"), Calc.monthInterest(listOf(l), emptyList(), today).pending)
         val m = Calc.monthInterest(listOf(l), listOf(pay(1, "500", "0", today)), today)
         assertEquals(bd("500.00"), m.collected); assertEquals(bd("0.00"), m.pending)
+    }
+
+    @Test fun monthlyRateConversion() {
+        assertEquals(0, bd("0.1").compareTo(Calc.periodRate(bd("3"), 2)))
+        assertEquals(0, bd("0.7").compareTo(Calc.periodRate(bd("3"), 1)))
+        assertEquals(0, bd("3").compareTo(Calc.periodRate(bd("3"), 0)))
+        assertEquals(0, bd("3").compareTo(Calc.monthlyRate(Calc.periodRate(bd("3"), 2), 2)))
+        assertEquals(0, bd("3.5").compareTo(Calc.monthlyRate(Calc.periodRate(bd("3.5"), 2), 2)))
+        assertEquals(0, bd("3").compareTo(Calc.monthlyRate(Calc.periodRate(bd("3"), 1), 1)))
+    }
+
+    @Test fun dailyInterestOnlyThreePercentMonth() {
+        val l = loan(p = "10000", rate = Calc.periodRate(bd("3"), 2).toPlainString(), method = 2, n = 30, freq = 2)
+        val sc = Calc.schedule(l)
+        assertEquals(bd("10.00"), sc[0].amount)
+        assertEquals(bd("300.00"), sc.fold(Calc.ZERO) { a, i -> a + i.interest })
+        assertEquals(bd("10010.00"), sc[29].amount)
     }
 }

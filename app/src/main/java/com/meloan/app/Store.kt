@@ -47,9 +47,9 @@ object Store {
     private fun saveContacts() { val c = contacts.toList(); SafeWrite.later(File(dir, "contacts.json"), true) { Json.arr(c, Json::contact) } }
     private fun saveCapital() { val c = capital.toList(); SafeWrite.later(File(dir, "capital.json"), true) { Json.arr(c, Json::capital) } }
     /** amount เป็นบวก = ใส่เพิ่ม, ลบ = ถอนออก  (audit ไม่เก็บยอดเงิน) */
-    fun addCapital(amount: java.math.BigDecimal, note: String, kind: Int = 0) {
-        capital.add(CapitalEntry(id(), System.currentTimeMillis(), amount, note, kind))
-        saveCapital(); log(if (kind == 1) "ถอนกำไร" else if (amount.signum() >= 0) "ใส่เงินทุนเพิ่ม" else "ถอนเงินทุนออก")
+    fun addCapital(amount: java.math.BigDecimal, note: String, kind: Int = 0, at: Long = System.currentTimeMillis()) {
+        capital.add(CapitalEntry(id(), at, amount, note, kind))
+        saveCapital(); log((if (kind == 1) "ถอนกำไร" else if (amount.signum() >= 0) "ใส่เงินทุนเพิ่ม" else "ถอนเงินทุนออก") + if (Calc.dayOf(at) < Calc.today()) " (ย้อนหลัง)" else "")
     }
     private fun saveAudit() { val c = audit.toList(); SafeWrite.later(File(dir, "audit.json"), true) { Json.arr(c, Json::audit) } }
 
@@ -81,13 +81,13 @@ object Store {
 
     fun addLoan(l: Loan) { loans.add(l); saveLoans(); log("สร้างสัญญา ${l.id} ของลูกหนี้ ${l.debtorId}") }
 
-    fun nextReceiptNo(): String {
-        val year = LocalDate.now().year + 543
+    fun nextReceiptNo(day: Long = LocalDate.now().toEpochDay()): String {
+        val year = LocalDate.ofEpochDay(day).year + 543
         val n = payments.count { it.receiptNo.startsWith("RC-$year-") } + 1
         return "RC-$year-" + n.toString().padStart(4, '0')
     }
 
-    fun addPayment(p: Payment) { payments.add(p); savePayments(); log("รับเงิน ${p.receiptNo} สัญญา ${p.loanId} งวด ${p.instNo}") }
+    fun addPayment(p: Payment) { payments.add(p); savePayments(); log("รับเงิน ${p.receiptNo} สัญญา ${p.loanId} งวด ${p.instNo}" + if (Calc.dayOf(p.at) < Calc.today()) " (ย้อนหลัง)" else "") }
 
     fun voidPayment(id: String) {
         val i = payments.indexOfFirst { it.id == id }; if (i < 0) return
@@ -115,6 +115,20 @@ object Store {
         val hasLoans: Boolean get() = sums.isNotEmpty()
         val allPaid: Boolean get() = sums.isNotEmpty() && sums.all { it.closed }
     }
+
+    /** แถวรายงานรายคน */
+    class DebtorRow(val debtor: Debtor, val principal: BigDecimal, val rate: String, val paidInst: Int, val totalInst: Int, val overdueInst: Int,
+                    val outstanding: BigDecimal, val maxDays: Int, val allPaid: Boolean, val dueToday: Boolean)
+
+    fun debtorRows(): List<DebtorRow> = views().filter { it.hasLoans }.map { v ->
+        val loansV = v.sums.map { it.loan }
+        val rates = loansV.map { Calc.monthlyRate(it.ratePct, it.freq) }
+        val lo = rates.minOrNull() ?: BigDecimal.ZERO; val hi = rates.maxOrNull() ?: BigDecimal.ZERO
+        val rate = (if (lo.compareTo(hi) == 0) lo.toPlainString() else lo.toPlainString() + "-" + hi.toPlainString()) + "%"
+        val sts = v.sums.flatMap { it.states }
+        DebtorRow(v.debtor, loansV.fold(Calc.ZERO) { a, l -> a + Calc.r2(l.principal) }, rate, sts.count { it.isPaid }, sts.size,
+            sts.count { it.kind == 3 }, v.outstanding, v.maxDays, v.allPaid, v.dueToday.signum() > 0)
+    }.sortedByDescending { it.outstanding }
 
     fun view(d: Debtor): DebtorView = DebtorView(d, loansOf(d.id).map { summaryOf(it) })
     fun views(): List<DebtorView> = debtors.map { view(it) }

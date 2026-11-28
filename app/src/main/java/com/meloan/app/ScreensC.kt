@@ -58,7 +58,7 @@ fun NotificationsScreen() {
     }
     val shown = items.filter { f == 0 || (f == 1 && it.rank == 0) || (f == 2 && it.rank >= 1) }.sortedWith(compareBy<AlertItem>({ it.rank }, { it.st.inst.due }))
     val sum = Reminders.summary(today)
-    Page(t("แจ้งเตือน", "Alerts"), back = false, nav = 2) {
+    Page(t("แจ้งเตือน", "Alerts"), bell = false) {
         Chips(listOf(t("ทั้งหมด", "All"), t("เกินกำหนด", "Overdue"), t("ใกล้ครบ/วันนี้", "Due soon")), f) { f = it }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFF3E0)).padding(14.dp).clickable { Nav.push(Screen.FollowUp) }) {
             Txt(t("สรุปติดตามประจำวัน", "Daily follow-up summary"), 13, false, P.text2)

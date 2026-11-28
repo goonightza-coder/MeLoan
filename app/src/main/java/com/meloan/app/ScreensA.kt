@@ -242,7 +242,7 @@ fun DebtorsScreen(pick: Boolean) {
         (q.isBlank() || v.debtor.name.contains(q, true) || v.debtor.phone.contains(q)) &&
             when (f) { 1 -> v.overdue.signum() > 0; 2 -> v.allPaid; else -> true }
     }
-    Page(if (pick) t("เลือกลูกหนี้", "Pick a debtor") else t("รายชื่อลูกหนี้", "Debtors"), back = pick, nav = if (pick) null else 1,
+    Page(if (pick) t("เลือกลูกหนี้", "Pick a debtor") else t("รายชื่อลูกหนี้", "Debtors"), back = pick, nav = if (pick) null else 3,
         fab = if (pick) null else ({ Nav.push(Screen.DebtorForm(null)) })) {
         Field(t("ค้นหาชื่อหรือเบอร์", "Search name or phone"), q, { q = it })
         Chips(listOf(t("ทั้งหมด (${all.size})", "All (${all.size})"), t("ค้างชำระ ($nOver)", "Overdue ($nOver)"), t("จ่ายครบ ($nPaid)", "Paid off ($nPaid)")), f) { f = it }

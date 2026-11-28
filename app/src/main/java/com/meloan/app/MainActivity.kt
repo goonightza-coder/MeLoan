@@ -88,6 +88,7 @@ fun Root() {
         is Screen.CollateralForm -> CollateralFormScreen(s.id, s.debtorId)
         is Screen.Reports -> ReportsScreen()
         is Screen.Capital -> CapitalScreen()
+        is Screen.Calendar -> CalendarScreen()
         is Screen.Settings -> SettingsScreen()
         is Screen.StorageScreen -> StorageScreen()
         is Screen.AuditLog -> AuditLogScreen()

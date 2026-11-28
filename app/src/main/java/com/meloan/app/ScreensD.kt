@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -55,59 +56,68 @@ fun ReportsScreen() {
     val st = Calc.stats(loans, pays)
     val inRange = pays.filter { !it.voided && Calc.dayOf(it.at) in from..to }
     val gotRange = inRange.fold(Calc.ZERO) { a, p -> a + p.amount }
-    val notYet = (st.outstanding - st.overdue).max(Calc.ZERO)
-    val segs = listOf(Triple(t("ได้รับแล้ว", "Received"), st.received, Color(0xFF12844A)), Triple(t("ยังไม่ถึงกำหนด/ครบวันนี้", "Not yet overdue"), notYet, Color(0xFFEF6C00)), Triple(t("เกินกำหนด", "Overdue"), st.overdue, Color(0xFFD32F2F)))
+    val rows = Store.debtorRows()
     val title = t("รายงานสรุป", "Summary report")
-    Page(t("รายงาน", "Reports"), back = false, nav = 3, bottom = {
+    Page(t("รายงาน", "Reports"), back = false, nav = 2, bottom = {
         Row(Modifier.fillMaxWidth().padding(12.dp)) {
             PBtn(t("ส่งออกรายงาน PDF (ช่วงที่เลือก)", "Export PDF (selected range)"), { savePdf("meloan-report.pdf", Docs.report(title, from, to)) }, Modifier.fillMaxWidth())
         }
     }) {
         Chips(listOf(t("วันนี้", "Today"), t("เดือนนี้", "This month"), t("ปีนี้", "This year"), t("ทั้งหมด", "All time")), r) { r = it }
-        Column(Modifier.card()) {
-            Txt(Fmt.date(from) + " – " + Fmt.date(to), 13, false, P.text2); Gap(8)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(150.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(150.dp)) {
-                        val total = st.total.toFloat()
-                        val stroke = Stroke(width = 34f)
-                        val tl = Offset(17f, 17f); val sz = Size(size.width - 34f, size.height - 34f)
-                        if (total <= 0f) drawArc(Color(0xFFDFE6E1), 0f, 360f, false, tl, sz, style = stroke)
-                        else {
-                            var a = -90f
-                            segs.forEach { (_, v, c) -> val sw = 360f * v.toFloat() / total; drawArc(c, a, sw, false, tl, sz, style = stroke); a += sw }
-                        }
+        Txt(Fmt.date(from) + " – " + Fmt.date(to), 12, false, P.text2); Gap(6)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReportTile(t("รับเงินในช่วงนี้", "Received"), "฿ " + Fmt.money(gotRange), P.green, Modifier.weight(1f))
+            ReportTile(t("คงค้างรวม", "Outstanding"), "฿ " + Fmt.money(st.outstanding), P.orange, Modifier.weight(1f))
+            ReportTile(t("เกินกำหนด", "Overdue"), "฿ " + Fmt.money(st.overdue), P.red, Modifier.weight(1f))
+        }
+        Gap(10)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
+            Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Txt(t("ลูกหนี้", "Debtor"), 12, true, P.dark, Modifier.weight(2.3f))
+                Txt(t("ต้น", "Principal"), 12, true, P.dark, Modifier.weight(1.4f), align = TextAlign.End)
+                Txt(t("ดอก/เดือน", "Rate/mo"), 12, true, P.dark, Modifier.weight(1.3f), align = TextAlign.End)
+                Txt(t("งวด", "Inst."), 12, true, P.dark, Modifier.weight(1.4f), align = TextAlign.End)
+                Txt(t("คงค้าง", "Left"), 12, true, P.dark, Modifier.weight(1.5f), align = TextAlign.End)
+            }
+            if (rows.isEmpty()) Txt(t("ยังไม่มีสัญญา", "No loans yet"), 14, false, P.text2, Modifier.padding(16.dp))
+            rows.forEach { d ->
+                val col = when { d.allPaid -> P.grey; d.maxDays > 0 -> P.red; d.dueToday -> P.blue; else -> P.green }
+                val status = when { d.allPaid -> t("จ่ายครบ", "Paid off"); d.maxDays > 0 -> t("เกิน ${d.maxDays} วัน", "${d.maxDays}d overdue"); d.dueToday -> t("ครบวันนี้", "Due today"); else -> t("ปกติ", "On track") }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(P.line))
+                Row(Modifier.fillMaxWidth().clickable { Nav.push(Screen.DebtorDetail(d.debtor.id, 0)) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(2.3f)) { Txt(d.debtor.name, 13, true, maxLines = 1); Txt(status, 11, false, col) }
+                    Txt(Fmt.money(d.principal), 12, true, modifier = Modifier.weight(1.4f), align = TextAlign.End)
+                    Txt(d.rate, 12, true, modifier = Modifier.weight(1.3f), align = TextAlign.End)
+                    Column(Modifier.weight(1.4f), horizontalAlignment = Alignment.End) {
+                        Txt("${d.paidInst}/${d.totalInst}", 12, true, P.green)
+                        Txt(t("ค้าง ${d.overdueInst}", "late ${d.overdueInst}"), 11, d.overdueInst > 0, if (d.overdueInst > 0) P.red else P.grey)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) { Txt(Fmt.money(st.total), 15, true); Txt(t("บาท", "THB"), 11, false, P.text2) }
-                }
-                Box(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    segs.forEach { (n, v, c) ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                            Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(c)); Box(Modifier.size(6.dp))
-                            Txt(n, 12, false, P.text2, Modifier.weight(1f)); Txt(Fmt.money(v), 13, true)
-                        }
-                    }
+                    Txt(Fmt.money(d.outstanding), 12, true, if (d.maxDays > 0) P.red else P.text, Modifier.weight(1.5f), align = TextAlign.End)
                 }
             }
+            Box(Modifier.fillMaxWidth().height(2.dp).background(P.dark))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Txt(t("รวม", "Total"), 13, true, P.dark, Modifier.weight(2.3f))
+                Txt(Fmt.money(rows.fold(Calc.ZERO) { a, d -> a + d.principal }), 12, true, P.dark, Modifier.weight(1.4f), align = TextAlign.End)
+                Box(Modifier.weight(1.3f))
+                Txt("${rows.sumOf { it.paidInst }}/${rows.sumOf { it.totalInst }}", 12, true, P.dark, Modifier.weight(1.4f), align = TextAlign.End)
+                Txt(Fmt.money(rows.fold(Calc.ZERO) { a, d -> a + d.outstanding }), 12, true, P.dark, Modifier.weight(1.5f), align = TextAlign.End)
+            }
         }
-        Gap(10)
-        Column(Modifier.card()) {
-            Txt(t("สรุป", "Summary"), 16, true)
-            KV(t("เงินที่ปล่อยทั้งหมด", "Total lent"), Fmt.money(st.lent))
-            KV(t("เงินต้นคงเหลือ", "Principal outstanding"), Fmt.money(st.principalLeft))
-            KV(t("ดอกเบี้ยที่ต้องได้รับ", "Interest expected"), Fmt.money(st.interestExpected))
-            KV(t("ค่าปรับที่ได้รับ", "Penalty received"), Fmt.money(st.penaltyReceived))
-            KV(t("ค่าปรับที่ยังค้าง", "Penalty due"), Fmt.money(st.penaltyDue))
-            KV(t("รับเงินในช่วงนี้ (${inRange.size} รายการ)", "Received in range (${inRange.size})"), Fmt.money(gotRange), P.green)
-        }
-        Gap(10)
-        Txt(t("PDF รวม: สรุปภาพรวม รายการรับเงินในช่วงที่เลือก ลูกหนี้ค้างชำระ และหลักประกัน", "The PDF includes: overview, payments in range, overdue debtors and collateral"), 12, false, P.text2)
+        Gap(6)
+        Txt(t("งวด = จ่ายครบแล้ว/ทั้งหมด · ค้าง = งวดที่เกินกำหนดและยังไม่จ่ายครบ · ดอกเบี้ยแสดงเป็น % ต่อเดือน", "Inst. = paid/total · late = overdue and unpaid · rate shown per month"), 11, false, P.text2)
         Gap(6)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PBtn(t("หลักประกัน", "Collateral"), { Nav.push(Screen.Collaterals) }, Modifier.weight(1f), outline = true)
             PBtn(t("ติดตามหนี้", "Follow up"), { Nav.push(Screen.FollowUp) }, Modifier.weight(1f), outline = true)
         }
+    }
+}
+
+@Composable
+private fun ReportTile(label: String, value: String, color: Color, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp)) {
+        Txt(label, 11, true, color, maxLines = 1); Gap(4); Txt(value, 13, true, maxLines = 1)
     }
 }
 
@@ -182,7 +192,7 @@ fun SettingsScreen() {
         Column(Modifier.card()) {
             Field(t("ชื่อบริษัท (แสดงบน PDF)", "Company name (on PDFs)"), company, { company = it })
             Field(t("ชื่อผู้บันทึก (Audit Log / ใบเสร็จ)", "Recorder name"), owner, { owner = it })
-            Field(t("ดอกเบี้ยตั้งต้น (% ต่องวด)", "Default rate (% per period)"), rate, { rate = it }, KeyboardType.Decimal)
+            Field(t("ดอกเบี้ยตั้งต้น (% ต่อเดือน)", "Default rate (% per month)"), rate, { rate = it }, KeyboardType.Decimal)
             Field(t("ค่าปรับตั้งต้น (% ต่อวัน)", "Default penalty (% per day)"), pen, { pen = it }, KeyboardType.Decimal)
             Field(t("จำนวนงวดตั้งต้น", "Default installments"), dPeriods, { dPeriods = it.filter { c -> c.isDigit() } }, KeyboardType.Number)
             Txt(t("ความถี่ตั้งต้น", "Default frequency"), 13, false, P.text2)
@@ -322,7 +332,7 @@ fun CapitalScreen() {
         Gap(12)
         Txt(t("รายการ", "History"), 17, true); Gap(6)
         if (list.isEmpty()) Txt(t("ยังไม่มีรายการ", "Nothing yet"), 14, false, P.text2)
-        list.asReversed().forEach { c ->
+        list.sortedBy { it.at }.asReversed().forEach { c ->
             val label = when { c.kind == 1 -> t("ถอนกำไร", "Profit withdrawn"); c.amount.signum() >= 0 -> t("ใส่เงินทุน", "Capital added"); else -> t("ถอนเงินทุน", "Capital withdrawn") }
             Row(Modifier.fillMaxWidth().card(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -336,15 +346,17 @@ fun CapitalScreen() {
         Txt(t("รายการบันทึกแล้วแก้ไม่ได้ ถ้าใส่ผิดให้บันทึกรายการกลับ", "Entries cannot be edited; add a reversing entry to correct a mistake."), 12, false, P.text2)
     }
     dlg?.let { mode ->
-        var amt by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }
+        var amt by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }; var day by remember { mutableStateOf(Calc.today()) }
         AlertDialog(onDismissRequest = { dlg = null }, title = { Text(when (mode) { 1 -> t("ใส่เงินทุน", "Add capital"); 2 -> t("ถอนเงินทุน", "Withdraw capital"); else -> t("ถอนกำไร", "Withdraw profit") }) },
-            text = { Column { Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal); Field(t("หมายเหตุ", "Note"), note, { note = it }) } },
+            text = { Column { DateField(t("วันที่", "Date"), day, { day = it }); Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal); Field(t("หมายเหตุ", "Note"), note, { note = it }) } },
             confirmButton = {
                 TextButton(onClick = {
                     val v = Calc.parseMoney(amt)
                     if (v == null || v.signum() <= 0) toast(t("จำนวนเงินไม่ถูกต้อง", "Invalid amount"))
+                    else if (day > Calc.today()) toast(t("วันที่อยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
                     else {
-                        Store.addCapital(if (mode == 1) v else v.negate(), note.trim(), if (mode == 3) 1 else 0)
+                        val atMs = java.time.LocalDate.ofEpochDay(day).atTime(java.time.LocalTime.now()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        Store.addCapital(if (mode == 1) v else v.negate(), note.trim(), if (mode == 3) 1 else 0, atMs)
                         if (mode == 2 && Calc.available(cap - v, st.principalLeft).signum() < 0) toast(t("เตือน: เงินทุนคงเหลือติดลบ", "Warning: capital left is now negative"))
                         if (mode == 3 && profLeft - v < Calc.ZERO) toast(t("เตือน: ถอนกำไรเกินกำไรคงเหลือ", "Warning: withdrawing more than profit left"))
                         dlg = null

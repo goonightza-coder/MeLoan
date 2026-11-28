@@ -52,7 +52,7 @@ fun LoanFormScreen(debtorId: String) {
     val feeV = Calc.parseMoney(fee) ?: Calc.ZERO
     val penV = pen.toBigDecimalOrNull()
     val valid = p != null && p.signum() > 0 && r != null && r.signum() >= 0 && n != null && n in 1..360 && penV != null && penV.signum() >= 0
-    val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, r!!, method, n!!, freq, start, feeV, penV!!, note, 0L, method == 2 && upfront) else null
+    val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, Calc.periodRate(r!!, freq), method, n!!, freq, start, feeV, penV!!, note, 0L, method == 2 && upfront) else null
     val preview = draft?.let { Calc.schedule(it) }
 
     Page(t("สร้างรายการปล่อยเงิน", "New loan"), bottom = {
@@ -68,7 +68,12 @@ fun LoanFormScreen(debtorId: String) {
         Txt(t("ลูกหนี้: ", "Debtor: ") + (d?.name ?: "-"), 16, true); Gap(10)
         Field(t("เงินต้น (บาท)", "Principal (THB)"), principal, { principal = it }, KeyboardType.Decimal)
         Txt(t("ความถี่การชำระ", "Frequency"), 13, false, P.text2); Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly"), t("รายวัน", "Daily")), freq) { freq = it }
-        Field(t("อัตราดอกเบี้ย (% ${Fmt.perPeriod(freq)})", "Interest rate (% ${Fmt.perPeriod(freq)})"), rate, { rate = it }, KeyboardType.Decimal)
+        Field(t("อัตราดอกเบี้ย (% ต่อเดือน)", "Interest rate (% per month)"), rate, { rate = it }, KeyboardType.Decimal)
+        if (r != null && r.signum() >= 0) {
+            val pr = Calc.periodRate(r, freq).stripTrailingZeros().toPlainString()
+            Txt(when (freq) { 2 -> t("= $pr% ต่อวัน (1 เดือน = 30 วัน)", "= $pr% per day (1 month = 30 days)"); 1 -> t("= $pr% ต่อสัปดาห์", "= $pr% per week")
+                else -> t("= ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% ต่อปี", "= ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% per year") }, 13, true, P.green, Modifier.padding(bottom = 8.dp))
+        }
         Txt(t("รูปแบบดอกเบี้ย", "Interest type"), 13, false, P.text2); Chips(methodOrder.map { Fmt.method(it) }, methodOrder.indexOf(method)) { method = methodOrder[it] }
         if (method == 2) {
             Txt(t("การหักดอกเบี้ย", "Interest deduction"), 13, false, P.text2)
@@ -89,9 +94,9 @@ fun LoanFormScreen(debtorId: String) {
             Txt(t("วงเงินคงเหลือสำหรับปล่อย ฿ ", "Lending limit left ฿ ") + Fmt.money(avail) + if (p > avail) t(" · เงินต้นที่ใส่เกินวงเงิน (บันทึกได้ แต่ควรเพิ่มเงินทุน)", " · principal exceeds the limit (you can still save)") else "",
                 13, true, if (p > avail) P.orange else P.dark); Gap(10)
         }
-        if (r != null && Calc.annualPct(r, freq) > Calc.LEGAL_ANNUAL_CAP) {
-            Txt(t("เตือน: อัตรานี้เทียบเป็น ${Calc.annualPct(r, freq).toPlainString()}% ต่อปี สูงกว่าเพดาน 15% ต่อปีที่กฎหมายกำหนดไว้ทั่วไปสำหรับผู้ให้กู้ที่ไม่ใช่สถาบันการเงิน ดอกเบี้ยส่วนที่เกินอาจเรียกคืนไม่ได้ ควรปรึกษาผู้เชี่ยวชาญด้านกฎหมายก่อน (แอปไม่ได้ห้ามการบันทึก)",
-                "Warning: this equals ${Calc.annualPct(r, freq).toPlainString()}% per year, above the 15% yearly cap that generally applies to non-financial-institution lenders in Thailand. Excess interest may be unenforceable; consult a lawyer. The app does not block saving."),
+        if (r != null && r.multiply(java.math.BigDecimal(12)) > Calc.LEGAL_ANNUAL_CAP) {
+            Txt(t("เตือน: อัตรานี้เทียบเป็น ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% ต่อปี สูงกว่าเพดาน 15% ต่อปีที่กฎหมายกำหนดไว้ทั่วไปสำหรับผู้ให้กู้ที่ไม่ใช่สถาบันการเงิน ดอกเบี้ยส่วนที่เกินอาจเรียกคืนไม่ได้ ควรปรึกษาผู้เชี่ยวชาญด้านกฎหมายก่อน (แอปไม่ได้ห้ามการบันทึก)",
+                "Warning: this equals ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% per year, above the 15% yearly cap that generally applies to non-financial-institution lenders in Thailand. Excess interest may be unenforceable; consult a lawyer. The app does not block saving."),
                 13, true, P.orange, Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Color(0xFFFFF3E0)).padding(12.dp))
             Gap(10)
         }
@@ -128,7 +133,7 @@ fun ContractScreen(loanId: String) {
             Gap(8)
             KV(t("ผู้กู้", "Borrower"), debtor.name)
             KV(t("เงินต้น", "Principal"), Fmt.money(loan.principal) + t(" บาท", " THB"))
-            KV(t("ดอกเบี้ย", "Interest"), "${loan.ratePct.stripTrailingZeros().toPlainString()}% ${Fmt.perPeriod(loan.freq)} (${Fmt.method(loan.method)})")
+            KV(t("ดอกเบี้ย", "Interest"), "${Fmt.monthRate(loan)} (${Fmt.method(loan.method)})")
             KV(t("จำนวนงวด", "Installments"), "${loan.periods}")
             if (loan.method == 2 && loan.upfront) KV(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
             KV(t("เริ่มสัญญา", "Start"), Fmt.date(loan.startDay))
@@ -219,7 +224,7 @@ fun ReceiveScreen(loanId: String, instNo: Int) {
                         done = true
                         val penPart = amt.min(st.penaltyDue)
                         val at = LocalDate.ofEpochDay(payDay).atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        val pay = Payment(Store.id(), loan.id, instNo, amt, penPart, at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo())
+                        val pay = Payment(Store.id(), loan.id, instNo, amt, penPart, at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo(payDay))
                         Store.addPayment(pay); Nav.replace(Screen.Receipt(pay.id))
                     }
                 }
