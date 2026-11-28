@@ -155,4 +155,26 @@ class CalcTest {
         val d = Debtor("D1", "สุภาวดี", "081", "addr", "1234567890123", "ค้าขาย", "30000", "", "", "p.jpg", 9L)
         assertEquals(d, Json.debtorOf(Json.debtor(d)))
     }
+
+    @Test fun interestOnlyPrincipalAtEnd() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 3)
+        val sc = Calc.schedule(l)
+        assertEquals(bd("500.00"), sc[0].amount); assertEquals(bd("500.00"), sc[1].amount)
+        assertEquals(bd("10500.00"), sc[2].amount)
+        assertEquals(bd("10000.00"), sc.fold(Calc.ZERO) { a, i -> a + i.principal })
+    }
+
+    @Test fun interestOnlyUpfrontDeduction() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 3).copy(upfront = true)
+        val sc = Calc.schedule(l)
+        assertEquals(bd("0.00"), sc[0].amount); assertEquals(bd("500.00"), sc[1].amount)
+        assertEquals(bd("500.00"), Calc.upfrontInterest(l)); assertEquals(bd("9500.00"), Calc.netDisbursed(l))
+        assertEquals(bd("0.00"), Calc.upfrontInterest(l.copy(upfront = false)))
+    }
+
+    @Test fun dailyFrequency() {
+        val l = loan(n = 3, freq = 2)
+        val sc = Calc.schedule(l)
+        assertEquals(start + 1, sc[0].due); assertEquals(start + 3, sc[2].due)
+    }
 }

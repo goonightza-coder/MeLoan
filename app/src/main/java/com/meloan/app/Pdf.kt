@@ -98,6 +98,7 @@ object Docs {
         pdf.kv(t("เงินต้น", "Principal"), m(loan.principal) + t(" บาท", " THB"))
         pdf.kv(t("ดอกเบี้ย", "Interest"), "${loan.ratePct.stripTrailingZeros().toPlainString()}% " + Fmt.perPeriod(loan.freq) + " (" + Fmt.method(loan.method) + ")")
         pdf.kv(t("จำนวนงวด", "Installments"), "${loan.periods} " + Fmt.freqName(loan.freq))
+        if (loan.method == 2 && loan.upfront) pdf.kv(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
         pdf.kv(t("เริ่มสัญญา", "Start date"), Fmt.date(loan.startDay))
         pdf.kv(t("ครบกำหนดงวดสุดท้าย", "Last due date"), Fmt.date(sum.states.last().inst.due))
         pdf.kv(t("ค่าปรับผิดนัด", "Late penalty"), "${loan.penaltyPct.stripTrailingZeros().toPlainString()}% " + t("ต่อวัน ของยอดงวดที่ค้าง", "per day of the overdue installment"))

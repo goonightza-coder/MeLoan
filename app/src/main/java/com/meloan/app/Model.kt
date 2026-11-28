@@ -9,11 +9,12 @@ data class Debtor(
     val job: String, val income: String, val emergency: String, val note: String, val photo: String, val createdAt: Long
 )
 
-/** method: 0 = ดอกคงที่ (flat), 1 = ลดต้นลดดอก (ผ่อนเท่ากัน)  freq: 0 = รายเดือน, 1 = รายสัปดาห์  ratePct = % ต่องวด */
+/** method: 0 = ดอกคงที่, 1 = ลดต้นลดดอก, 2 = จ่ายแต่ดอก คืนต้นงวดสุดท้าย  freq: 0 = รายเดือน, 1 = รายสัปดาห์, 2 = รายวัน  ratePct = % ต่องวด
+ *  upfront (ใช้กับ method 2): หักดอกงวดแรกจากยอดที่ให้ยืมตั้งแต่วันปล่อย */
 data class Loan(
     val id: String, val debtorId: String, val principal: BigDecimal, val ratePct: BigDecimal, val method: Int,
     val periods: Int, val freq: Int, val startDay: Long, val fee: BigDecimal, val penaltyPct: BigDecimal,
-    val note: String, val createdAt: Long
+    val note: String, val createdAt: Long, val upfront: Boolean = false
 )
 
 /** รายการรับเงินเป็นแบบ "เพิ่มอย่างเดียว" ไม่เขียนทับ ถ้าผิดให้ voided = true (ไม่นับในยอด) แล้วบันทึกใหม่ */
@@ -44,10 +45,10 @@ object Json {
     fun loan(l: Loan) = JSONObject().put("id", l.id).put("debtorId", l.debtorId).put("principal", l.principal.toPlainString())
         .put("ratePct", l.ratePct.toPlainString()).put("method", l.method).put("periods", l.periods).put("freq", l.freq)
         .put("startDay", l.startDay).put("fee", l.fee.toPlainString()).put("penaltyPct", l.penaltyPct.toPlainString())
-        .put("note", l.note).put("createdAt", l.createdAt)
+        .put("note", l.note).put("createdAt", l.createdAt).put("upfront", l.upfront)
     fun loanOf(o: JSONObject) = Loan(o.getString("id"), o.getString("debtorId"), bd(o, "principal"), bd(o, "ratePct"),
         o.optInt("method"), o.optInt("periods", 1), o.optInt("freq"), o.optLong("startDay"), bd(o, "fee"), bd(o, "penaltyPct"),
-        o.optString("note"), o.optLong("createdAt"))
+        o.optString("note"), o.optLong("createdAt"), o.optBoolean("upfront", false))
 
     fun payment(p: Payment) = JSONObject().put("id", p.id).put("loanId", p.loanId).put("instNo", p.instNo)
         .put("amount", p.amount.toPlainString()).put("penaltyPart", p.penaltyPart.toPlainString()).put("at", p.at)

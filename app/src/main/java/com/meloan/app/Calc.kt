@@ -21,7 +21,7 @@ object Calc {
 
     fun dueDay(l: Loan, k: Int): Long {
         val s = LocalDate.ofEpochDay(l.startDay)
-        return (if (l.freq == 1) s.plusWeeks(k.toLong()) else s.plusMonths(k.toLong())).toEpochDay()
+        return (when (l.freq) { 2 -> s.plusDays(k.toLong()); 1 -> s.plusWeeks(k.toLong()); else -> s.plusMonths(k.toLong()) }).toEpochDay()
     }
 
     /** ตารางงวด: งวดที่ 1 รวมค่าธรรมเนียมไว้ด้วย ผลรวมเงินต้นของทุกงวดเท่ากับเงินต้นเป๊ะ */
@@ -31,7 +31,15 @@ object Calc {
         val r = l.ratePct.divide(HUNDRED, MC)
         val out = ArrayList<Inst>()
         var balance = p
-        if (l.method == 1 && r.signum() > 0) {
+        if (l.method == 2) {
+            // จ่ายแต่ดอกทุกงวด คืนต้นทั้งหมดในงวดสุดท้าย ถ้าหักดอกล่วงหน้า งวดที่ 1 ไม่ต้องจ่ายดอกอีก
+            val interestEach = r2(p.multiply(r, MC))
+            for (k in 1..n) {
+                val prin = if (k == n) p else ZERO
+                val interest = if (k == 1 && l.upfront) ZERO else interestEach
+                out.add(Inst(k, dueDay(l, k), prin, interest, if (k == 1) r2(l.fee) else ZERO))
+            }
+        } else if (l.method == 1 && r.signum() > 0) {
             val pow = BigDecimal.ONE.add(r).pow(n, MC)
             val pmt = r2(p.multiply(r, MC).divide(BigDecimal.ONE.subtract(BigDecimal.ONE.divide(pow, MC), MC), MC))
             for (k in 1..n) {
@@ -133,7 +141,10 @@ object Calc {
     fun risk(maxDays: Int): Int = when { maxDays <= 0 -> 0; maxDays <= 7 -> 1; maxDays <= 30 -> 2; else -> 3 }
 
     /** ดอกเบี้ยเทียบเป็นต่อปี (ต่อเดือน x12, ต่อสัปดาห์ x52) ใช้เตือนเรื่องเพดานตามกฎหมาย */
-    fun annualPct(ratePct: BigDecimal, freq: Int): BigDecimal = ratePct.multiply(BigDecimal(if (freq == 1) 52 else 12))
+    fun annualPct(ratePct: BigDecimal, freq: Int): BigDecimal = ratePct.multiply(BigDecimal(when (freq) { 2 -> 365; 1 -> 52; else -> 12 }))
+    /** ดอกที่หักจากยอดที่ให้ยืมตั้งแต่วันปล่อย (เฉพาะแบบจ่ายแต่ดอกที่เลือกหักล่วงหน้า) */
+    fun upfrontInterest(l: Loan): BigDecimal = if (l.method == 2 && l.upfront) r2(r2(l.principal).multiply(l.ratePct.divide(HUNDRED, MC), MC)) else ZERO
+    fun netDisbursed(l: Loan): BigDecimal = r2(l.principal) - upfrontInterest(l)
     val LEGAL_ANNUAL_CAP: BigDecimal = BigDecimal(15)
 
     fun parseMoney(s: String): BigDecimal? = s.replace(",", "").trim().takeIf { it.isNotEmpty() }?.let { runCatching { r2(BigDecimal(it)) }.getOrNull() }

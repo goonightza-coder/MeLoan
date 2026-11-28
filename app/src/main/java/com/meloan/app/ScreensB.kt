@@ -35,6 +35,7 @@ fun LoanFormScreen(debtorId: String) {
     var rate by remember { mutableStateOf(App.prefs.defaultRate.value) }
     var freq by remember { mutableStateOf(0) }
     var method by remember { mutableStateOf(0) }
+    var upfront by remember { mutableStateOf(false) }
     var periods by remember { mutableStateOf("8") }
     var start by remember { mutableStateOf(Calc.today()) }
     var fee by remember { mutableStateOf("0") }
@@ -48,7 +49,7 @@ fun LoanFormScreen(debtorId: String) {
     val feeV = Calc.parseMoney(fee) ?: Calc.ZERO
     val penV = pen.toBigDecimalOrNull()
     val valid = p != null && p.signum() > 0 && r != null && r.signum() >= 0 && n != null && n in 1..360 && penV != null && penV.signum() >= 0
-    val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, r!!, method, n!!, freq, start, feeV, penV!!, note, 0L) else null
+    val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, r!!, method, n!!, freq, start, feeV, penV!!, note, 0L, method == 2 && upfront) else null
     val preview = draft?.let { Calc.schedule(it) }
 
     Page(t("สร้างรายการปล่อยเงิน", "New loan"), bottom = {
@@ -63,9 +64,15 @@ fun LoanFormScreen(debtorId: String) {
     }) {
         Txt(t("ลูกหนี้: ", "Debtor: ") + (d?.name ?: "-"), 16, true); Gap(10)
         Field(t("เงินต้น (บาท)", "Principal (THB)"), principal, { principal = it }, KeyboardType.Decimal)
-        Txt(t("ความถี่การชำระ", "Frequency"), 13, false, P.text2); Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly")), freq) { freq = it }
+        Txt(t("ความถี่การชำระ", "Frequency"), 13, false, P.text2); Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly"), t("รายวัน", "Daily")), freq) { freq = it }
         Field(t("อัตราดอกเบี้ย (% ${Fmt.perPeriod(freq)})", "Interest rate (% ${Fmt.perPeriod(freq)})"), rate, { rate = it }, KeyboardType.Decimal)
-        Txt(t("รูปแบบดอกเบี้ย", "Interest type"), 13, false, P.text2); Chips(listOf(Fmt.method(0), Fmt.method(1)), method) { method = it }
+        Txt(t("รูปแบบดอกเบี้ย", "Interest type"), 13, false, P.text2); Chips(listOf(Fmt.method(0), Fmt.method(1), Fmt.method(2)), method) { method = it }
+        if (method == 2) {
+            Txt(t("การหักดอกเบี้ย", "Interest deduction"), 13, false, P.text2)
+            Chips(listOf(t("ไม่หัก (จ่ายตามงวด)", "No deduction"), t("หักดอกงวดแรกเลย", "Deduct first interest upfront")), if (upfront) 1 else 0) { upfront = it == 1 }
+            Txt(t("จ่ายแต่ดอกทุกงวด แล้วคืนเงินต้นทั้งก้อนในงวดสุดท้าย (จำนวนงวด = ระยะเวลาสูงสุดที่ตกลงกัน)", "Pay interest each period; the whole principal is due in the last installment"), 12, false, P.text2)
+            Gap(6)
+        }
         Field(t("จำนวนงวด", "Installments"), periods, { periods = it.filter { c -> c.isDigit() } }, KeyboardType.Number)
         DateField(t("วันเริ่มสัญญา", "Start date"), start, { start = it })
         Field(t("ค่าธรรมเนียม (บาท, บวกในงวดที่ 1)", "Fee (THB, added to installment 1)"), fee, { fee = it }, KeyboardType.Decimal)
@@ -82,6 +89,7 @@ fun LoanFormScreen(debtorId: String) {
             Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(P.light).padding(14.dp)) {
                 Txt(t("ระบบคำนวณให้อัตโนมัติ", "Calculated"), 15, true, P.dark)
                 KV(t("ยอดต่องวด (งวดที่ 1)", "Installment 1"), Fmt.money(preview.first().amount))
+                if (draft != null && draft.method == 2 && draft.upfront) { KV(t("หักดอกล่วงหน้า", "Interest deducted"), Fmt.money(Calc.upfrontInterest(draft))); KV(t("ยอดที่ลูกหนี้ได้รับจริง", "Net paid out"), Fmt.money(Calc.netDisbursed(draft))) }
                 KV(t("ดอกเบี้ยรวม", "Total interest"), Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.interest }))
                 KV(t("ครบกำหนดงวดสุดท้าย", "Last due date"), Fmt.date(preview.last().due))
                 KV(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.amount }), P.dark)
@@ -112,6 +120,7 @@ fun ContractScreen(loanId: String) {
             KV(t("เงินต้น", "Principal"), Fmt.money(loan.principal) + t(" บาท", " THB"))
             KV(t("ดอกเบี้ย", "Interest"), "${loan.ratePct.stripTrailingZeros().toPlainString()}% ${Fmt.perPeriod(loan.freq)} (${Fmt.method(loan.method)})")
             KV(t("จำนวนงวด", "Installments"), "${loan.periods}")
+            if (loan.method == 2 && loan.upfront) KV(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
             KV(t("เริ่มสัญญา", "Start"), Fmt.date(loan.startDay))
             KV(t("ครบกำหนดสุดท้าย", "Last due"), Fmt.date(sum.states.last().inst.due))
             KV(t("ค่าปรับผิดนัด", "Late penalty"), "${loan.penaltyPct.stripTrailingZeros().toPlainString()}% " + t("ต่อวัน", "per day"))
