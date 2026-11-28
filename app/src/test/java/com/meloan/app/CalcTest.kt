@@ -233,4 +233,32 @@ class CalcTest {
         assertEquals(bd("300.00"), sc.fold(Calc.ZERO) { a, i -> a + i.interest })
         assertEquals(bd("10010.00"), sc[29].amount)
     }
+
+    @Test fun demoDataIsTaggedAndHasEveryStatus() {
+        val today = LocalDate.of(2026, 11, 28).toEpochDay()
+        val d = Demo.build(today)
+        assertTrue(d.debtors.all { it.id.startsWith("demo-") })
+        assertTrue(d.loans.all { it.id.startsWith("demo-") && it.debtorId.startsWith("demo-") })
+        assertTrue(d.payments.all { it.id.startsWith("demo-") && it.loanId.startsWith("demo-") })
+        assertTrue(d.collaterals.all { it.id.startsWith("demo-") })
+        assertTrue(d.capital.all { it.id.startsWith("demo-") })
+        val sums = d.loans.map { Calc.summary(it, d.payments, today) }
+        assertTrue(sums.any { it.closed })
+        assertTrue(sums.any { s -> s.states.any { it.kind == 2 } })
+        assertTrue(sums.any { s -> s.states.any { it.kind == 3 } })
+        assertTrue(sums.any { s -> s.states.any { it.partial } })
+        assertTrue(Calc.capitalTotal(d.capital) > sums.fold(Calc.ZERO) { a, s -> a + s.principalOutstanding })
+    }
+
+    @Test fun ledgerSplitsInAndOutAndSkipsVoided() {
+        val l = loan(p = "10000", rate = "3", method = 2, n = 3).copy(upfront = true)
+        val p1 = pay(2, "300", "0", start + 30)
+        val p2 = pay(3, "999", "0", start + 60).copy(voided = true)
+        val caps = listOf(CapitalEntry("c1", 1L, bd("50000"), "", 0), CapitalEntry("c2", 2L, bd("-1000"), "", 1))
+        val led = Calc.ledger(listOf(l), listOf(p1, p2), caps)
+        assertEquals(5, led.size)
+        assertEquals(bd("50300.00"), Calc.ledgerIn(led))
+        assertEquals(bd("10000.00") - bd("300.00") + bd("1000.00"), Calc.ledgerOut(led))
+        assertEquals(setOf(0, 1, 2, 4), led.map { it.kind }.toSet())
+    }
 }

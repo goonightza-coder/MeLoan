@@ -130,6 +130,26 @@ object Store {
             sts.count { it.kind == 3 }, v.outstanding, v.maxDays, v.allPaid, v.dueToday.signum() > 0)
     }.sortedByDescending { it.outstanding }
 
+
+    // ---------------------------------------------------------------- ข้อมูลสมมุติ (รหัสขึ้นต้น demo-)
+    fun hasDemo(): Boolean = debtors.any { it.id.startsWith("demo-") }
+
+    fun addDemo(d: List<Debtor>, l: List<Loan>, p: List<Payment>, c: List<Collateral>, cap: List<CapitalEntry>) {
+        debtors.addAll(d); loans.addAll(l); payments.addAll(p); collaterals.addAll(c); capital.addAll(cap)
+        saveDebtors(); saveLoans(); savePayments(); saveCollaterals(); saveCapital(); log("ใส่ข้อมูลสมมุติเพื่อทดลอง")
+    }
+
+    /** ลบเฉพาะรายการรหัส demo- ไม่แตะข้อมูลจริง */
+    fun removeDemo() {
+        debtors.removeAll { it.id.startsWith("demo-") }
+        loans.removeAll { it.id.startsWith("demo-") }
+        payments.removeAll { it.id.startsWith("demo-") }
+        collaterals.removeAll { it.id.startsWith("demo-") }
+        capital.removeAll { it.id.startsWith("demo-") }
+        contacts.removeAll { it.id.startsWith("demo-") }
+        saveDebtors(); saveLoans(); savePayments(); saveCollaterals(); saveContacts(); saveCapital(); log("ลบข้อมูลสมมุติ")
+    }
+
     fun view(d: Debtor): DebtorView = DebtorView(d, loansOf(d.id).map { summaryOf(it) })
     fun views(): List<DebtorView> = debtors.map { view(it) }
 }

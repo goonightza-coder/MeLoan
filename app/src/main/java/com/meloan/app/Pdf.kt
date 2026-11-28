@@ -197,4 +197,18 @@ object Docs {
         Store.collaterals.forEach { c -> pdf.row(listOf(Fmt.collType(c.type), c.desc, m(c.value), Fmt.collStatus(c.status)), w3, false, 2) }
         return pdf.finish()
     }
+
+    fun history(title: String, from: Long, to: Long, rows: List<Triple<String, String, String>>, inSum: BigDecimal, outSum: BigDecimal): ByteArray {
+        val pdf = PdfBuilder(title)
+        pdf.heading(title)
+        if (App.prefs.company.value.isNotBlank()) pdf.sub(App.prefs.company.value)
+        pdf.sub(Fmt.date(from) + " – " + Fmt.date(to))
+        pdf.line()
+        pdf.kv(t("เงินเข้า", "Money in"), m(inSum)); pdf.kv(t("เงินออก", "Money out"), m(outSum)); pdf.kv(t("สุทธิ", "Net"), m(inSum - outSum), true)
+        pdf.section(t("รายการ", "Items"))
+        val w = listOf(2.2f, 6f, 2.2f)
+        pdf.row(listOf(t("วันที่", "Date"), t("รายการ", "Item"), t("จำนวน", "Amount")), w, true, 2)
+        rows.forEach { pdf.row(listOf(it.first, it.second, it.third), w, false, 2) }
+        return pdf.finish()
+    }
 }

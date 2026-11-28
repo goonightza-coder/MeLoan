@@ -192,4 +192,24 @@ object Calc {
     val LEGAL_ANNUAL_CAP: BigDecimal = BigDecimal(15)
 
     fun parseMoney(s: String): BigDecimal? = s.replace(",", "").trim().takeIf { it.isNotEmpty() }?.let { runCatching { r2(BigDecimal(it)) }.getOrNull() }
+
+    /** สมุดเงินเข้า-ออก: kind 0 รับชำระ, 1 เพิ่มเงินทุน (เข้า) / 2 ปล่อยกู้, 3 ถอนเงินทุน, 4 ถอนกำไร (ออก)  amount เป็นบวกเมื่อเข้า ลบเมื่อออก */
+    class LedgerItem(val at: Long, val kind: Int, val amount: BigDecimal, val voided: Boolean, val loanId: String?, val payId: String?, val ref: String, val note: String) {
+        val day: Long get() = dayOf(at)
+        val isIn: Boolean get() = amount.signum() > 0
+    }
+
+    private fun noonOf(day: Long): Long = LocalDate.ofEpochDay(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    fun ledger(loans: List<Loan>, pays: List<Payment>, caps: List<CapitalEntry>): List<LedgerItem> {
+        val out = ArrayList<LedgerItem>()
+        loans.forEach { out.add(LedgerItem(noonOf(it.startDay), 2, netDisbursed(it).negate(), false, it.id, null, it.id, it.note)) }
+        pays.forEach { out.add(LedgerItem(it.at, 0, it.amount, it.voided, it.loanId, it.id, it.receiptNo, "งวด ${it.instNo}")) }
+        caps.forEach { out.add(LedgerItem(it.at, when { it.kind == 1 -> 4; it.amount.signum() >= 0 -> 1; else -> 3 }, it.amount, false, null, null, it.id, it.note)) }
+        return out.sortedByDescending { it.at }
+    }
+
+    /** ยอดรวมเงินเข้า/ออกของรายการที่ส่งมา (ไม่นับรายการที่ยกเลิก) */
+    fun ledgerIn(list: List<LedgerItem>): BigDecimal = list.filter { !it.voided && it.amount.signum() > 0 }.fold(ZERO) { a, i -> a + i.amount }
+    fun ledgerOut(list: List<LedgerItem>): BigDecimal = list.filter { !it.voided && it.amount.signum() < 0 }.fold(ZERO) { a, i -> a - i.amount }
 }

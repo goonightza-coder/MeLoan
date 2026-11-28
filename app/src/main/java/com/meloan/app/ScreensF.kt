@@ -1,0 +1,142 @@
+package com.meloan.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+
+// ================================================================ ประวัติเงินเข้า-ออก
+private fun ledgerTitle(i: Calc.LedgerItem): String = when (i.kind) {
+    0 -> t("รับชำระ ", "Payment ") + i.note.replace("งวด", t("งวด", "inst."))
+    1 -> t("เพิ่มเงินทุน", "Capital added")
+    2 -> t("ปล่อยกู้ (สุทธิ)", "Loan disbursed (net)")
+    3 -> t("ถอนเงินทุน", "Capital withdrawn")
+    else -> t("ถอนกำไร", "Profit withdrawn")
+} + if (i.voided) t(" (ยกเลิก)", " (void)") else ""
+
+private fun ledgerSub(i: Calc.LedgerItem): String {
+    val who = i.loanId?.let { Store.loan(it)?.let { l -> Store.debtor(l.debtorId)?.name } } ?: ""
+    return when (i.kind) {
+        0 -> (if (who.isNotBlank()) who + " · " else "") + i.ref
+        2 -> (if (who.isNotBlank()) who + " · " else "") + t("สัญญา ", "Loan ") + Fmt.money(Store.loan(i.loanId ?: "")?.principal ?: Calc.ZERO)
+        else -> i.note
+    }
+}
+
+@Composable
+fun HistoryScreen() {
+    var type by remember { mutableStateOf(0) }       // 0 ทั้งหมด 1 เข้า 2 ออก
+    var per by remember { mutableStateOf(0) }        // 0 เดือนนี้ 1 เดือนที่แล้ว 2 ปีนี้ 3 ทั้งหมด 4 กำหนดเอง
+    var q by remember { mutableStateOf("") }
+    val today = LocalDate.now()
+    var cFrom by remember { mutableStateOf(today.withDayOfMonth(1).toEpochDay()) }
+    var cTo by remember { mutableStateOf(today.toEpochDay()) }
+    val savePdf = rememberPdfSaver()
+    val all = Calc.ledger(Store.loans.toList(), Store.payments.toList(), Store.capital.toList())
+    val first = all.minOfOrNull { it.day } ?: today.toEpochDay()
+    val lastMonth = today.minusMonths(1)
+    val (from, to) = when (per) {
+        0 -> today.withDayOfMonth(1).toEpochDay() to today.toEpochDay()
+        1 -> lastMonth.withDayOfMonth(1).toEpochDay() to lastMonth.withDayOfMonth(lastMonth.lengthOfMonth()).toEpochDay()
+        2 -> today.withDayOfYear(1).toEpochDay() to today.toEpochDay()
+        3 -> first to today.toEpochDay()
+        else -> cFrom to cTo
+    }
+    val key = q.trim()
+    val list = all.filter { i ->
+        i.day in from..to && (type == 0 || (type == 1 && i.isIn) || (type == 2 && !i.isIn)) &&
+            (key.isEmpty() || ledgerSub(i).contains(key, ignoreCase = true))
+    }
+    val inSum = Calc.ledgerIn(list); val outSum = Calc.ledgerOut(list)
+    val title = t("ประวัติเงินเข้า-ออก", "Cash history")
+    Page(title, bottom = {
+        Row(Modifier.fillMaxWidth().padding(12.dp)) {
+            PBtn(t("ส่งออก PDF (ช่วงที่เลือก)", "Export PDF (selected range)"), {
+                val rows = list.map { Triple(Fmt.date(it.day), ledgerTitle(it) + " · " + ledgerSub(it), if (it.voided) "-" else (if (it.isIn) "+" else "-") + Fmt.money(it.amount.abs())) }
+                savePdf("meloan-history.pdf", Docs.history(title, from, to, rows, inSum, outSum))
+            }, Modifier.fillMaxWidth())
+        }
+    }) {
+        Chips(listOf(t("ทั้งหมด", "All"), t("เงินเข้า", "In"), t("เงินออก", "Out")), type) { type = it }
+        Chips(listOf(t("เดือนนี้", "This month"), t("เดือนที่แล้ว", "Last month"), t("ปีนี้", "This year"), t("ทั้งหมด", "All time"), t("กำหนดเอง", "Custom")), per) { per = it }
+        if (per == 4) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DateField(t("จาก", "From"), cFrom, { cFrom = it }, Modifier.weight(1f))
+                DateField(t("ถึง", "To"), cTo, { cTo = it }, Modifier.weight(1f))
+            }
+        }
+        OutlinedTextField(value = q, onValueChange = { q = it }, singleLine = true, label = { Text(t("ค้นหาชื่อลูกหนี้ / เลขใบเสร็จ", "Search debtor / receipt")) }, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SumTile(t("เงินเข้า", "In"), "+฿ " + Fmt.money(inSum), P.green, Modifier.weight(1f))
+            SumTile(t("เงินออก", "Out"), "-฿ " + Fmt.money(outSum), P.red, Modifier.weight(1f))
+            val net = inSum - outSum
+            SumTile(t("สุทธิ", "Net"), (if (net.signum() >= 0) "+฿ " else "-฿ ") + Fmt.money(net.abs()), P.dark, Modifier.weight(1f))
+        }
+        Gap(8)
+        Txt(Fmt.date(from) + " – " + Fmt.date(to) + " · ${list.size} " + t("รายการ", "items"), 12, false, P.text2); Gap(6)
+        if (list.isEmpty()) Txt(t("ไม่มีรายการในช่วงนี้", "Nothing in this range"), 14, false, P.text2, Modifier.padding(vertical = 20.dp))
+        list.groupBy { it.day }.toSortedMap(compareByDescending<Long> { it }).forEach { (day, items) ->
+            Txt(Fmt.date(day), 14, true, P.dark, Modifier.padding(top = 8.dp, bottom = 4.dp))
+            Column(Modifier.card(0.dp)) {
+                items.forEachIndexed { k, i ->
+                    val col = if (i.voided) P.grey else if (i.isIn) P.green else P.red
+                    Row(Modifier.fillMaxWidth().clickable(enabled = i.payId != null || (i.kind == 2 && i.loanId != null)) {
+                        if (i.payId != null) Nav.push(Screen.Receipt(i.payId)) else i.loanId?.let { Nav.push(Screen.Contract(it)) }
+                    }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Txt(if (i.isIn) "↓" else "↑", 18, true, col, Modifier.clip(RoundedCornerShape(50)).background(if (i.voided) Color(0xFFE4E4E4) else col.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 4.dp))
+                        Box(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Txt(ledgerTitle(i), 14, true, if (i.voided) P.grey else P.text)
+                            Txt(ledgerSub(i), 12, false, P.text2)
+                        }
+                        Txt((if (i.isIn) "+฿ " else "-฿ ") + Fmt.money(i.amount.abs()), 15, true, col)
+                    }
+                    if (k < items.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE8EEEA)))
+                }
+            }
+        }
+        Gap(8)
+        Txt(t("ปล่อยกู้แสดงเป็นยอดสุทธิที่จ่ายจริง (หักดอกงวดแรกแล้ว) · ใบเสร็จที่ยกเลิกไม่นับยอด · กดรายการเพื่อเปิดใบเสร็จหรือสัญญา", "Loans show net paid out · voided receipts are not counted · tap an item to open it"), 11, false, P.text2)
+    }
+}
+
+@Composable
+private fun SumTile(label: String, value: String, color: Color, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp)) {
+        Txt(label, 11, true, color, maxLines = 1); Gap(4); Txt(value, 13, true, color, maxLines = 1)
+    }
+}
+
+// ================================================================ ข้อมูลสมมุติ (ใช้ในหน้าตั้งค่า)
+@Composable
+fun DemoSection() {
+    var dlg by remember { mutableStateOf(0) }  // 1 ใส่ 2 ลบ
+    val has = Store.debtors.any { it.id.startsWith("demo-") }
+    Txt(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), 17, true); Gap(6)
+    Column(Modifier.card()) {
+        Txt(t("ใส่ลูกหนี้ สัญญา ใบเสร็จ เงินทุนและหลักประกันสมมุติ เพื่อลองใช้แอป ข้อมูลสมมุติรวมอยู่ในตัวเลขหน้าหลัก รายงาน และวงเงิน ต้องลบก่อนใช้งานจริง", "Adds sample debtors, loans, receipts, capital and collateral to try the app. Demo data counts in totals, so delete it before real use."), 13, false, P.text2)
+        Gap(10)
+        PBtn(t("ใส่ข้อมูลสมมุติ", "Add demo data"), { dlg = 1 }, Modifier.fillMaxWidth(), enabled = !has)
+        Gap(8)
+        PBtn(t("ลบเฉพาะข้อมูลสมมุติ", "Delete demo data only"), { dlg = 2 }, Modifier.fillMaxWidth(), P.red, outline = true, enabled = has)
+    }
+    if (dlg == 1) AlertDialog(onDismissRequest = { dlg = 0 }, title = { Text(t("ใส่ข้อมูลสมมุติ?", "Add demo data?")) },
+        text = { Text(t("จะเพิ่มลูกหนี้สมมุติ 6 คน พร้อมสัญญาและรายการรับเงิน ข้อมูลจริงของคุณไม่ถูกแก้ไข", "Adds 6 sample debtors with loans and payments. Your real data is not changed.")) },
+        confirmButton = { TextButton(onClick = { dlg = 0; toast(if (Demo.insert()) t("ใส่ข้อมูลสมมุติแล้ว", "Demo data added") else t("มีข้อมูลสมมุติอยู่แล้ว", "Demo data already exists")) }) { Text(t("ใส่", "Add")) } },
+        dismissButton = { TextButton(onClick = { dlg = 0 }) { Text(t("ยกเลิก", "Cancel")) } })
+    if (dlg == 2) AlertDialog(onDismissRequest = { dlg = 0 }, title = { Text(t("ลบข้อมูลสมมุติ?", "Delete demo data?")) },
+        text = { Text(t("ลบเฉพาะรายการสมมุติที่แอปใส่เอง ข้อมูลจริงที่คุณกรอกไม่ถูกลบ", "Only app-generated demo records are removed. Your real data stays.")) },
+        confirmButton = { TextButton(onClick = { dlg = 0; Demo.remove(); toast(t("ลบข้อมูลสมมุติแล้ว", "Demo data deleted")) }) { Text(t("ลบ", "Delete")) } },
+        dismissButton = { TextButton(onClick = { dlg = 0 }) { Text(t("ยกเลิก", "Cancel")) } })
+}

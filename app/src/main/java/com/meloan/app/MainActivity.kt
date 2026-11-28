@@ -96,6 +96,7 @@ fun Root() {
         is Screen.Reports -> ReportsScreen()
         is Screen.Capital -> CapitalScreen()
         is Screen.Calendar -> CalendarScreen()
+        is Screen.History -> HistoryScreen()
         is Screen.Settings -> SettingsScreen()
         is Screen.StorageScreen -> StorageScreen()
         is Screen.AuditLog -> AuditLogScreen()

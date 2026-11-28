@@ -90,6 +90,7 @@ sealed class Screen {
     object Reports : Screen()
     object Capital : Screen()
     object Calendar : Screen()
+    object History : Screen()
     object Settings : Screen()
     object StorageScreen : Screen()
     object AuditLog : Screen()

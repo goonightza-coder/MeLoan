@@ -62,6 +62,10 @@ fun HomeScreen() {
             Txt(t("ยังไม่ได้ตั้งรหัสผ่าน: แตะเพื่อตั้งค่าความปลอดภัย", "No password set: tap to secure the app"), 14, true, P.orange,
                 Modifier.card().clickable { Nav.tab(Screen.Settings) }); Gap(10)
         }
+        if (Store.debtors.any { it.id.startsWith("demo-") }) {
+            Txt(t("มีข้อมูลสมมุติอยู่ (รวมในตัวเลขทั้งหมด) ลบได้ที่ ตั้งค่า > ข้อมูลสมมุติ ก่อนใช้งานจริง", "Demo data is present (included in all totals). Delete it in Settings before real use."), 13, true, P.orange,
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF0DC)).clickable { Nav.tab(Screen.Settings) }.padding(12.dp)); Gap(10)
+        }
         run {
             val capList = Store.capital.toList()
             val capLeft = Calc.available(Calc.capitalTotal(capList), st.principalLeft)
@@ -117,6 +121,8 @@ fun HomeScreen() {
         Gap(12)
         Txt(t("ปล่อยแล้ว ${st.loanCount} สัญญา · ต้นคงเหลือ ฿ ", "${st.loanCount} loans · principal left ฿ ") + Fmt.money(st.principalLeft), 14, true, P.dark,
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(P.light).padding(14.dp))
+        Gap(12)
+        PBtn(t("ประวัติเงินเข้า-ออก", "Cash history"), { Nav.push(Screen.History) }, Modifier.fillMaxWidth(), outline = true)
         Gap(12)
         MonthChart(loans, pays)
     }

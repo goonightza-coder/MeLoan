@@ -111,6 +111,8 @@ fun ReportsScreen() {
             PBtn(t("หลักประกัน", "Collateral"), { Nav.push(Screen.Collaterals) }, Modifier.weight(1f), outline = true)
             PBtn(t("ติดตามหนี้", "Follow up"), { Nav.push(Screen.FollowUp) }, Modifier.weight(1f), outline = true)
         }
+        Gap(8)
+        PBtn(t("ประวัติเงินเข้า-ออก", "Cash history"), { Nav.push(Screen.History) }, Modifier.fillMaxWidth(), outline = true)
     }
 }
 
@@ -203,6 +205,8 @@ fun SettingsScreen() {
                 else { App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); App.prefs.setDefaults(rate.trim(), "0"); App.prefs.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); toast(t("บันทึกแล้ว", "Saved")) }
             }, Modifier.fillMaxWidth())
         }
+        Gap(14)
+        DemoSection()
         Gap(14)
         Txt(t("ทั่วไป", "General"), 17, true); Gap(6)
         Column(Modifier.card()) {
