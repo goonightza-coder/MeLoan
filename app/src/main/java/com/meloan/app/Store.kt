@@ -47,9 +47,9 @@ object Store {
     private fun saveContacts() { val c = contacts.toList(); SafeWrite.later(File(dir, "contacts.json"), true) { Json.arr(c, Json::contact) } }
     private fun saveCapital() { val c = capital.toList(); SafeWrite.later(File(dir, "capital.json"), true) { Json.arr(c, Json::capital) } }
     /** amount เป็นบวก = ใส่เพิ่ม, ลบ = ถอนออก  (audit ไม่เก็บยอดเงิน) */
-    fun addCapital(amount: java.math.BigDecimal, note: String) {
-        capital.add(CapitalEntry(id(), System.currentTimeMillis(), amount, note))
-        saveCapital(); log(if (amount.signum() >= 0) "ใส่เงินทุนเพิ่ม" else "ถอนเงินทุนออก")
+    fun addCapital(amount: java.math.BigDecimal, note: String, kind: Int = 0) {
+        capital.add(CapitalEntry(id(), System.currentTimeMillis(), amount, note, kind))
+        saveCapital(); log(if (kind == 1) "ถอนกำไร" else if (amount.signum() >= 0) "ใส่เงินทุนเพิ่ม" else "ถอนเงินทุนออก")
     }
     private fun saveAudit() { val c = audit.toList(); SafeWrite.later(File(dir, "audit.json"), true) { Json.arr(c, Json::audit) } }
 

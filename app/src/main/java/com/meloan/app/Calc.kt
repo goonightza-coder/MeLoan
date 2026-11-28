@@ -60,7 +60,35 @@ object Calc {
         return out
     }
 
-    fun capitalTotal(list: List<CapitalEntry>): BigDecimal = list.fold(ZERO) { a, c -> a + c.amount }
+    fun capitalTotal(list: List<CapitalEntry>): BigDecimal = list.filter { it.kind == 0 }.fold(ZERO) { a, c -> a + c.amount }
+    /** กำไรที่ถอนออกแล้ว (เป็นจำนวนบวก) */
+    fun profitWithdrawn(list: List<CapitalEntry>): BigDecimal = list.filter { it.kind == 1 }.fold(ZERO) { a, c -> a - c.amount }
+
+    /** กำไรดอกเบี้ยที่เก็บได้แล้ว = ดอกที่หักล่วงหน้าตอนปล่อย + ดอกในเงินงวดที่รับมา (แบ่งตามสัดส่วนของงวด) ไม่รวมค่าธรรมเนียมและค่าปรับ */
+    fun profitInterest(loans: List<Loan>, pays: List<Payment>, today: Long = today()): BigDecimal =
+        loans.fold(ZERO) { acc, l ->
+            val fromPays = states(l, pays, today).fold(ZERO) { a, s ->
+                if (s.inst.amount.signum() > 0) a + r2(s.paidInst.multiply(s.inst.interest, MC).divide(s.inst.amount, MC)) else a
+            }
+            acc + upfrontInterest(l) + fromPays
+        }
+
+    fun profitRemaining(loans: List<Loan>, pays: List<Payment>, list: List<CapitalEntry>): BigDecimal =
+        profitInterest(loans, pays) - profitWithdrawn(list)
+
+    class MonthInterest(val collected: BigDecimal, val pending: BigDecimal) { val total: BigDecimal get() = collected + pending }
+    /** ดอกเบี้ยของงวดที่ครบกำหนดในเดือนของ today: เก็บแล้ว = งวดที่จ่ายครบ, ยังไม่ได้เก็บ = งวดที่ยังไม่ครบ (จ่ายบางส่วนนับเป็นยังไม่ได้เก็บ) */
+    fun monthInterest(loans: List<Loan>, pays: List<Payment>, today: Long = today()): MonthInterest {
+        val m = java.time.YearMonth.from(LocalDate.ofEpochDay(today))
+        var got = ZERO; var left = ZERO
+        loans.forEach { l ->
+            states(l, pays, today).forEach { s ->
+                if (java.time.YearMonth.from(LocalDate.ofEpochDay(s.inst.due)) == m) { if (s.isPaid) got += s.inst.interest else left += s.inst.interest }
+            }
+        }
+        return MonthInterest(got, left)
+    }
+
     /** วงเงินคงเหลือสำหรับปล่อย = เงินทุนทั้งหมด - เงินต้นที่ปล่อยอยู่และยังไม่ได้คืน (ดอกเบี้ยและค่าปรับที่ได้รับถือเป็นกำไร ไม่นับรวม) */
     fun available(capital: BigDecimal, principalLeft: BigDecimal): BigDecimal = capital - principalLeft
 

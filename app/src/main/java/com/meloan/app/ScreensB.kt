@@ -84,7 +84,8 @@ fun LoanFormScreen(debtorId: String) {
 
         val capNow = Calc.capitalTotal(Store.capital.toList())
         if (Store.capital.isNotEmpty() && p != null) {
-            val avail = Calc.available(capNow, Calc.stats(Store.loans.toList(), Store.payments.toList()).principalLeft)
+            val lns = Store.loans.toList(); val pys = Store.payments.toList()
+            val avail = Calc.available(capNow, Calc.stats(lns, pys).principalLeft) + Calc.profitRemaining(lns, pys, Store.capital.toList())
             Txt(t("วงเงินคงเหลือสำหรับปล่อย ฿ ", "Lending limit left ฿ ") + Fmt.money(avail) + if (p > avail) t(" · เงินต้นที่ใส่เกินวงเงิน (บันทึกได้ แต่ควรเพิ่มเงินทุน)", " · principal exceeds the limit (you can still save)") else "",
                 13, true, if (p > avail) P.orange else P.dark); Gap(10)
         }

@@ -105,10 +105,10 @@ private fun Key(label: String, onClick: () -> Unit) {
 // ================================================================ หน้าหลัก
 @Composable
 private fun Tile(label: String, big: String, sub: String, color: Color, modifier: Modifier, onClick: (() -> Unit)? = null) {
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(Color.White).clickable(enabled = onClick != null) { onClick?.invoke() }.padding(14.dp)) {
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(Color.White).clickable(enabled = onClick != null) { onClick?.invoke() }.padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(color)); Box(Modifier.size(8.dp))
-            Txt(label, 13, true, color, maxLines = 1)
+            Box(Modifier.size(12.dp).clip(CircleShape).background(color)); Box(Modifier.size(6.dp))
+            Txt(label, 11, true, color, maxLines = 1)
         }
         Gap(8); Txt(big, 22, true); Txt(sub, 13, false, P.text2)
     }
@@ -125,22 +125,46 @@ fun HomeScreen() {
                 Modifier.card().clickable { Nav.tab(Screen.Settings) }); Gap(10)
         }
         run {
-            val cap = Calc.capitalTotal(Store.capital.toList())
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(P.dark).clickable { Nav.push(Screen.Capital) }.padding(16.dp)) {
-                if (Store.capital.isEmpty()) {
+            val capList = Store.capital.toList()
+            val capLeft = Calc.available(Calc.capitalTotal(capList), st.principalLeft)
+            val profLeft = Calc.profitRemaining(loans, pays, capList)
+            val gold = Color(0xFFFFE08A); val soft = Color(0xFFD8F3E3); val faint = Color(0xFF9FD8B7)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.dark).clickable { Nav.push(Screen.Capital) }.padding(16.dp)) {
+                if (capList.isEmpty() && profLeft.signum() == 0) {
                     Txt(t("ยังไม่ได้ตั้งเงินทุน: แตะเพื่อใส่เงินทุนสำหรับปล่อย", "No capital yet: tap to add"), 14, true, Color.White)
                 } else {
-                    Txt(t("วงเงินคงเหลือสำหรับปล่อย", "Lending limit left"), 13, false, Color(0xFFD8F3E3))
-                    Txt("฿ " + Fmt.money(Calc.available(cap, st.principalLeft)), 26, true, Color.White)
-                    Txt(t("เงินทุนทั้งหมด ฿ ", "Capital ฿ ") + Fmt.money(cap) + t(" · ปล่อยอยู่ ฿ ", " · lent ฿ ") + Fmt.money(st.principalLeft), 12, true, Color(0xFFFFF3C4))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Txt(t("วงเงินที่ปล่อยได้ทั้งหมด", "Total lending limit"), 13, false, soft, Modifier.weight(1f))
+                        Txt("฿ " + Fmt.money(capLeft + profLeft), 22, true, Color.White)
+                    }
+                    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(1.dp).background(Color(0xFF3F8F69)))
+                    Row {
+                        Column(Modifier.weight(1f)) {
+                            Txt(t("เงินทุนคงเหลือ", "Capital left"), 12, false, soft)
+                            Txt("฿ " + Fmt.money(capLeft), 22, true, Color.White)
+                            Txt(t("ทุน ", "Capital ") + Fmt.money(Calc.capitalTotal(capList)) + t(" - ปล่อยอยู่ ", " - lent ") + Fmt.money(st.principalLeft), 10, false, faint)
+                        }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                            Txt(t("กำไรคงเหลือ", "Profit left"), 12, false, gold)
+                            Txt("฿ " + Fmt.money(profLeft), 22, true, gold)
+                            Txt(t("ดอกเก็บแล้ว ", "Interest ") + Fmt.money(Calc.profitInterest(loans, pays)) + t(" - ถอน ", " - out ") + Fmt.money(Calc.profitWithdrawn(capList)), 10, false, faint, align = TextAlign.End)
+                        }
+                    }
                 }
             }
         }
         Gap(12)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(P.green).padding(20.dp)) {
-            Txt(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), 15, false, Color(0xFFD8F3E3))
-            Gap(4); Txt("฿ " + Fmt.money(st.total), 34, true, Color.White); Gap(6)
-            Txt(t("ยังไม่ได้รับ ฿ ", "Outstanding ฿ ") + Fmt.money(st.outstanding) + " (" + pct(st.outstanding, st.total) + "%)", 14, true, Color(0xFFFFF3C4))
+        run {
+            val mi = Calc.monthInterest(loans, pays)
+            val now = LocalDate.now()
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(P.green).padding(20.dp)) {
+                Txt(t("ดอกเบี้ยที่ต้องเก็บเดือนนี้ (", "Interest to collect this month (") + monthName(now.monthValue) + " " + (if (App.prefs.lang.value == "en") now.year else now.year + 543) + ")", 14, false, Color(0xFFD8F3E3))
+                Gap(4); Txt("฿ " + Fmt.money(mi.total), 36, true, Color.White)
+                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(1.dp).background(Color(0xFF6FC194)))
+                Row { Txt(t("เก็บแล้ว", "Collected"), 15, false, Color.White, Modifier.weight(1f)); Txt("฿ " + Fmt.money(mi.collected), 16, true, Color.White) }
+                Gap(4)
+                Row { Txt(t("ยังไม่ได้เก็บ", "Not yet collected"), 15, false, Color(0xFFFFF3C4), Modifier.weight(1f)); Txt("฿ " + Fmt.money(mi.pending), 16, true, Color(0xFFFFF3C4)) }
+            }
         }
         Gap(12)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

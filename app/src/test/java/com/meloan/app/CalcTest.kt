@@ -189,4 +189,31 @@ class CalcTest {
         val c = CapitalEntry("c1", 5L, bd("-1234.56"), "ถอน")
         assertEquals(c, Json.capitalOf(Json.capital(c)))
     }
+
+    @Test fun profitInterestProRataAndUpfront() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 3)            // 500,500,10500 ดอกงวดละ 500
+        assertEquals(bd("0.00"), Calc.profitInterest(listOf(l), emptyList(), start + 400))
+        val paid = listOf(pay(1, "500", "0", start + 30))
+        assertEquals(bd("500.00"), Calc.profitInterest(listOf(l), paid, start + 400))
+        val half = listOf(pay(3, "5250", "0", start + 100))                 // จ่ายครึ่งงวดสุดท้าย 10500 -> ดอก 250
+        assertEquals(bd("250.00"), Calc.profitInterest(listOf(l), half, start + 400))
+        val up = l.copy(upfront = true)                                     // หักดอกงวดแรก 500 ตอนปล่อย
+        assertEquals(bd("500.00"), Calc.profitInterest(listOf(up), emptyList(), start + 400))
+    }
+
+    @Test fun profitRemainingAndCapitalKinds() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 3)
+        val list = listOf(CapitalEntry("1", 0L, bd("100000"), ""), CapitalEntry("2", 1L, bd("-200"), "", 1))
+        assertEquals(bd("100000.00"), Calc.capitalTotal(list))
+        assertEquals(bd("200.00"), Calc.profitWithdrawn(list))
+        assertEquals(bd("300.00"), Calc.profitRemaining(listOf(l), listOf(pay(1, "500", "0", start + 30)), list))
+    }
+
+    @Test fun monthInterestSplit() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 3)            // ครบ start+1,2,3 เดือน
+        val today = Calc.schedule(l)[0].due
+        assertEquals(bd("500.00"), Calc.monthInterest(listOf(l), emptyList(), today).pending)
+        val m = Calc.monthInterest(listOf(l), listOf(pay(1, "500", "0", today)), today)
+        assertEquals(bd("500.00"), m.collected); assertEquals(bd("0.00"), m.pending)
+    }
 }
