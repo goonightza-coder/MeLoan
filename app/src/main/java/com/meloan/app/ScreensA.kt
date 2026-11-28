@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -106,14 +107,15 @@ fun HomeScreen() {
         }
     }
     if (menu) {
-        androidx.compose.material3.AlertDialog(onDismissRequest = { menu = false }, title = { androidx.compose.material3.Text(t("เพิ่มรายการ", "Add")) },
-            text = {
-                Column {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { menu = false }) {
+            androidx.compose.material3.Surface(shape = RoundedCornerShape(28.dp), color = Color(0xFFECE6F0)) {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp)) {
+                    androidx.compose.material3.Text(t("เพิ่มรายการ", "Add"), fontSize = 24.sp, color = Color(0xFF1D1B20)); Gap(20)
                     PBtn(t("ปล่อยเงิน", "New loan"), { menu = false; Nav.push(Screen.Debtors(true)) }, Modifier.fillMaxWidth(), outline = true); Gap(8)
                     PBtn(t("บันทึกรายจ่าย", "Add expense"), { menu = false; Nav.push(Screen.ExpenseForm) }, Modifier.fillMaxWidth(), P.red, outline = true)
                 }
-            },
-            confirmButton = {})
+            }
+        }
     }
 }
 

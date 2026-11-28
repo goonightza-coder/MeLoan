@@ -27,6 +27,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -146,9 +150,14 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
             if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)
             if (bell) BellButton() else Spacer(Modifier.width(48.dp))
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        var areaW by remember { mutableStateOf(0f) }
+        var areaH by remember { mutableStateOf(0f) }
+        var fabX by remember { mutableStateOf(0f) }
+        var fabY by remember { mutableStateOf(0f) }
+        val fabPx = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+        Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { areaW = it.width.toFloat(); areaH = it.height.toFloat() }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (fab != null && fabSpace) 88.dp else 12.dp), content = content)
-            if (fab != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp).size(56.dp).clip(CircleShape).background(P.green).clickable { fab() }, contentAlignment = Alignment.Center) { Txt("+", 30, true, Color.White) }
+            if (fab != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp).offset { androidx.compose.ui.unit.IntOffset(fabX.toInt(), fabY.toInt()) }.size(56.dp).clip(CircleShape).background(P.green).pointerInput(Unit) { detectDragGestures { change, drag -> change.consume(); fabX = (fabX + drag.x).coerceIn(-(areaW - fabPx), 0f); fabY = (fabY + drag.y).coerceIn(-(areaH - fabPx), 0f) } }.clickable { fab() }, contentAlignment = Alignment.Center) { Txt("+", 30, true, Color.White) }
         }
         bottom?.invoke()
         if (nav != null) BottomNav(nav)
