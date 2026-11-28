@@ -62,14 +62,17 @@ fun CalendarScreen() {
     }
 
     Page(t("ปฏิทิน", "Calendar"), back = false, nav = 1) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt("‹", 30, true, P.green, Modifier.clickable { ym = ym.minusMonths(1) }.padding(horizontal = 16.dp), TextAlign.Center)
-            Txt(monthName(ym.monthValue) + " " + yearShown, 18, true, modifier = Modifier.weight(1f), align = TextAlign.Center)
-            Txt("›", 30, true, P.green, Modifier.clickable { ym = ym.plusMonths(1) }.padding(horizontal = 16.dp), TextAlign.Center)
+        MonthSwitcher(ym) { ym = it }
+        Row(Modifier.softCard().padding(vertical = 14.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+            listOf(Triple(t("เก็บแล้ว", "Collected"), collected, green), Triple(t("รอเก็บ", "Upcoming"), upcoming, P.orange), Triple(t("ค้าง", "Overdue"), late, P.red)).forEachIndexed { k, (lab, v, c) ->
+                if (k > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFFE1E9E4)))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Txt(lab, 12, true, c, maxLines = 1); Gap(4); Txt("฿ " + Fmt.money(v), 14, true, maxLines = 1)
+                }
+            }
         }
-        Txt(t("เก็บแล้ว ฿ ", "Collected ฿ ") + Fmt.money(collected) + t(" · รอเก็บ ฿ ", " · upcoming ฿ ") + Fmt.money(upcoming) +
-            if (late.signum() > 0) t(" · ค้าง ฿ ", " · overdue ฿ ") + Fmt.money(late) else "", 12, false, P.text2, Modifier.fillMaxWidth().padding(bottom = 8.dp), TextAlign.Center)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(6.dp)) {
+        Gap(12)
+        Column(Modifier.softCard().padding(horizontal = 6.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 listOf(t("อา", "Su"), t("จ", "Mo"), t("อ", "Tu"), t("พ", "We"), t("พฤ", "Th"), t("ศ", "Fr"), t("ส", "Sa")).forEachIndexed { i, n ->
                     Txt(n, 12, true, if (i == 0) P.red else P.text2, Modifier.weight(1f), TextAlign.Center)
@@ -82,35 +85,35 @@ fun CalendarScreen() {
                 Row(Modifier.fillMaxWidth()) {
                     for (c in 0 until 7) {
                         val day = w * 7 + c - first + 1
-                        if (day < 1 || day > ym.lengthOfMonth()) { Box(Modifier.weight(1f).height(58.dp)); continue }
+                        if (day < 1 || day > ym.lengthOfMonth()) { Box(Modifier.weight(1f).height(56.dp)); continue }
                         val list = byDay[day].orEmpty()
                         val isToday = YearMonth.from(today) == ym && today.dayOfMonth == day
-                        val col = if (list.isEmpty()) Color.Transparent else dayColor(list)
-                        val amount = if (list.isEmpty()) null else if (list.all { it.st.isPaid }) list.fold(Calc.ZERO) { a, i -> a + i.st.inst.amount } else list.fold(Calc.ZERO) { a, i -> a + i.st.unpaid }
-                        Box(Modifier.weight(1f).height(58.dp).padding(1.dp).clip(RoundedCornerShape(10.dp))
-                            .background(if (sel == day) P.light else Color.Transparent)
-                            .then(if (isToday) Modifier.border(1.5.dp, P.blue, RoundedCornerShape(10.dp)) else Modifier)
-                            .clickable { sel = day }) {
-                            Txt("$day", 12, isToday || sel == day, if (c == 0) P.red else P.text, Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 2.dp))
-                            if (list.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(col))
-                            if (amount != null) Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Txt(compactMoney(amount), 10, true, col, maxLines = 1)
-                                Box(Modifier.size(width = 22.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(col))
+                        val isSel = sel == day
+                        Column(Modifier.weight(1f).height(56.dp).clickable { sel = day }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.padding(top = 2.dp).size(36.dp).clip(CircleShape)
+                                .background(if (isSel) P.dark else Color.Transparent)
+                                .then(if (isToday && !isSel) Modifier.border(2.dp, P.blue, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
+                                Txt("$day", 15, isSel || isToday, if (isSel) Color.White else if (c == 0) P.red else P.text)
                             }
+                            Gap(4)
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (list.isEmpty()) Color.Transparent else dayColor(list)))
                         }
                     }
                 }
             }
         }
-        Gap(8)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Gap(10)
+        Row(Modifier.padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Legend(green, t("เก็บแล้ว", "Collected")); Legend(P.orange, t("รอเก็บ", "Upcoming")); Legend(P.red, t("เกินกำหนด", "Overdue")); Legend(P.blue, t("วันนี้", "Today"))
         }
-        Gap(10)
+        Gap(14)
         val dayItems = byDay[sel].orEmpty()
         val selDate = ym.atDay(sel.coerceAtMost(ym.lengthOfMonth()))
-        SectionHead(Fmt.date(selDate.toEpochDay()), if (dayItems.isEmpty()) null else "฿ " + Fmt.money(dayItems.fold(Calc.ZERO) { a, i -> a + i.st.inst.amount }))
-        if (dayItems.isEmpty()) Txt(t("ไม่มีงวดครบกำหนดในวันนี้", "Nothing due on this day"), 14, false, P.text2, Modifier.card())
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(Fmt.date(selDate.toEpochDay()) + if (dayItems.isEmpty()) "" else "  ·  ${dayItems.size} " + t("รายการ", "items"), 16, true, modifier = Modifier.weight(1f), maxLines = 1)
+            if (dayItems.isNotEmpty()) Txt("฿ " + Fmt.money(dayItems.fold(Calc.ZERO) { a, i -> a + i.st.inst.amount }), 16, true, green)
+        }
+        if (dayItems.isEmpty()) Txt(t("ไม่มีงวดครบกำหนดในวันนี้", "Nothing due on this day"), 14, false, P.text2, Modifier.softCard().padding(16.dp))
         dayItems.forEach { i ->
             val s = i.st
             val (label, lc) = when (s.kind) {
@@ -137,20 +140,6 @@ fun CalendarScreen() {
     }
 }
 
-
-/** ตัวเลขสั้นในช่องปฏิทิน: 1,500 -> 1.5k */
-private fun compactMoney(v: BigDecimal): String {
-    val n = v.setScale(0, java.math.RoundingMode.HALF_UP).toLong()
-    return if (n >= 10_000) "${n / 1000}k" else if (n >= 1000) { val k = n / 100; if (k % 10 == 0L) "${k / 10}k" else "${k / 10}.${k % 10}k" } else "$n"
-}
-
-@Composable
-private fun CalTile(label: String, v: BigDecimal, color: Color, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).clip(CircleShape).background(color)); Box(Modifier.size(5.dp)); Txt(label, 11, true, color, maxLines = 1) }
-        Gap(4); Txt("฿ " + Fmt.money(v), 13, true, maxLines = 1)
-    }
-}
 
 @Composable
 private fun Legend(c: Color, label: String) {

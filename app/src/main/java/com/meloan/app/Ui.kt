@@ -91,6 +91,8 @@ sealed class Screen {
     object Capital : Screen()
     object Calendar : Screen()
     object History : Screen()
+    object Expenses : Screen()
+    object ExpenseForm : Screen()
     object Profile : Screen()
     object LoanDefaults : Screen()
     object DemoData : Screen()

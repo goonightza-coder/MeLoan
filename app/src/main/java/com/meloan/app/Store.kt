@@ -19,6 +19,10 @@ object Store {
     val contacts = mutableStateListOf<ContactLog>()
     val audit = mutableStateListOf<AuditEntry>()
     val capital = mutableStateListOf<CapitalEntry>()
+    val expenses = mutableStateListOf<Expense>()
+    /** หมวดรายจ่าย: ค่าตั้งต้น + หมวดที่ผู้ใช้เพิ่มเอง (เก็บในไฟล์ expense_cats.json) */
+    val expenseCats = mutableStateListOf<String>()
+    val DEFAULT_CATS = listOf("ค่าอาหาร", "ค่าน้ำมัน", "ค่าจ้าง", "ค่าเช่า", "อื่นๆ")
     private lateinit var dir: File
     lateinit var mediaDir: File
         private set
@@ -34,6 +38,9 @@ object Store {
         SafeWrite.read(File(dir, "collaterals.json")) { Json.parse(it, Json::collateralOf) }?.let { collaterals.addAll(it) }
         SafeWrite.read(File(dir, "contacts.json")) { Json.parse(it, Json::contactOf) }?.let { contacts.addAll(it) }
         SafeWrite.read(File(dir, "capital.json")) { Json.parse(it, Json::capitalOf) }?.let { capital.addAll(it) }
+        SafeWrite.read(File(dir, "expenses.json")) { Json.parse(it, Json::expenseOf) }?.let { expenses.addAll(it) }
+        val cats = SafeWrite.read(File(dir, "expense_cats.json")) { t -> val a = org.json.JSONArray(t); (0 until a.length()).map { a.getString(it) } }
+        expenseCats.addAll(cats ?: DEFAULT_CATS)
         SafeWrite.read(File(dir, "audit.json")) { Json.parse(it, Json::auditOf) }?.let { audit.addAll(it) }
         Storage.sweepTemp(ctx)
     }
@@ -51,6 +58,27 @@ object Store {
         capital.add(CapitalEntry(id(), at, amount, note, kind))
         saveCapital(); log((if (kind == 1) "ถอนกำไร" else if (amount.signum() >= 0) "ใส่เงินทุนเพิ่ม" else "ถอนเงินทุนออก") + if (Calc.dayOf(at) < Calc.today()) " (ย้อนหลัง)" else "")
     }
+    private fun saveExpenses() { val c = expenses.toList(); SafeWrite.later(File(dir, "expenses.json"), true) { Json.arr(c, Json::expense) } }
+    private fun saveCats() { val c = expenseCats.toList(); SafeWrite.later(File(dir, "expense_cats.json"), true) { org.json.JSONArray(c).toString() } }
+
+    fun addExpense(e: Expense) { expenses.add(e); saveExpenses(); log("บันทึกรายจ่าย ${e.id} หมวด ${e.cat}" + if (Calc.dayOf(e.at) < Calc.today()) " (ย้อนหลัง)" else "") }
+    fun voidExpense(id: String) {
+        val i = expenses.indexOfFirst { it.id == id }; if (i < 0) return
+        expenses[i] = expenses[i].copy(voided = true); saveExpenses(); log("ยกเลิกรายจ่าย $id")
+    }
+    /** เพิ่มหมวดใหม่ (ไม่ซ้ำ) คืนค่าชื่อหมวดที่ใช้ */
+    fun addExpenseCat(name: String): String? {
+        val n = name.trim().take(30); if (n.isEmpty()) return null
+        expenseCats.firstOrNull { it.equals(n, true) }?.let { return it }
+        val other = expenseCats.indexOf("อื่นๆ")
+        if (other >= 0) expenseCats.add(other, n) else expenseCats.add(n)
+        saveCats(); log("เพิ่มหมวดรายจ่าย $n"); return n
+    }
+    fun removeExpenseCat(name: String) {
+        if (name == "อื่นๆ") return
+        expenseCats.remove(name); saveCats(); log("ลบหมวดรายจ่าย $name")
+    }
+
     private fun saveAudit() { val c = audit.toList(); SafeWrite.later(File(dir, "audit.json"), true) { Json.arr(c, Json::audit) } }
 
     /** ประวัติการแก้ไข (Audit Log) ห้ามใส่ยอดเงินหรือเลขบัตร ใส่แค่ว่าทำอะไรกับรายการไหน */
@@ -148,6 +176,7 @@ object Store {
         collaterals.removeAll { it.id.startsWith("demo-") }
         capital.removeAll { it.id.startsWith("demo-") }
         contacts.removeAll { it.id.startsWith("demo-") }
+        expenses.removeAll { it.id.startsWith("demo-") }; saveExpenses()
         saveDebtors(); saveLoans(); savePayments(); saveCollaterals(); saveContacts(); saveCapital(); log("ลบข้อมูลสมมุติ")
     }
 

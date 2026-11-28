@@ -60,9 +60,20 @@ object Calc {
         return out
     }
 
-    fun capitalTotal(list: List<CapitalEntry>): BigDecimal = list.filter { it.kind == 0 }.fold(ZERO) { a, c -> a + c.amount }
-    /** กำไรที่ถอนออกแล้ว (เป็นจำนวนบวก) */
-    fun profitWithdrawn(list: List<CapitalEntry>): BigDecimal = list.filter { it.kind == 1 }.fold(ZERO) { a, c -> a - c.amount }
+    /** เงินทุนสุทธิ = เงินทุนที่ใส่/ถอน - รายจ่ายที่หักจากเงินทุน */
+    fun capitalTotal(list: List<CapitalEntry>, exps: List<Expense> = emptyList()): BigDecimal =
+        list.filter { it.kind == 0 }.fold(ZERO) { a, c -> a + c.amount } - expenseSum(exps.filter { it.from == 1 })
+    /** กำไรที่ออกไปแล้ว (เป็นจำนวนบวก) = ถอนกำไร + รายจ่ายที่หักจากกำไร */
+    fun profitWithdrawn(list: List<CapitalEntry>, exps: List<Expense> = emptyList()): BigDecimal =
+        list.filter { it.kind == 1 }.fold(ZERO) { a, c -> a - c.amount } + expenseSum(exps.filter { it.from == 0 })
+
+    /** ยอดรายจ่ายรวม (ไม่นับรายการที่ยกเลิก) */
+    fun expenseSum(exps: List<Expense>): BigDecimal = exps.filter { !it.voided }.fold(ZERO) { a, e -> a + e.amount }
+    fun expensesOfMonth(exps: List<Expense>, ym: java.time.YearMonth): List<Expense> =
+        exps.filter { !it.voided && java.time.YearMonth.from(LocalDate.ofEpochDay(dayOf(it.at))) == ym }
+    /** กำไรดอกเบี้ยที่เก็บได้ในเดือน ym (ก่อนหักรายจ่าย) */
+    fun profitOfMonth(loans: List<Loan>, pays: List<Payment>, ym: java.time.YearMonth): BigDecimal =
+        loans.flatMap { profitEvents(it, pays) }.filter { java.time.YearMonth.from(LocalDate.ofEpochDay(it.day)) == ym }.fold(ZERO) { a, e -> a + e.amount }
 
     /** กำไรดอกเบี้ยที่เก็บได้แล้ว = ดอกที่หักล่วงหน้าตอนปล่อย + ดอกในเงินงวดที่รับมา (แบ่งตามสัดส่วนของงวด) ไม่รวมค่าธรรมเนียมและค่าปรับ */
     class ProfitEvent(val day: Long, val amount: BigDecimal)
@@ -90,8 +101,8 @@ object Calc {
     fun profitInterest(loans: List<Loan>, pays: List<Payment>, today: Long = today()): BigDecimal =
         loans.fold(ZERO) { acc, l -> acc + profitOfLoan(l, pays) }
 
-    fun profitRemaining(loans: List<Loan>, pays: List<Payment>, list: List<CapitalEntry>): BigDecimal =
-        profitInterest(loans, pays) - profitWithdrawn(list)
+    fun profitRemaining(loans: List<Loan>, pays: List<Payment>, list: List<CapitalEntry>, exps: List<Expense> = emptyList()): BigDecimal =
+        profitInterest(loans, pays) - profitWithdrawn(list, exps)
 
     class MonthInterest(val collected: BigDecimal, val pending: BigDecimal) { val total: BigDecimal get() = collected + pending }
     /** ดอกเบี้ยของงวดที่ครบกำหนดในเดือนของ today: เก็บแล้ว = งวดที่จ่ายครบ, ยังไม่ได้เก็บ = งวดที่ยังไม่ครบ (จ่ายบางส่วนนับเป็นยังไม่ได้เก็บ) */
@@ -210,7 +221,7 @@ object Calc {
 
     fun parseMoney(s: String): BigDecimal? = s.replace(",", "").trim().takeIf { it.isNotEmpty() }?.let { runCatching { r2(BigDecimal(it)) }.getOrNull() }
 
-    /** สมุดเงินเข้า-ออก: kind 0 รับชำระ, 1 เพิ่มเงินทุน (เข้า) / 2 ปล่อยกู้, 3 ถอนเงินทุน, 4 ถอนกำไร (ออก)  amount เป็นบวกเมื่อเข้า ลบเมื่อออก */
+    /** สมุดเงินเข้า-ออก: kind 0 รับชำระ, 1 เพิ่มเงินทุน (เข้า) / 2 ปล่อยกู้, 3 ถอนเงินทุน, 4 ถอนกำไร, 5 รายจ่าย (ออก)  amount เป็นบวกเมื่อเข้า ลบเมื่อออก */
     class LedgerItem(val at: Long, val kind: Int, val amount: BigDecimal, val voided: Boolean, val loanId: String?, val payId: String?, val ref: String, val note: String) {
         val day: Long get() = dayOf(at)
         val isIn: Boolean get() = amount.signum() > 0
@@ -218,10 +229,11 @@ object Calc {
 
     private fun noonOf(day: Long): Long = LocalDate.ofEpochDay(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-    fun ledger(loans: List<Loan>, pays: List<Payment>, caps: List<CapitalEntry>): List<LedgerItem> {
+    fun ledger(loans: List<Loan>, pays: List<Payment>, caps: List<CapitalEntry>, exps: List<Expense> = emptyList()): List<LedgerItem> {
         val out = ArrayList<LedgerItem>()
         loans.forEach { out.add(LedgerItem(noonOf(it.startDay), 2, netDisbursed(it).negate(), false, it.id, null, it.id, it.note)) }
         pays.forEach { out.add(LedgerItem(it.at, 0, it.amount, it.voided, it.loanId, it.id, it.receiptNo, "งวด ${it.instNo}")) }
+        exps.forEach { out.add(LedgerItem(it.at, 5, it.amount.negate(), it.voided, null, null, it.id, it.cat + if (it.note.isBlank()) "" else " · " + it.note)) }
         caps.forEach { out.add(LedgerItem(it.at, when { it.kind == 1 -> 4; it.amount.signum() >= 0 -> 1; else -> 3 }, it.amount, false, null, null, it.id, it.note)) }
         return out.sortedByDescending { it.at }
     }

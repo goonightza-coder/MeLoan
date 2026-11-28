@@ -279,4 +279,23 @@ class CalcTest {
         assertEquals(start, ev[0].day); assertEquals(bd("500.00"), ev[0].amount)
         assertEquals(bd("500.00"), ev[1].amount)
     }
+
+    @Test fun expensesReduceProfitOrCapitalAndShowInLedger() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 3).copy(upfront = true)
+        val pays = listOf(pay(2, "500", "0", start + 30))
+        val caps = listOf(CapitalEntry("c1", 1L, bd("50000"), "", 0))
+        val exps = listOf(
+            Expense("e1", 10L, bd("200"), "ค่าน้ำมัน", "", 0),
+            Expense("e2", 11L, bd("300"), "ค่าจ้าง", "", 1),
+            Expense("e3", 12L, bd("999"), "อื่นๆ", "", 0, voided = true))
+        assertEquals(bd("49700.00"), Calc.capitalTotal(caps, exps))
+        assertEquals(bd("200.00"), Calc.profitWithdrawn(caps, exps))
+        assertEquals(bd("800.00"), Calc.profitRemaining(listOf(l), pays, caps, exps))
+        assertEquals(bd("500.00"), Calc.expenseSum(exps))
+        val led = Calc.ledger(listOf(l), pays, caps, exps)
+        assertEquals(3, led.count { it.kind == 5 })
+        assertEquals(bd("10000.00") - bd("500.00") + bd("500"), Calc.ledgerOut(led))
+        // ไม่ส่งรายจ่าย = ค่าเดิม
+        assertEquals(bd("50000.00"), Calc.capitalTotal(caps))
+    }
 }

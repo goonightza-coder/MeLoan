@@ -23,6 +23,7 @@ private fun ledgerTitle(i: Calc.LedgerItem): String = when (i.kind) {
     1 -> t("เพิ่มเงินทุน", "Capital added")
     2 -> t("ปล่อยกู้ (สุทธิ)", "Loan disbursed (net)")
     3 -> t("ถอนเงินทุน", "Capital withdrawn")
+    5 -> t("รายจ่าย", "Expense")
     else -> t("ถอนกำไร", "Profit withdrawn")
 } + if (i.voided) t(" (ยกเลิก)", " (void)") else ""
 
@@ -43,7 +44,7 @@ fun HistoryScreen() {
     val today = LocalDate.now()
     var cFrom by remember { mutableStateOf(today.withDayOfMonth(1).toEpochDay()) }
     var cTo by remember { mutableStateOf(today.toEpochDay()) }
-    val all = Calc.ledger(Store.loans.toList(), Store.payments.toList(), Store.capital.toList())
+    val all = Calc.ledger(Store.loans.toList(), Store.payments.toList(), Store.capital.toList(), Store.expenses.toList())
     val first = all.minOfOrNull { it.day } ?: today.toEpochDay()
     val lastMonth = today.minusMonths(1)
     val (from, to) = when (per) {
@@ -84,8 +85,8 @@ fun HistoryScreen() {
             Column(Modifier.card(0.dp)) {
                 items.forEachIndexed { k, i ->
                     val col = if (i.voided) P.grey else if (i.isIn) P.green else P.red
-                    Row(Modifier.fillMaxWidth().clickable(enabled = i.payId != null || (i.kind == 2 && i.loanId != null)) {
-                        if (i.payId != null) Nav.push(Screen.Receipt(i.payId)) else i.loanId?.let { Nav.push(Screen.Contract(it)) }
+                    Row(Modifier.fillMaxWidth().clickable(enabled = i.payId != null || (i.kind == 2 && i.loanId != null) || i.kind == 5) {
+                        if (i.kind == 5) Nav.push(Screen.Expenses) else if (i.payId != null) Nav.push(Screen.Receipt(i.payId)) else i.loanId?.let { Nav.push(Screen.Contract(it)) }
                     }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Txt(if (i.isIn) "↓" else "↑", 18, true, col, Modifier.clip(RoundedCornerShape(50)).background(if (i.voided) Color(0xFFE4E4E4) else col.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 4.dp))
                         Box(Modifier.width(10.dp))

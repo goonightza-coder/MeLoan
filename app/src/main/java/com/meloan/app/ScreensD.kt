@@ -325,10 +325,11 @@ fun CapitalScreen() {
     var dlg by remember { mutableStateOf<Int?>(null) }   // 1 = ใส่เงินทุน, 2 = ถอนเงินทุน, 3 = ถอนกำไร
     val loans = Store.loans.toList(); val pays = Store.payments.toList(); val list = Store.capital.toList()
     val st = Calc.stats(loans, pays)
-    val cap = Calc.capitalTotal(list)
+    val exps = Store.expenses.toList()
+    val cap = Calc.capitalTotal(list, exps)
     val capLeft = Calc.available(cap, st.principalLeft)
     val profIn = Calc.profitInterest(loans, pays)
-    val profOut = Calc.profitWithdrawn(list)
+    val profOut = Calc.profitWithdrawn(list, exps)
     val profLeft = profIn - profOut
     val gold = Color(0xFFB7791F)
     Page(t("เงินทุนและกำไร", "Capital & profit")) {
@@ -340,7 +341,7 @@ fun CapitalScreen() {
             PBtn(t("ถอนเงินทุน", "Withdraw"), { dlg = 2 }, Modifier.weight(1f), P.orange, outline = true)
         }
         Gap(14)
-        MoneyCard(t("กำไรคงเหลือ", "Profit left"), "฿ " + Fmt.money(profLeft), t("= ดอกเบี้ยที่เก็บแล้ว ", "= interest collected ") + Fmt.money(profIn) + t(" - กำไรที่ถอน ", " - profit withdrawn ") + Fmt.money(profOut),
+        MoneyCard(t("กำไรคงเหลือ", "Profit left"), "฿ " + Fmt.money(profLeft), t("= ดอกเบี้ยที่เก็บแล้ว ", "= interest collected ") + Fmt.money(profIn) + t(" - ถอน/รายจ่าย ", " - withdrawn/expenses ") + Fmt.money(profOut),
             if (profLeft.signum() < 0) P.red else gold)
         Gap(10)
         PBtn(t("ถอนกำไร", "Withdraw profit"), { dlg = 3 }, Modifier.fillMaxWidth(), gold, outline = true)

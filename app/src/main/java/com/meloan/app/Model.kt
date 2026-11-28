@@ -33,6 +33,9 @@ data class Collateral(
     val value: BigDecimal, val status: String, val photos: List<String>, val createdAt: Long
 )
 
+/** รายจ่ายของกิจการ: amount เป็นบวกเสมอ  from: 0 = หักจากกำไร, 1 = หักจากเงินทุน  (เพิ่มอย่างเดียว ถ้าผิดให้ voided = true) */
+data class Expense(val id: String, val at: Long, val amount: BigDecimal, val cat: String, val note: String, val from: Int = 0, val voided: Boolean = false)
+
 data class ContactLog(val id: String, val debtorId: String, val at: Long, val kind: String, val note: String)
 data class AuditEntry(val at: Long, val who: String, val action: String)
 
@@ -56,6 +59,11 @@ object Json {
 
     fun capital(c: CapitalEntry) = JSONObject().put("id", c.id).put("at", c.at).put("amount", c.amount.toPlainString()).put("note", c.note).put("kind", c.kind)
     fun capitalOf(o: JSONObject) = CapitalEntry(o.getString("id"), o.optLong("at"), bd(o, "amount"), o.optString("note"), o.optInt("kind", 0))
+
+    fun expense(e: Expense) = JSONObject().put("id", e.id).put("at", e.at).put("amount", e.amount.toPlainString()).put("cat", e.cat)
+        .put("note", e.note).put("from", e.from).put("voided", e.voided)
+    fun expenseOf(o: JSONObject) = Expense(o.getString("id"), o.optLong("at"), bd(o, "amount"), o.optString("cat"), o.optString("note"),
+        o.optInt("from", 0), o.optBoolean("voided"))
 
     fun payment(p: Payment) = JSONObject().put("id", p.id).put("loanId", p.loanId).put("instNo", p.instNo)
         .put("amount", p.amount.toPlainString()).put("penaltyPart", p.penaltyPart.toPlainString()).put("at", p.at)
