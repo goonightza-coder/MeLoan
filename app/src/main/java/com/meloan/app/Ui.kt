@@ -1,5 +1,6 @@
 package com.meloan.app
 
+import androidx.compose.ui.graphics.drawscope.rotate
 import android.app.DatePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -171,7 +172,7 @@ private fun NavIcon(i: Int, col: Color) {
             }
             else -> {
                 val c = androidx.compose.ui.geometry.Offset(w * .5f, h * .5f)
-                for (k in 0 until 4) androidx.compose.ui.graphics.drawscope.rotate(k * 45f, c) {
+                for (k in 0 until 4) rotate(k * 45f, c) {
                     drawRect(col, androidx.compose.ui.geometry.Offset(w * .43f, h * .04f), androidx.compose.ui.geometry.Size(w * .14f, h * .92f))
                 }
                 drawCircle(col, w * .3f, c)
