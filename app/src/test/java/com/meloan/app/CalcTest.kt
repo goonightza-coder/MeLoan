@@ -261,4 +261,22 @@ class CalcTest {
         assertEquals(bd("10000.00") - bd("300.00") + bd("1000.00"), Calc.ledgerOut(led))
         assertEquals(setOf(0, 1, 2, 4), led.map { it.kind }.toSet())
     }
+
+    @Test fun profitPerDebtorSumsToTotalAndEventsMatch() {
+        val today = LocalDate.of(2026, 11, 28).toEpochDay()
+        val d = Demo.build(today)
+        val total = Calc.profitInterest(d.loans, d.payments, today)
+        val byDebtor = d.debtors.fold(Calc.ZERO) { a, db -> a + d.loans.filter { it.debtorId == db.id }.fold(Calc.ZERO) { b, l -> b + Calc.profitOfLoan(l, d.payments) } }
+        assertEquals(total, byDebtor)
+        assertTrue(total.signum() > 0)
+        d.loans.forEach { l -> assertEquals(Calc.profitOfLoan(l, d.payments), Calc.profitEvents(l, d.payments).fold(Calc.ZERO) { a, e -> a + e.amount }) }
+    }
+
+    @Test fun profitIgnoresVoidedAndCountsUpfrontOnLoanDay() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 3).copy(upfront = true)
+        val ev = Calc.profitEvents(l, listOf(pay(2, "500", "0", start + 60), pay(3, "999", "0", start + 90).copy(voided = true)))
+        assertEquals(2, ev.size)
+        assertEquals(start, ev[0].day); assertEquals(bd("500.00"), ev[0].amount)
+        assertEquals(bd("500.00"), ev[1].amount)
+    }
 }

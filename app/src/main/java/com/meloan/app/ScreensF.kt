@@ -3,6 +3,7 @@ package com.meloan.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -139,4 +140,39 @@ fun DemoSection() {
         text = { Text(t("ลบเฉพาะรายการสมมุติที่แอปใส่เอง ข้อมูลจริงที่คุณกรอกไม่ถูกลบ", "Only app-generated demo records are removed. Your real data stays.")) },
         confirmButton = { TextButton(onClick = { dlg = 0; Demo.remove(); toast(t("ลบข้อมูลสมมุติแล้ว", "Demo data deleted")) }) { Text(t("ลบ", "Delete")) } },
         dismissButton = { TextButton(onClick = { dlg = 0 }) { Text(t("ยกเลิก", "Cancel")) } })
+}
+
+// ================================================================ ส่วนประกอบตารางที่ใช้ร่วมกัน (รายงาน / ลูกหนี้)
+fun shortName(n: String): String = n.removeSuffix(" (ตัวอย่าง)")
+
+@Composable
+fun SoftPill(text: String, color: Color) {
+    Txt(text, 12, true, color, Modifier.clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 3.dp), maxLines = 1)
+}
+
+@Composable
+fun TableHead(cols: List<Pair<String, Float>>) {
+    Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        cols.forEachIndexed { i, c -> Txt(c.first, 13, true, P.dark, Modifier.weight(c.second), if (i == 0) TextAlign.Start else TextAlign.End, 1) }
+    }
+}
+
+/** แถวตาราง: คอลัมน์แรกเป็นชื่อ + ป้ายสถานะ ที่เหลือเป็นตัวเลขชิดขวา */
+@Composable
+fun TableRow(zebra: Boolean, accent: Color, name: String, status: String, weights: List<Float>, cells: List<@Composable () -> Unit>, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(if (zebra) Color(0xFFF7FAF8) else Color.White).clickable { onClick() }) {
+        Box(Modifier.width(5.dp).fillMaxHeight().background(accent))
+        Row(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(weights[0])) { Txt(shortName(name), 15, true, maxLines = 2); Gap(4); SoftPill(status, accent) }
+            cells.forEachIndexed { i, c -> Box(Modifier.weight(weights[i + 1]), contentAlignment = Alignment.CenterEnd) { c() } }
+        }
+    }
+}
+
+@Composable
+fun TotalBar(left: String, leftSub: String, rightLabel: String, rightValue: String, color: Color = P.dark) {
+    Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Txt(left, 15, true, P.dark); Txt(leftSub, 12, false, P.text2) }
+        Column(horizontalAlignment = Alignment.End) { Txt(rightLabel, 12, false, P.text2); Txt(rightValue, 20, true, color) }
+    }
 }

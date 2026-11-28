@@ -65,13 +65,30 @@ object Calc {
     fun profitWithdrawn(list: List<CapitalEntry>): BigDecimal = list.filter { it.kind == 1 }.fold(ZERO) { a, c -> a - c.amount }
 
     /** กำไรดอกเบี้ยที่เก็บได้แล้ว = ดอกที่หักล่วงหน้าตอนปล่อย + ดอกในเงินงวดที่รับมา (แบ่งตามสัดส่วนของงวด) ไม่รวมค่าธรรมเนียมและค่าปรับ */
-    fun profitInterest(loans: List<Loan>, pays: List<Payment>, today: Long = today()): BigDecimal =
-        loans.fold(ZERO) { acc, l ->
-            val fromPays = states(l, pays, today).fold(ZERO) { a, s ->
-                if (s.inst.amount.signum() > 0) a + r2(s.paidInst.multiply(s.inst.interest, MC).divide(s.inst.amount, MC)) else a
+    class ProfitEvent(val day: Long, val amount: BigDecimal)
+
+    /** รายการกำไรดอกเบี้ยของสัญญาเดียว: ดอกที่หักล่วงหน้า (วันปล่อย) + ดอกในเงินที่รับแต่ละครั้ง (แบ่งตามสัดส่วนของงวด) */
+    fun profitEvents(l: Loan, pays: List<Payment>): List<ProfitEvent> {
+        val ev = ArrayList<ProfitEvent>()
+        val up = upfrontInterest(l)
+        if (up.signum() > 0) ev.add(ProfitEvent(l.startDay, up))
+        val live = pays.filter { it.loanId == l.id && !it.voided }
+        schedule(l).forEach { inst ->
+            if (inst.amount.signum() > 0 && inst.interest.signum() > 0) {
+                live.filter { it.instNo == inst.no }.forEach { p ->
+                    val part = p.amount - p.penaltyPart
+                    ev.add(ProfitEvent(dayOf(p.at), r2(part.multiply(inst.interest, MC).divide(inst.amount, MC))))
+                }
             }
-            acc + upfrontInterest(l) + fromPays
         }
+        return ev.sortedBy { it.day }
+    }
+
+    fun profitOfLoan(l: Loan, pays: List<Payment>): BigDecimal = profitEvents(l, pays).fold(ZERO) { a, e -> a + e.amount }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun profitInterest(loans: List<Loan>, pays: List<Payment>, today: Long = today()): BigDecimal =
+        loans.fold(ZERO) { acc, l -> acc + profitOfLoan(l, pays) }
 
     fun profitRemaining(loans: List<Loan>, pays: List<Payment>, list: List<CapitalEntry>): BigDecimal =
         profitInterest(loans, pays) - profitWithdrawn(list)

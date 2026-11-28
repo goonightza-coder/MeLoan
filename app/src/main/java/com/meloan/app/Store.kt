@@ -114,6 +114,7 @@ object Store {
         val nextDue: Long? get() = sums.mapNotNull { it.nextUnpaid?.inst?.due }.minOrNull()
         val hasLoans: Boolean get() = sums.isNotEmpty()
         val allPaid: Boolean get() = sums.isNotEmpty() && sums.all { it.closed }
+        val profit: BigDecimal get() = sums.fold(Calc.ZERO) { a, s -> a + Calc.profitOfLoan(s.loan, payments.toList()) }
     }
 
     /** แถวรายงานรายคน */
