@@ -18,6 +18,16 @@ class Prefs(ctx: Context) {
     val ownerName: MutableState<String> = mutableStateOf(sp.getString("owner", "เจ้าของ") ?: "เจ้าของ")
     val secure: MutableState<Boolean> = mutableStateOf(sp.getBoolean("secure", true))
     fun setSecure(v: Boolean) { secure.value = v; sp.edit().putBoolean("secure", v).apply() }
+    val defaultPeriods: MutableState<String> = mutableStateOf(sp.getString("defPeriods", "12") ?: "12")
+    val defaultFreq: MutableState<Int> = mutableStateOf(sp.getInt("defFreq", 0))
+    val defaultMethod: MutableState<Int> = mutableStateOf(sp.getInt("defMethod", 2))
+    val defaultUpfront: MutableState<Boolean> = mutableStateOf(sp.getBoolean("defUpfront", true))
+    val biometric: MutableState<Boolean> = mutableStateOf(sp.getBoolean("biometric", false))
+    fun setBiometric(v: Boolean) { biometric.value = v; sp.edit().putBoolean("biometric", v).apply() }
+    fun setLoanDefaults(periods: String, freq: Int, method: Int, upfront: Boolean) {
+        defaultPeriods.value = periods; defaultFreq.value = freq; defaultMethod.value = method; defaultUpfront.value = upfront
+        sp.edit().putString("defPeriods", periods).putInt("defFreq", freq).putInt("defMethod", method).putBoolean("defUpfront", upfront).apply()
+    }
     var lastNotifiedDay: Long
         get() = sp.getLong("lastNotifiedDay", -1L)
         set(v) { sp.edit().putLong("lastNotifiedDay", v).apply() }
@@ -40,7 +50,7 @@ class Prefs(ctx: Context) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         sp.edit().putString("pinSalt", hex(salt)).putString("pinHash", hash(salt, pin)).apply()
     }
-    fun clearPin() { sp.edit().remove("pinSalt").remove("pinHash").apply() }
+    fun clearPin() { setBiometric(false); sp.edit().remove("pinSalt").remove("pinHash").apply() }
     fun checkPin(pin: String): Boolean {
         val salt = sp.getString("pinSalt", null) ?: return false
         val h = sp.getString("pinHash", null) ?: return false

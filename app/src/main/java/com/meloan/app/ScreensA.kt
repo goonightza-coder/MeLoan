@@ -52,6 +52,11 @@ fun LockScreen(onUnlock: () -> Unit) {
         now = System.currentTimeMillis()
     }
     val blocked = now < until
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val canBio = App.prefs.biometric.value && Security.available(ctx)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (canBio) (ctx as? androidx.fragment.app.FragmentActivity)?.let { Security.prompt(it, onUnlock) }
+    }
     fun press(d: String) {
         if (blocked || pin.length >= 6) return
         pin += d
@@ -86,6 +91,7 @@ fun LockScreen(onUnlock: () -> Unit) {
             Key("0") { press("0") }
             Key("⌫") { if (pin.isNotEmpty()) pin = pin.dropLast(1) }
         }
+        if (canBio) { Gap(18); PBtn(t("ใช้ลายนิ้วมือ / ใบหน้า", "Use fingerprint / face"), { (ctx as? androidx.fragment.app.FragmentActivity)?.let { Security.prompt(it, onUnlock) } }, Modifier.fillMaxWidth(), outline = true, color = Color.White) }
         Gap(24)
         Txt(t("ลืม PIN: ข้อมูลอยู่ในเครื่องนี้ ต้องติดต่อผู้ดูแลระบบ", "Forgot PIN: data lives on this device, contact the administrator"), 12, false, Color(0xFFA9DCC0), align = TextAlign.Center)
     }
@@ -118,6 +124,19 @@ fun HomeScreen() {
             Txt(t("ยังไม่ได้ตั้ง PIN: แตะเพื่อตั้งค่าความปลอดภัย", "No PIN set: tap to secure the app"), 14, true, P.orange,
                 Modifier.card().clickable { Nav.tab(Screen.Settings) }); Gap(10)
         }
+        run {
+            val cap = Calc.capitalTotal(Store.capital.toList())
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(P.dark).clickable { Nav.push(Screen.Capital) }.padding(16.dp)) {
+                if (Store.capital.isEmpty()) {
+                    Txt(t("ยังไม่ได้ตั้งเงินทุน: แตะเพื่อใส่เงินทุนสำหรับปล่อย", "No capital yet: tap to add"), 14, true, Color.White)
+                } else {
+                    Txt(t("วงเงินคงเหลือสำหรับปล่อย", "Lending limit left"), 13, false, Color(0xFFD8F3E3))
+                    Txt("฿ " + Fmt.money(Calc.available(cap, st.principalLeft)), 26, true, Color.White)
+                    Txt(t("เงินทุนทั้งหมด ฿ ", "Capital ฿ ") + Fmt.money(cap) + t(" · ปล่อยอยู่ ฿ ", " · lent ฿ ") + Fmt.money(st.principalLeft), 12, true, Color(0xFFFFF3C4))
+                }
+            }
+        }
+        Gap(12)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(P.green).padding(20.dp)) {
             Txt(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), 15, false, Color(0xFFD8F3E3))
             Gap(4); Txt("฿ " + Fmt.money(st.total), 34, true, Color.White); Gap(6)

@@ -60,6 +60,10 @@ object Calc {
         return out
     }
 
+    fun capitalTotal(list: List<CapitalEntry>): BigDecimal = list.fold(ZERO) { a, c -> a + c.amount }
+    /** วงเงินคงเหลือสำหรับปล่อย = เงินทุนทั้งหมด - เงินต้นที่ปล่อยอยู่และยังไม่ได้คืน (ดอกเบี้ยและค่าปรับที่ได้รับถือเป็นกำไร ไม่นับรวม) */
+    fun available(capital: BigDecimal, principalLeft: BigDecimal): BigDecimal = capital - principalLeft
+
     fun today(): Long = LocalDate.now().toEpochDay()
     fun dayOf(millis: Long): Long = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
 

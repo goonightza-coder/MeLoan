@@ -18,6 +18,7 @@ object Store {
     val collaterals = mutableStateListOf<Collateral>()
     val contacts = mutableStateListOf<ContactLog>()
     val audit = mutableStateListOf<AuditEntry>()
+    val capital = mutableStateListOf<CapitalEntry>()
     private lateinit var dir: File
     lateinit var mediaDir: File
         private set
@@ -32,6 +33,7 @@ object Store {
         SafeWrite.read(File(dir, "payments.json")) { Json.parse(it, Json::paymentOf) }?.let { payments.addAll(it) }
         SafeWrite.read(File(dir, "collaterals.json")) { Json.parse(it, Json::collateralOf) }?.let { collaterals.addAll(it) }
         SafeWrite.read(File(dir, "contacts.json")) { Json.parse(it, Json::contactOf) }?.let { contacts.addAll(it) }
+        SafeWrite.read(File(dir, "capital.json")) { Json.parse(it, Json::capitalOf) }?.let { capital.addAll(it) }
         SafeWrite.read(File(dir, "audit.json")) { Json.parse(it, Json::auditOf) }?.let { audit.addAll(it) }
         Storage.sweepTemp(ctx)
     }
@@ -43,6 +45,12 @@ object Store {
     private fun savePayments() { val c = payments.toList(); SafeWrite.later(File(dir, "payments.json"), true) { Json.arr(c, Json::payment) } }
     private fun saveCollaterals() { val c = collaterals.toList(); SafeWrite.later(File(dir, "collaterals.json"), true) { Json.arr(c, Json::collateral) } }
     private fun saveContacts() { val c = contacts.toList(); SafeWrite.later(File(dir, "contacts.json"), true) { Json.arr(c, Json::contact) } }
+    private fun saveCapital() { val c = capital.toList(); SafeWrite.later(File(dir, "capital.json"), true) { Json.arr(c, Json::capital) } }
+    /** amount เป็นบวก = ใส่เพิ่ม, ลบ = ถอนออก  (audit ไม่เก็บยอดเงิน) */
+    fun addCapital(amount: java.math.BigDecimal, note: String) {
+        capital.add(CapitalEntry(id(), System.currentTimeMillis(), amount, note))
+        saveCapital(); log(if (amount.signum() >= 0) "ใส่เงินทุนเพิ่ม" else "ถอนเงินทุนออก")
+    }
     private fun saveAudit() { val c = audit.toList(); SafeWrite.later(File(dir, "audit.json"), true) { Json.arr(c, Json::audit) } }
 
     /** ประวัติการแก้ไข (Audit Log) ห้ามใส่ยอดเงินหรือเลขบัตร ใส่แค่ว่าทำอะไรกับรายการไหน */

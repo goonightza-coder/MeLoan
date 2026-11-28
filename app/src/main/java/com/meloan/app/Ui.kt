@@ -87,6 +87,7 @@ sealed class Screen {
     object Collaterals : Screen()
     class CollateralForm(val id: String?, val debtorId: String?) : Screen()
     object Reports : Screen()
+    object Capital : Screen()
     object Settings : Screen()
     object StorageScreen : Screen()
     object AuditLog : Screen()
@@ -142,15 +143,56 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
 }
 
 @Composable
+private fun NavIcon(i: Int, col: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(28.dp)) {
+        val w = size.width; val h = size.height
+        when (i) {
+            0 -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * .5f, h * .08f); lineTo(w * .96f, h * .5f); lineTo(w * .82f, h * .5f); lineTo(w * .82f, h * .92f)
+                    lineTo(w * .18f, h * .92f); lineTo(w * .18f, h * .5f); lineTo(w * .04f, h * .5f); close()
+                }
+                drawPath(p, col)
+            }
+            1 -> {
+                drawCircle(col, w * .2f, androidx.compose.ui.geometry.Offset(w * .5f, h * .28f))
+                drawArc(col, 180f, 180f, true, androidx.compose.ui.geometry.Offset(w * .12f, h * .55f), androidx.compose.ui.geometry.Size(w * .76f, h * .8f))
+            }
+            2 -> {
+                drawArc(col, 180f, 180f, true, androidx.compose.ui.geometry.Offset(w * .2f, h * .08f), androidx.compose.ui.geometry.Size(w * .6f, h * .6f))
+                drawRect(col, androidx.compose.ui.geometry.Offset(w * .2f, h * .38f), androidx.compose.ui.geometry.Size(w * .6f, h * .3f))
+                drawRect(col, androidx.compose.ui.geometry.Offset(w * .1f, h * .66f), androidx.compose.ui.geometry.Size(w * .8f, h * .1f))
+                drawCircle(col, w * .09f, androidx.compose.ui.geometry.Offset(w * .5f, h * .9f))
+            }
+            3 -> {
+                drawRect(col, androidx.compose.ui.geometry.Offset(w * .1f, h * .57f), androidx.compose.ui.geometry.Size(w * .2f, h * .35f))
+                drawRect(col, androidx.compose.ui.geometry.Offset(w * .4f, h * .32f), androidx.compose.ui.geometry.Size(w * .2f, h * .6f))
+                drawRect(col, androidx.compose.ui.geometry.Offset(w * .7f, h * .08f), androidx.compose.ui.geometry.Size(w * .2f, h * .84f))
+            }
+            else -> {
+                val c = androidx.compose.ui.geometry.Offset(w * .5f, h * .5f)
+                for (k in 0 until 4) androidx.compose.ui.graphics.drawscope.rotate(k * 45f, c) {
+                    drawRect(col, androidx.compose.ui.geometry.Offset(w * .43f, h * .04f), androidx.compose.ui.geometry.Size(w * .14f, h * .92f))
+                }
+                drawCircle(col, w * .3f, c)
+                drawCircle(Color.White, w * .12f, c)
+            }
+        }
+    }
+}
+
+@Composable
 fun BottomNav(active: Int) {
     val items = listOf(t("หน้าหลัก", "Home") to Screen.Home, t("ลูกหนี้", "Debtors") to Screen.Debtors(), t("แจ้งเตือน", "Alerts") to Screen.Notifications,
         t("รายงาน", "Reports") to Screen.Reports, t("ตั้งค่า", "Settings") to Screen.Settings)
-    Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 8.dp)) {
+    Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 6.dp)) {
         items.forEachIndexed { i, (label, s) ->
-            Column(Modifier.weight(1f).clickable { if (i != active) Nav.tab(s) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(26.dp).clip(CircleShape).background(if (i == active) P.green else Color(0xFFDFE6E1)))
-                Gap(4)
-                Txt(label, 12, i == active, if (i == active) P.green else P.grey)
+            val on = i == active
+            Column(Modifier.weight(1f).clickable { if (!on) Nav.tab(s) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) P.light else Color.Transparent).padding(horizontal = 18.dp, vertical = 5.dp)) {
+                    NavIcon(i, if (on) P.dark else P.grey)
+                }
+                Txt(label, 12, on, if (on) P.dark else P.grey)
             }
         }
     }

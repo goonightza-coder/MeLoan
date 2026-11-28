@@ -157,6 +157,10 @@ fun SettingsScreen() {
     var owner by remember { mutableStateOf(App.prefs.ownerName.value) }
     var rate by remember { mutableStateOf(App.prefs.defaultRate.value) }
     var pen by remember { mutableStateOf(App.prefs.defaultPenalty.value) }
+    var dPeriods by remember { mutableStateOf(App.prefs.defaultPeriods.value) }
+    var dFreq by remember { mutableStateOf(App.prefs.defaultFreq.value) }
+    var dMethod by remember { mutableStateOf(App.prefs.defaultMethod.value) }
+    var dUp by remember { mutableStateOf(App.prefs.defaultUpfront.value) }
     val hours = listOf(7, 8, 9, 10, 12, 18)
     Page(t("ตั้งค่า", "Settings"), back = false, nav = 4) {
         Txt(t("ความปลอดภัย", "Security"), 17, true); Gap(6)
@@ -166,11 +170,13 @@ fun SettingsScreen() {
                 SRow(t("เปลี่ยน PIN", "Change PIN"), ">") { pinMode = "change" }
                 SRow(t("ปิดการใช้ PIN", "Turn off PIN"), ">") { pinMode = "remove" }
             } else SRow(t("ตั้ง PIN 6 หลัก", "Set a 6-digit PIN"), ">") { pinMode = "set" }
+            if (App.prefs.hasPin && Security.available(androidx.compose.ui.platform.LocalContext.current))
+                SRow(t("สแกนลายนิ้วมือ / ใบหน้า", "Fingerprint / face unlock"), if (App.prefs.biometric.value) t("เปิด", "On") else t("ปิด", "Off")) { App.prefs.setBiometric(!App.prefs.biometric.value) }
             SRow(t("ซ่อนหน้าจอในรายการแอปล่าสุด/จับภาพหน้าจอ", "Hide screen in recents / screenshots"), if (App.prefs.secure.value) t("เปิด", "On") else t("ปิด", "Off")) { App.prefs.setSecure(!App.prefs.secure.value) }
             SRow(t("แสดงชื่อลูกหนี้ในการแจ้งเตือน", "Show names in notifications"), if (App.prefs.showNamesInNotice.value) t("แสดง", "Show") else t("ซ่อน", "Hide")) { App.prefs.setShowNames(!App.prefs.showNamesInNotice.value) }
             SRow(t("ประวัติการแก้ไข (Audit Log)", "Audit log"), ">") { Nav.push(Screen.AuditLog) }
         }
-        Txt(t("ยังไม่มีสแกนนิ้ว/Face Unlock และระบบสิทธิ์พนักงาน (รุ่นนี้ใช้เครื่องเดียวและเก็บในเครื่อง)", "Fingerprint/Face unlock and staff roles are not in this version"), 12, false, P.text2, Modifier.padding(top = 4.dp))
+        Txt(t("ยังไม่มีระบบสิทธิ์พนักงาน (รุ่นนี้เก็บข้อมูลในเครื่องเดียว) สแกนลายนิ้วมือจะแสดงเมื่อตั้ง PIN และเครื่องลงทะเบียนลายนิ้วมือไว้แล้ว", "Staff roles are not in this version. Fingerprint unlock appears once a PIN is set and a fingerprint is enrolled."), 12, false, P.text2, Modifier.padding(top = 4.dp))
         Gap(14)
         Txt(t("บริษัทและค่าตั้งต้น", "Company & defaults"), 17, true); Gap(6)
         Column(Modifier.card()) {
@@ -178,11 +184,18 @@ fun SettingsScreen() {
             Field(t("ชื่อผู้บันทึก (Audit Log / ใบเสร็จ)", "Recorder name"), owner, { owner = it })
             Field(t("ดอกเบี้ยตั้งต้น (% ต่องวด)", "Default rate (% per period)"), rate, { rate = it }, KeyboardType.Decimal)
             Field(t("ค่าปรับตั้งต้น (% ต่อวัน)", "Default penalty (% per day)"), pen, { pen = it }, KeyboardType.Decimal)
+            Field(t("จำนวนงวดตั้งต้น", "Default installments"), dPeriods, { dPeriods = it.filter { c -> c.isDigit() } }, KeyboardType.Number)
+            Txt(t("ความถี่ตั้งต้น", "Default frequency"), 13, false, P.text2)
+            Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly"), t("รายวัน", "Daily")), dFreq) { dFreq = it }
+            Txt(t("รูปแบบดอกเบี้ยตั้งต้น", "Default interest type"), 13, false, P.text2)
+            Chips(methodOrder.map { Fmt.method(it) }, methodOrder.indexOf(dMethod)) { dMethod = methodOrder[it] }
+            Txt(t("การหักดอกงวดแรก (แบบจ่ายแต่ดอก)", "First-interest deduction (interest-only)"), 13, false, P.text2)
+            Chips(listOf(t("หักดอกงวดแรกเลย", "Deduct upfront"), t("ไม่หัก", "No deduction")), if (dUp) 0 else 1) { dUp = it == 0 }
             Txt(t("เวลาแจ้งเตือนประจำวัน", "Daily alert time"), 13, false, P.text2)
             Chips(hours.map { "%02d:00".format(it) }, hours.indexOf(App.prefs.notifyHour.value).coerceAtLeast(0)) { App.prefs.setNotifyHour(hours[it]) }
             PBtn(t("บันทึก", "Save"), {
-                if (rate.toBigDecimalOrNull() == null || pen.toBigDecimalOrNull() == null) toast(t("ตัวเลขไม่ถูกต้อง", "Invalid number"))
-                else { App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); App.prefs.setDefaults(rate.trim(), pen.trim()); toast(t("บันทึกแล้ว", "Saved")) }
+                if (rate.toBigDecimalOrNull() == null || pen.toBigDecimalOrNull() == null || (dPeriods.toIntOrNull() ?: 0) !in 1..360) toast(t("ตัวเลขไม่ถูกต้อง", "Invalid number"))
+                else { App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); App.prefs.setDefaults(rate.trim(), pen.trim()); App.prefs.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); toast(t("บันทึกแล้ว", "Saved")) }
             }, Modifier.fillMaxWidth())
         }
         Gap(14)
@@ -270,3 +283,55 @@ fun CrashDialog(text: String) {
         dismissButton = { TextButton(onClick = { CrashLog.lastCrash = null }) { Text(t("ปิด", "Close")) } })
 }
 
+
+// ================================================================ เงินทุน
+@Composable
+fun CapitalScreen() {
+    var dlg by remember { mutableStateOf<Int?>(null) }   // 1 = ใส่เพิ่ม, -1 = ถอนออก
+    val st = Calc.stats(Store.loans.toList(), Store.payments.toList())
+    val cap = Calc.capitalTotal(Store.capital.toList())
+    val avail = Calc.available(cap, st.principalLeft)
+    Page(t("เงินทุน", "Capital")) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (avail.signum() < 0) P.red else P.green).padding(18.dp)) {
+            Txt(t("วงเงินคงเหลือสำหรับปล่อย", "Lending limit left"), 14, false, Color(0xFFD8F3E3))
+            Txt("฿ " + Fmt.money(avail), 32, true, Color.White)
+            Txt(t("= เงินทุน ", "= capital ") + Fmt.money(cap) + t(" - ต้นที่ปล่อยอยู่ ", " - principal lent ") + Fmt.money(st.principalLeft), 12, false, Color(0xFFD8F3E3))
+        }
+        Txt(t("ดอกเบี้ยและค่าปรับที่ได้รับถือเป็นกำไร ไม่นับรวมในวงเงิน ถ้าอยากนำกำไรมาปล่อยต่อ ให้กด \"ใส่เงินทุนเพิ่ม\"", "Interest and penalties are profit and are not part of the limit. To reinvest profit, add it as capital."), 12, false, P.text2, Modifier.padding(vertical = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PBtn(t("+ ใส่เงินทุนเพิ่ม", "+ Add capital"), { dlg = 1 }, Modifier.weight(1f))
+            PBtn(t("ถอนออก", "Withdraw"), { dlg = -1 }, Modifier.weight(1f), P.orange, outline = true)
+        }
+        Gap(12)
+        Txt(t("รายการเงินทุน", "History"), 17, true); Gap(6)
+        if (Store.capital.isEmpty()) Txt(t("ยังไม่มีรายการ", "Nothing yet"), 14, false, P.text2)
+        Store.capital.toList().asReversed().forEach { c ->
+            Row(Modifier.fillMaxWidth().card(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Txt(if (c.amount.signum() >= 0) t("ใส่เงินทุนเพิ่ม", "Added") else t("ถอนออก", "Withdrawn"), 15, true)
+                    Txt(Fmt.dateTime(c.at) + if (c.note.isNotBlank()) " · " + c.note else "", 12, false, P.text2)
+                }
+                Txt((if (c.amount.signum() >= 0) "+ ฿ " else "- ฿ ") + Fmt.money(c.amount.abs()), 16, true, if (c.amount.signum() >= 0) P.green else P.red)
+            }
+            Gap(8)
+        }
+        Txt(t("รายการบันทึกแล้วแก้ไม่ได้ ถ้าใส่ผิดให้บันทึกรายการกลับ", "Entries cannot be edited; add a reversing entry to correct a mistake."), 12, false, P.text2)
+    }
+    dlg?.let { sign ->
+        var amt by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { dlg = null }, title = { Text(if (sign > 0) t("ใส่เงินทุนเพิ่ม", "Add capital") else t("ถอนเงินทุนออก", "Withdraw capital")) },
+            text = { Column { Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal); Field(t("หมายเหตุ", "Note"), note, { note = it }) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    val v = Calc.parseMoney(amt)
+                    if (v == null || v.signum() <= 0) toast(t("จำนวนเงินไม่ถูกต้อง", "Invalid amount"))
+                    else {
+                        Store.addCapital(if (sign > 0) v else v.negate(), note.trim())
+                        if (sign < 0 && Calc.available(cap - v, st.principalLeft).signum() < 0) toast(t("เตือน: เงินทุนน้อยกว่าเงินต้นที่ปล่อยอยู่", "Warning: capital is now below principal lent"))
+                        dlg = null
+                    }
+                }) { Text(t("บันทึก", "Save")) }
+            },
+            dismissButton = { TextButton(onClick = { dlg = null }) { Text(t("ยกเลิก", "Cancel")) } })
+    }
+}

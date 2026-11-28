@@ -177,4 +177,16 @@ class CalcTest {
         val sc = Calc.schedule(l)
         assertEquals(start + 1, sc[0].due); assertEquals(start + 3, sc[2].due)
     }
+
+    @Test fun capitalAvailable() {
+        val list = listOf(CapitalEntry("1", 0L, bd("100000"), ""), CapitalEntry("2", 1L, bd("-10000"), ""), CapitalEntry("3", 2L, bd("5000.50"), ""))
+        assertEquals(bd("95000.50"), Calc.capitalTotal(list))
+        assertEquals(bd("85000.50"), Calc.available(Calc.capitalTotal(list), bd("10000")))
+        assertEquals(bd("-10000.00"), Calc.available(Calc.ZERO, bd("10000")))
+    }
+
+    @Test fun capitalJsonRoundTrip() {
+        val c = CapitalEntry("c1", 5L, bd("-1234.56"), "ถอน")
+        assertEquals(c, Json.capitalOf(Json.capital(c)))
+    }
 }

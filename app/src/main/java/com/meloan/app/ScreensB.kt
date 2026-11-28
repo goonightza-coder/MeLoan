@@ -28,15 +28,18 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 // ================================================================ สร้างรายการปล่อยเงิน
+/** ลำดับแสดงรูปแบบดอกเบี้ย: จ่ายแต่ดอก(2) ก่อน แล้วดอกคงที่(0) ลดต้นลดดอก(1) */
+val methodOrder = listOf(2, 0, 1)
+
 @Composable
 fun LoanFormScreen(debtorId: String) {
     val d = Store.debtor(debtorId)
     var principal by remember { mutableStateOf("") }
     var rate by remember { mutableStateOf(App.prefs.defaultRate.value) }
-    var freq by remember { mutableStateOf(0) }
-    var method by remember { mutableStateOf(0) }
-    var upfront by remember { mutableStateOf(false) }
-    var periods by remember { mutableStateOf("8") }
+    var freq by remember { mutableStateOf(App.prefs.defaultFreq.value) }
+    var method by remember { mutableStateOf(App.prefs.defaultMethod.value) }
+    var upfront by remember { mutableStateOf(App.prefs.defaultUpfront.value) }
+    var periods by remember { mutableStateOf(App.prefs.defaultPeriods.value) }
     var start by remember { mutableStateOf(Calc.today()) }
     var fee by remember { mutableStateOf("0") }
     var pen by remember { mutableStateOf(App.prefs.defaultPenalty.value) }
@@ -66,10 +69,10 @@ fun LoanFormScreen(debtorId: String) {
         Field(t("เงินต้น (บาท)", "Principal (THB)"), principal, { principal = it }, KeyboardType.Decimal)
         Txt(t("ความถี่การชำระ", "Frequency"), 13, false, P.text2); Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly"), t("รายวัน", "Daily")), freq) { freq = it }
         Field(t("อัตราดอกเบี้ย (% ${Fmt.perPeriod(freq)})", "Interest rate (% ${Fmt.perPeriod(freq)})"), rate, { rate = it }, KeyboardType.Decimal)
-        Txt(t("รูปแบบดอกเบี้ย", "Interest type"), 13, false, P.text2); Chips(listOf(Fmt.method(0), Fmt.method(1), Fmt.method(2)), method) { method = it }
+        Txt(t("รูปแบบดอกเบี้ย", "Interest type"), 13, false, P.text2); Chips(methodOrder.map { Fmt.method(it) }, methodOrder.indexOf(method)) { method = methodOrder[it] }
         if (method == 2) {
             Txt(t("การหักดอกเบี้ย", "Interest deduction"), 13, false, P.text2)
-            Chips(listOf(t("ไม่หัก (จ่ายตามงวด)", "No deduction"), t("หักดอกงวดแรกเลย", "Deduct first interest upfront")), if (upfront) 1 else 0) { upfront = it == 1 }
+            Chips(listOf(t("หักดอกงวดแรกเลย", "Deduct first interest upfront"), t("ไม่หัก (จ่ายตามงวด)", "No deduction")), if (upfront) 0 else 1) { upfront = it == 0 }
             Txt(t("จ่ายแต่ดอกทุกงวด แล้วคืนเงินต้นทั้งก้อนในงวดสุดท้าย (จำนวนงวด = ระยะเวลาสูงสุดที่ตกลงกัน)", "Pay interest each period; the whole principal is due in the last installment"), 12, false, P.text2)
             Gap(6)
         }
@@ -79,6 +82,12 @@ fun LoanFormScreen(debtorId: String) {
         Field(t("ค่าปรับผิดนัด (% ต่อวัน ของยอดงวดที่ค้าง)", "Late penalty (% per day of overdue installment)"), pen, { pen = it }, KeyboardType.Decimal)
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
 
+        val capNow = Calc.capitalTotal(Store.capital.toList())
+        if (Store.capital.isNotEmpty() && p != null) {
+            val avail = Calc.available(capNow, Calc.stats(Store.loans.toList(), Store.payments.toList()).principalLeft)
+            Txt(t("วงเงินคงเหลือสำหรับปล่อย ฿ ", "Lending limit left ฿ ") + Fmt.money(avail) + if (p > avail) t(" · เงินต้นที่ใส่เกินวงเงิน (บันทึกได้ แต่ควรเพิ่มเงินทุน)", " · principal exceeds the limit (you can still save)") else "",
+                13, true, if (p > avail) P.orange else P.dark); Gap(10)
+        }
         if (r != null && Calc.annualPct(r, freq) > Calc.LEGAL_ANNUAL_CAP) {
             Txt(t("เตือน: อัตรานี้เทียบเป็น ${Calc.annualPct(r, freq).toPlainString()}% ต่อปี สูงกว่าเพดาน 15% ต่อปีที่กฎหมายกำหนดไว้ทั่วไปสำหรับผู้ให้กู้ที่ไม่ใช่สถาบันการเงิน ดอกเบี้ยส่วนที่เกินอาจเรียกคืนไม่ได้ ควรปรึกษาผู้เชี่ยวชาญด้านกฎหมายก่อน (แอปไม่ได้ห้ามการบันทึก)",
                 "Warning: this equals ${Calc.annualPct(r, freq).toPlainString()}% per year, above the 15% yearly cap that generally applies to non-financial-institution lenders in Thailand. Excess interest may be unenforceable; consult a lawyer. The app does not block saving."),

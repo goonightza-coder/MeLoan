@@ -6,6 +6,11 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,9 +22,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
 /** สถานะล็อก: ล็อกเมื่อเปิดแอปใหม่ และเมื่อกลับมาหลังออกจากแอปเกิน 60 วินาที */
-object Security { var locked by mutableStateOf(false) }
+object Security {
+    var locked by mutableStateOf(false)
+    private const val AUTH = BiometricManager.Authenticators.BIOMETRIC_WEAK
+    /** เครื่องมีเซ็นเซอร์และลงทะเบียนลายนิ้วมือ/ใบหน้าไว้แล้วหรือไม่ (ระบบ Android จัดการเอง แอปไม่เก็บข้อมูลชีวมิติ) */
+    fun available(ctx: Context): Boolean = runCatching { BiometricManager.from(ctx).canAuthenticate(AUTH) == BiometricManager.BIOMETRIC_SUCCESS }.getOrDefault(false)
+    fun prompt(act: FragmentActivity, onOk: () -> Unit) {
+        runCatching {
+            val cb = object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { Diag.count("lock.bio_ok"); onOk() }
+            }
+            val info = BiometricPrompt.PromptInfo.Builder().setTitle("MeLoan").setSubtitle("สแกนเพื่อปลดล็อก")
+                .setNegativeButtonText("ใช้ PIN แทน").setAllowedAuthenticators(AUTH).build()
+            BiometricPrompt(act, ContextCompat.getMainExecutor(act), cb).authenticate(info)
+        }
+    }
+}
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private var stoppedAt = 0L
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -67,6 +87,7 @@ fun Root() {
         is Screen.Collaterals -> CollateralsScreen()
         is Screen.CollateralForm -> CollateralFormScreen(s.id, s.debtorId)
         is Screen.Reports -> ReportsScreen()
+        is Screen.Capital -> CapitalScreen()
         is Screen.Settings -> SettingsScreen()
         is Screen.StorageScreen -> StorageScreen()
         is Screen.AuditLog -> AuditLogScreen()
