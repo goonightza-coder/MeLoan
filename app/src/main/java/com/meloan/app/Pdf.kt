@@ -107,7 +107,7 @@ object Docs {
         pdf.section(t("ตารางชำระ", "Schedule"))
         val w = listOf(1f, 2.2f, 2f, 2f, 2.2f)
         pdf.row(listOf(t("งวด", "No."), t("ครบกำหนด", "Due"), t("เงินต้น", "Principal"), t("ดอกเบี้ย", "Interest"), t("รวม", "Amount")), w, true, 2)
-        sum.states.forEach { s -> pdf.row(listOf("${s.inst.no}", Fmt.date(s.inst.due), m(s.inst.principal), m(s.inst.interest), m(s.inst.amount)), w, false, 2) }
+        sum.states.forEach { s -> pdf.row(listOf(Fmt.inst(s.inst.no), Fmt.date(s.inst.due), m(s.inst.principal), m(s.inst.interest), m(s.inst.amount)), w, false, 2) }
         if (loan.note.isNotBlank()) { pdf.section(t("หมายเหตุ", "Notes")); pdf.para(loan.note) }
         pdf.gap(40f)
         pdf.row(listOf(t("ลงชื่อ ผู้ให้กู้", "Lender signature") + " ____________", t("ลงชื่อ ผู้กู้", "Borrower signature") + " ____________"), listOf(1f, 1f))
@@ -122,7 +122,7 @@ object Docs {
         pdf.line()
         pdf.kv(t("ได้รับเงินจาก", "Received from"), debtor?.name ?: "-")
         pdf.kv(t("สัญญา", "Contract"), loan?.id?.uppercase() ?: "-")
-        pdf.kv(t("งวดที่", "Installment"), if (p.principalPay) t("คืนต้น", "Principal returned") else "${p.instNo}")
+        pdf.kv(t("งวดที่", "Installment"), if (p.principalPay) t("คืนต้น", "Principal returned") else Fmt.inst(p.instNo))
         pdf.kv(t("วันที่ เวลา", "Date / time"), Fmt.dateTime(p.at))
         pdf.kv(t("ช่องทาง", "Channel"), p.channel)
         pdf.kv(t("เป็นค่างวด", "Installment part"), m(p.amount - p.penaltyPart) + t(" บาท", " THB"))
@@ -137,24 +137,28 @@ object Docs {
         return pdf.finish()
     }
 
-    fun invoice(loan: Loan, debtor: Debtor): ByteArray {
+    /** ใบแจ้งหนี้ ตรงกับหน้าตัวอย่างในแอป */
+    fun invoice(no: String, day: Long, debtor: Debtor, loanLabel: String, items: List<Calc.InstState>, bank: Wallet?, note: String): ByteArray {
         val pdf = PdfBuilder(t("ใบแจ้งหนี้", "Invoice"))
-        val sum = Calc.summary(loan, Store.payments)
         pdf.heading(t("ใบแจ้งหนี้", "Payment notice"))
         if (App.prefs.company.value.isNotBlank()) pdf.sub(App.prefs.company.value)
-        pdf.sub(t("วันที่ออก ", "Issued ") + Fmt.date(Calc.today()))
+        pdf.sub(t("เลขที่ ", "No. ") + no + "   " + t("วันที่ ", "Date ") + Fmt.date(day))
         pdf.line()
-        pdf.kv(t("ถึง", "To"), debtor.name)
-        pdf.kv(t("สัญญา", "Contract"), loan.id.uppercase())
-        pdf.section(t("งวดที่ยังไม่ชำระ", "Unpaid installments"))
-        val w = listOf(1f, 2.4f, 2.4f, 2f)
-        pdf.row(listOf(t("งวด", "No."), t("ครบกำหนด", "Due"), t("คงค้าง", "Unpaid"), t("ค้าง(วัน)", "Days")), w, true, 2)
-        sum.states.filter { !it.isPaid }.filter { it.kind >= 2 }.forEach {
-            pdf.row(listOf("${it.inst.no}", Fmt.date(it.inst.due), m(it.unpaid), "${it.daysOverdue}"), w, false, 2)
+        pdf.kv(t("เรียน", "To"), debtor.name)
+        if (debtor.phone.isNotBlank()) pdf.kv(t("โทร", "Phone"), debtor.phone)
+        pdf.kv(t("สัญญา", "Contract"), loanLabel)
+        pdf.section(t("รายการที่ถึงกำหนดชำระ", "Amounts due"))
+        val w = listOf(1.4f, 2.4f, 2.4f)
+        pdf.row(listOf(t("งวด", "No."), t("ครบกำหนด", "Due"), t("จำนวนเงิน", "Amount")), w, true, 1)
+        items.forEach { pdf.row(listOf(Fmt.inst(it.inst.no), Fmt.date(it.inst.due), m(it.unpaid + it.penaltyDue)), w, false, 1) }
+        pdf.gap(6f)
+        pdf.kv(t("รวมที่ต้องชำระ", "Total due"), m(items.fold(Calc.ZERO) { a, s -> a + s.unpaid + s.penaltyDue }) + t(" บาท", " THB"), true)
+        if (bank != null) {
+            pdf.section(t("ช่องทางชำระเงิน", "Pay to"))
+            pdf.kv(bank.bank.ifBlank { t("บัญชี", "Account") }, bank.accNo.ifBlank { "-" })
+            pdf.kv(t("ชื่อบัญชี", "Account name"), bank.name)
         }
-        val due = sum.states.filter { it.kind >= 2 }.fold(Calc.ZERO) { a, s -> a + s.unpaid }
-        pdf.gap(8f)
-        pdf.kv(t("รวมที่ต้องชำระ", "Total due"), m(due) + t(" บาท", " THB"), true)
+        if (note.isNotBlank()) { pdf.gap(8f); pdf.para(note) }
         return pdf.finish()
     }
 
@@ -183,7 +187,7 @@ object Docs {
         pdf.row(listOf(t("วันที่", "Date"), t("ลูกหนี้", "Debtor"), t("งวด", "No."), t("ช่องทาง", "Channel"), t("จำนวน", "Amount")), w, true, 4)
         Store.payments.filter { !it.voided && Calc.dayOf(it.at) in from..to }.sortedBy { it.at }.forEach { p ->
             val name = Store.loan(p.loanId)?.let { Store.debtor(it.debtorId)?.name } ?: "-"
-            pdf.row(listOf(Fmt.date(Calc.dayOf(p.at)), name, if (p.principalPay) t("คืนต้น", "Ret.") else "${p.instNo}", p.channel, m(p.amount)), w, false, 4)
+            pdf.row(listOf(Fmt.date(Calc.dayOf(p.at)), name, if (p.principalPay) t("คืนต้น", "Ret.") else Fmt.inst(p.instNo), p.channel, m(p.amount)), w, false, 4)
         }
         pdf.section(t("ลูกหนี้ค้างชำระ", "Overdue debtors"))
         val w2 = listOf(3f, 2f, 2f, 1.4f)

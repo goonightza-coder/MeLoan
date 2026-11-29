@@ -32,6 +32,13 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("lastNotifiedDay", -1L)
         set(v) { sp.edit().putLong("lastNotifiedDay", v).apply() }
 
+    /** เลขใบแจ้งหนี้ INV-ปีพ.ศ.-nnnn  peek ไม่ใช้เลข  commit ใช้เลขไปแล้ว */
+    fun peekInvoiceNo(day: Long): String { val y = java.time.LocalDate.ofEpochDay(day).year + 543; return "INV-$y-" + (sp.getInt("inv$y", 0) + 1).toString().padStart(4, '0') }
+    fun commitInvoiceNo(no: String) {
+        val y = no.split("-").getOrNull(1) ?: return; val n = no.substringAfterLast("-").toIntOrNull() ?: return
+        if (sp.getInt("inv$y", 0) < n) sp.edit().putInt("inv$y", n).apply()
+    }
+
     fun setLang(v: String) { lang.value = v; sp.edit().putString("lang", v).apply() }
     fun setNotifyHour(v: Int) { notifyHour.value = v; sp.edit().putInt("notifyHour", v).apply() }
     fun setShowNames(v: Boolean) { showNamesInNotice.value = v; sp.edit().putBoolean("showNames", v).apply() }

@@ -12,8 +12,8 @@ android {
         applicationId = "com.meloan.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 22
-        versionName = "2.11"
+        versionCode = 23
+        versionName = "2.12"
     }
 
     // กุญแจเซ็นแบบถาวร: CI ถอดจาก GitHub Secrets แล้วส่งผ่านตัวแปรสภาพแวดล้อม ถ้าไม่มีใช้ debug key

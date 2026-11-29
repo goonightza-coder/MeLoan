@@ -18,8 +18,17 @@ data class Loan(
     /** สัญญาจ่ายแต่ดอกไม่กำหนดงวด (method 2): มีงวดดอกขึ้นเรื่อยๆ จนกว่าจะคืนต้นครบ  periods ไม่ใช้ */
     val openEnded: Boolean = false,
     /** กระเป๋าที่จ่ายเงินออก ("" = กระเป๋าหลัก) */
-    val wallet: String = ""
-)
+    val wallet: String = "",
+    /** วันที่ปิดสัญญา (-1 = ยังไม่ปิด) งวดที่ครบหลังวันนี้ถูกตัดทิ้ง ยอดที่ยังค้างหลังปิดถือว่ายกให้ */
+    val closedDay: Long = -1L,
+    /** 0 = รับเงินปิดครบ  1 = ลดยอด / ยกหนี้ */
+    val closeMode: Int = 0,
+    val closeNote: String = "",
+    /** ยกเลิกสัญญา (บันทึกผิด) ไม่นับในยอดใดๆ */
+    val voided: Boolean = false
+) {
+    val isClosed: Boolean get() = closedDay >= 0
+}
 
 /** เงินทุนของบริษัท: amount เป็นบวก = ใส่เพิ่ม, ลบ = ถอนออก (เพิ่มอย่างเดียว ถ้าผิดให้บันทึกรายการกลับ) */
 /** kind: 0 = เงินทุน, 1 = กำไร (ถอนกำไรออก) */
@@ -67,9 +76,11 @@ object Json {
         .put("ratePct", l.ratePct.toPlainString()).put("method", l.method).put("periods", l.periods).put("freq", l.freq)
         .put("startDay", l.startDay).put("fee", l.fee.toPlainString()).put("penaltyPct", l.penaltyPct.toPlainString())
         .put("note", l.note).put("createdAt", l.createdAt).put("upfront", l.upfront).put("openEnded", l.openEnded).put("wallet", l.wallet)
+        .put("closedDay", l.closedDay).put("closeMode", l.closeMode).put("closeNote", l.closeNote).put("voided", l.voided)
     fun loanOf(o: JSONObject) = Loan(o.getString("id"), o.getString("debtorId"), bd(o, "principal"), bd(o, "ratePct"),
         o.optInt("method"), o.optInt("periods", 1), o.optInt("freq"), o.optLong("startDay"), bd(o, "fee"), bd(o, "penaltyPct"),
-        o.optString("note"), o.optLong("createdAt"), o.optBoolean("upfront", false), o.optBoolean("openEnded", false), o.optString("wallet"))
+        o.optString("note"), o.optLong("createdAt"), o.optBoolean("upfront", false), o.optBoolean("openEnded", false), o.optString("wallet"),
+        o.optLong("closedDay", -1L), o.optInt("closeMode", 0), o.optString("closeNote"), o.optBoolean("voided", false))
 
     fun capital(c: CapitalEntry) = JSONObject().put("id", c.id).put("at", c.at).put("amount", c.amount.toPlainString()).put("note", c.note).put("kind", c.kind).put("wallet", c.wallet)
     fun capitalOf(o: JSONObject) = CapitalEntry(o.getString("id"), o.optLong("at"), bd(o, "amount"), o.optString("note"), o.optInt("kind", 0), o.optString("wallet"))

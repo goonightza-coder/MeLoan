@@ -14,6 +14,8 @@ import java.util.UUID
 object Store {
     val debtors = mutableStateListOf<Debtor>()
     val loans = mutableStateListOf<Loan>()
+    /** สัญญาที่ยกเลิก (บันทึกผิด) เก็บไว้ดูย้อนหลัง ไม่นับในยอดใดๆ */
+    val voidedLoans = mutableStateListOf<Loan>()
     val payments = mutableStateListOf<Payment>()
     val collaterals = mutableStateListOf<Collateral>()
     val contacts = mutableStateListOf<ContactLog>()
@@ -35,7 +37,7 @@ object Store {
         dir = File(ctx.filesDir, "data"); dir.mkdirs()
         mediaDir = File(ctx.filesDir, "media"); mediaDir.mkdirs()
         SafeWrite.read(File(dir, "debtors.json")) { Json.parse(it, Json::debtorOf) }?.let { debtors.addAll(it) }
-        SafeWrite.read(File(dir, "loans.json")) { Json.parse(it, Json::loanOf) }?.let { loans.addAll(it) }
+        SafeWrite.read(File(dir, "loans.json")) { Json.parse(it, Json::loanOf) }?.let { all -> loans.addAll(all.filter { !it.voided }); voidedLoans.addAll(all.filter { it.voided }) }
         SafeWrite.read(File(dir, "payments.json")) { Json.parse(it, Json::paymentOf) }?.let { payments.addAll(it) }
         SafeWrite.read(File(dir, "collaterals.json")) { Json.parse(it, Json::collateralOf) }?.let { collaterals.addAll(it) }
         SafeWrite.read(File(dir, "contacts.json")) { Json.parse(it, Json::contactOf) }?.let { contacts.addAll(it) }
@@ -53,7 +55,7 @@ object Store {
     fun dataDir(): File = dir
 
     private fun saveDebtors() { val c = debtors.toList(); SafeWrite.later(File(dir, "debtors.json"), true) { Json.arr(c, Json::debtor) } }
-    private fun saveLoans() { val c = loans.toList(); SafeWrite.later(File(dir, "loans.json"), true) { Json.arr(c, Json::loan) } }
+    private fun saveLoans() { val c = loans.toList() + voidedLoans.toList(); SafeWrite.later(File(dir, "loans.json"), true) { Json.arr(c, Json::loan) } }
     private fun savePayments() { val c = payments.toList(); SafeWrite.later(File(dir, "payments.json"), true) { Json.arr(c, Json::payment) } }
     private fun saveCollaterals() { val c = collaterals.toList(); SafeWrite.later(File(dir, "collaterals.json"), true) { Json.arr(c, Json::collateral) } }
     private fun saveContacts() { val c = contacts.toList(); SafeWrite.later(File(dir, "contacts.json"), true) { Json.arr(c, Json::contact) } }
@@ -129,6 +131,46 @@ object Store {
 
     fun addLoan(l: Loan) { loans.add(l); saveLoans(); log("สร้างสัญญา ${l.id} ของลูกหนี้ ${l.debtorId}") }
 
+    /** แก้สัญญา: ถ้ารับเงินไปแล้ว แก้ได้เฉพาะหมายเหตุ (กันยอดที่รับแล้วเพี้ยน) */
+    fun updateLoan(l: Loan): Boolean {
+        val i = loans.indexOfFirst { it.id == l.id }; if (i < 0) return false
+        val old = loans[i]
+        val moneyChanged = old.copy(note = l.note) != l
+        if (moneyChanged && (old.isClosed || Calc.hasLivePayments(old, payments))) return false
+        loans[i] = l; saveLoans(); log("แก้สัญญา ${l.id}" + if (moneyChanged) "" else " (หมายเหตุ)"); return true
+    }
+
+    /** ยกเลิกสัญญาที่บันทึกผิด ทำได้เมื่อยังไม่มีการรับเงิน เงินที่ปล่อยกลับเข้ากระเป๋าเดิม */
+    fun voidLoan(id: String): Boolean {
+        val l = loan(id) ?: return false
+        if (Calc.hasLivePayments(l, payments)) return false
+        loans.remove(l); voidedLoans.add(l.copy(voided = true)); saveLoans(); log("ยกเลิกสัญญา $id"); return true
+    }
+
+    const val CLOSE_TAG = "ปิดสัญญา"
+
+    /** ปิดสัญญา: รับเงิน amount แบ่งลงงวดที่ค้างแล้วเงินต้น ยอดที่เหลือ (ถ้ามี) ถือว่ายกให้  คืนค่า id ใบเสร็จใบสุดท้าย */
+    fun closeLoan(l: Loan, day: Long, mode: Int, amount: BigDecimal, channel: String, wallet: String, note: String): String? {
+        val at = LocalDate.ofEpochDay(day).atTime(java.time.LocalTime.now()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val n = CLOSE_TAG + if (note.isBlank()) "" else " · " + note.trim()
+        val saved = Calc.closePlan(l, payments.toList(), day, amount).map { p ->
+            Payment(id(), l.id, p.instNo, p.amount, Calc.ZERO, at, channel, n, App.prefs.ownerName.value, nextReceiptNo(day), principalPay = p.principalPay, wallet = wallet)
+                .also { payments.add(it) }
+        }
+        val i = loans.indexOfFirst { it.id == l.id }
+        if (i >= 0) loans[i] = loans[i].copy(closedDay = day, closeMode = mode, closeNote = note.trim())
+        savePayments(); saveLoans(); log("ปิดสัญญา ${l.id}" + if (mode == 1) " (ลดยอด/ยกหนี้)" else "")
+        return saved.lastOrNull()?.id
+    }
+
+    /** เปิดสัญญาที่ปิดผิดกลับมา: ยกเลิกใบเสร็จที่ออกตอนปิด */
+    fun reopenLoan(id: String) {
+        val i = loans.indexOfFirst { it.id == id }; if (i < 0) return
+        for (k in payments.indices) { val p = payments[k]; if (p.loanId == id && !p.voided && p.note.startsWith(CLOSE_TAG)) payments[k] = p.copy(voided = true) }
+        loans[i] = loans[i].copy(closedDay = -1L, closeMode = 0, closeNote = "")
+        savePayments(); saveLoans(); log("เปิดสัญญาอีกครั้ง $id")
+    }
+
     fun nextReceiptNo(day: Long = LocalDate.now().toEpochDay()): String {
         val year = LocalDate.ofEpochDay(day).year + 543
         val n = payments.count { it.receiptNo.startsWith("RC-$year-") } + 1
@@ -191,7 +233,7 @@ object Store {
     /** ลบเฉพาะรายการรหัส demo- ไม่แตะข้อมูลจริง */
     fun removeDemo() {
         debtors.removeAll { it.id.startsWith("demo-") }
-        loans.removeAll { it.id.startsWith("demo-") }
+        loans.removeAll { it.id.startsWith("demo-") }; voidedLoans.removeAll { it.id.startsWith("demo-") }
         payments.removeAll { it.id.startsWith("demo-") }
         collaterals.removeAll { it.id.startsWith("demo-") }
         capital.removeAll { it.id.startsWith("demo-") }

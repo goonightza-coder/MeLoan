@@ -181,7 +181,7 @@ fun ExpenseFormScreen() {
     val capLeft = Calc.available(Calc.capitalTotal(caps, exps), Calc.stats(loans, pays).principalLeft)
 
     Page(t("เพิ่มรายจ่าย", "Add expense"), bell = false) {
-        Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal)
+        DateField(t("วันที่", "Date"), day, { day = it })
         Txt(t("หมวด", "Category"), 14, false, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Store.expenseCats.forEach { c ->
@@ -196,8 +196,8 @@ fun ExpenseFormScreen() {
                     .padding(horizontal = 16.dp, vertical = 9.dp), maxLines = 1)
         }
         Gap(14)
-        DateField(t("วันที่", "Date"), day, { day = it })
-        Field(t("บันทึก", "Note"), note, { note = it })
+        Field(t("หมายเหตุ", "Note"), note, { note = it })
+        Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal)
         WalletPicker(t("จ่ายจากกระเป๋า", "From wallet"), wallet) { wallet = it }
         Txt(t("หักจาก", "Pay from"), 14, false, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -357,4 +357,78 @@ class CalcTest {
         val sumLed = led.filter { !it.voided }.fold(BigDecimal.ZERO) { a, i -> a + i.amount }
         assertEquals(sumLed.setScale(2), (m["w-cash"]!! + m["b1"]!!).setScale(2))
     }
+
+    // ---------------------------------------------------------------- ปิดสัญญา
+    private fun due(k: Int) = LocalDate.of(2025, 9, 25).plusMonths(k.toLong()).toEpochDay()
+    private fun plan2pays(parts: List<Calc.ClosePart>, day: Long) = parts.mapIndexed { i, p ->
+        if (p.principalPay) ret(p.amount.toPlainString(), day, "C$i") else pay(p.instNo, p.amount.toPlainString(), "0", day, "C$i")
+    }
+
+    @Test fun payoffEarlyDropsFutureInterest() {
+        val l = loan()
+        val pays = listOf(pay(1, "7000", "0", due(1)))
+        val po = Calc.payoff(l, pays, due(2))
+        assertEquals(bd("37000.00"), po.total)
+        assertEquals(bd("35000.00"), po.principal)
+        assertEquals(bd("2000.00"), po.interest)
+        assertEquals(Calc.CLOSE_NO, po.parts.last().instNo)
+    }
+
+    @Test fun closeFullPaymentEndsLoanWithoutLoss() {
+        val l0 = loan(); val day = due(2)
+        val pays = listOf(pay(1, "7000", "0", due(1)))
+        val all = pays + plan2pays(Calc.closePlan(l0, pays, day, bd("37000.00")), day)
+        val l = l0.copy(closedDay = day)
+        val s = Calc.summary(l, all, day + 30)
+        assertTrue(s.closed)
+        assertEquals(Calc.ZERO, s.outstanding)
+        assertEquals(Calc.ZERO, s.principalOutstanding)
+        assertEquals(Calc.ZERO, Calc.writeOffLoss(l, all))
+        assertEquals(bd("4000.00"), Calc.profitOfLoan(l, all))
+        assertEquals(bd("44000.00"), s.received)
+    }
+
+    @Test fun closeWriteDownCountsPrincipalLoss() {
+        val l0 = loan(); val day = due(2)
+        val pays = listOf(pay(1, "7000", "0", due(1)))
+        val plan = Calc.closePlan(l0, pays, day, bd("20000"))
+        assertEquals(bd("7000.00"), plan[0].amount)
+        assertEquals(bd("13000.00"), plan[1].amount.setScale(2))
+        val all = pays + plan2pays(plan, day)
+        val l = l0.copy(closedDay = day, closeMode = 1)
+        val s = Calc.summary(l, all, day + 30)
+        assertTrue(s.closed)
+        assertEquals(Calc.ZERO, s.outstanding)
+        assertEquals(0, s.states.count { it.kind == 3 })
+        assertEquals(bd("17000.00"), Calc.writeOffLoss(l, all))
+        assertEquals(bd("-13000.00"), Calc.profitOfLoan(l, all))
+    }
+
+    @Test fun closeOpenEndedKeepsOnlyDueInterest() {
+        val l0 = openLoan(); val day = LocalDate.of(2025, 12, 10).toEpochDay()
+        val po = Calc.payoff(l0, emptyList(), day)
+        assertEquals(bd("10600.00"), po.total)
+        assertEquals(bd("10000.00"), po.principal)
+        val all = plan2pays(Calc.closePlan(l0, emptyList(), day, po.total), day)
+        val l = l0.copy(closedDay = day)
+        val s = Calc.summary(l, all, LocalDate.of(2026, 3, 1).toEpochDay())
+        assertEquals(2, s.states.size)
+        assertTrue(s.closed)
+        assertEquals(Calc.ZERO, s.outstanding)
+        assertEquals(bd("600.00"), Calc.profitOfLoan(l, all))
+    }
+
+    @Test fun closeBeforeFirstDueIsPrincipalOnly() {
+        val l = loan()
+        val po = Calc.payoff(l, emptyList(), start + 5)
+        assertEquals(bd("40000.00"), po.total)
+        assertEquals(Calc.ZERO, po.interest)
+    }
+
+    @Test fun minCloseDayRespectsPrepaidInstallment() {
+        val l = loan()
+        val pays = listOf(pay(3, "7000", "0", due(1)))
+        assertEquals(due(3), Calc.minCloseDay(l, pays))
+        assertEquals(start, Calc.minCloseDay(l, emptyList()))
+    }
 }

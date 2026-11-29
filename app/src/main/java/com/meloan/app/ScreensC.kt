@@ -219,10 +219,10 @@ fun CollateralsScreen() {
 }
 
 @Composable
-fun CollateralFormScreen(id: String?, presetDebtor: String?) {
+fun CollateralFormScreen(id: String?, presetDebtor: String?, presetLoan: String? = null) {
     val old = remember(id) { id?.let { cid -> Store.collaterals.firstOrNull { it.id == cid } } }
     var debtorId by remember { mutableStateOf(old?.debtorId ?: presetDebtor ?: "") }
-    var loanId by remember { mutableStateOf(old?.loanId ?: "") }
+    var loanId by remember { mutableStateOf(old?.loanId ?: presetLoan ?: "") }
     var type by remember { mutableStateOf(old?.let { Fmt.collTypes.indexOf(it.type).coerceAtLeast(0) } ?: 0) }
     var desc by remember { mutableStateOf(old?.desc ?: "") }
     var reg by remember { mutableStateOf(old?.regNo ?: "") }
@@ -247,7 +247,7 @@ fun CollateralFormScreen(id: String?, presetDebtor: String?) {
         PBtn(Store.debtor(debtorId)?.name ?: t("เลือกลูกหนี้", "Pick a debtor"), { pickDebtor = true }, Modifier.fillMaxWidth(), outline = true); Gap(10)
         if (loans.isNotEmpty()) {
             Txt(t("ผูกกับสัญญา", "Linked loan"), 13, false, P.text2)
-            Chips(listOf(t("ไม่ระบุ", "None")) + loans.map { it.id.uppercase().take(6) + " " + Fmt.money(it.principal) }, loans.indexOfFirst { it.id == loanId } + 1) { loanId = if (it == 0) "" else loans[it - 1].id }
+            Chips(listOf(t("ไม่ระบุ", "None")) + loans.map { t("สัญญาที่ ", "Loan ") + loanNo(it) + " · " + Fmt.date(it.startDay) }, loans.indexOfFirst { it.id == loanId } + 1) { loanId = if (it == 0) "" else loans[it - 1].id }
         }
         Txt(t("ประเภท", "Type"), 13, false, P.text2); Chips(Fmt.collTypes.map { Fmt.collType(it) }, type) { type = it }
         Field(t("รายละเอียดทรัพย์สิน", "Description"), desc, { desc = it }, singleLine = false)

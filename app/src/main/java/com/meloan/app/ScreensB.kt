@@ -32,20 +32,21 @@ import java.time.ZoneId
 val methodOrder = listOf(2, 0, 1)
 
 @Composable
-fun LoanFormScreen(debtorId: String) {
+fun LoanFormScreen(debtorId: String, editId: String? = null) {
     val d = Store.debtor(debtorId)
-    var principal by remember { mutableStateOf("") }
-    var rate by remember { mutableStateOf(App.prefs.defaultRate.value) }
-    var freq by remember { mutableStateOf(App.prefs.defaultFreq.value) }
-    var method by remember { mutableStateOf(App.prefs.defaultMethod.value) }
-    var upfront by remember { mutableStateOf(App.prefs.defaultUpfront.value) }
-    var periods by remember { mutableStateOf(App.prefs.defaultPeriods.value) }
-    var openEnded by remember { mutableStateOf(false) }
-    var start by remember { mutableStateOf(Calc.today()) }
-    var fee by remember { mutableStateOf("0") }
-    var note by remember { mutableStateOf("") }
+    val old = remember(editId) { editId?.let { Store.loan(it) } }
+    var principal by remember { mutableStateOf(old?.principal?.toPlainString() ?: "") }
+    var rate by remember { mutableStateOf(old?.let { Calc.monthlyRate(it.ratePct, it.freq).toPlainString() } ?: App.prefs.defaultRate.value) }
+    var freq by remember { mutableStateOf(old?.freq ?: App.prefs.defaultFreq.value) }
+    var method by remember { mutableStateOf(old?.method ?: App.prefs.defaultMethod.value) }
+    var upfront by remember { mutableStateOf(old?.upfront ?: App.prefs.defaultUpfront.value) }
+    var periods by remember { mutableStateOf(old?.periods?.toString() ?: App.prefs.defaultPeriods.value) }
+    var openEnded by remember { mutableStateOf(old?.openEnded ?: false) }
+    var start by remember { mutableStateOf(old?.startDay ?: Calc.today()) }
+    var fee by remember { mutableStateOf(old?.fee?.toPlainString() ?: "0") }
+    var note by remember { mutableStateOf(old?.note ?: "") }
     var saved by remember { mutableStateOf(false) }
-    var wallet by remember { mutableStateOf(defaultWallet()) }
+    var wallet by remember { mutableStateOf(old?.wallet?.ifBlank { null } ?: defaultWallet()) }
 
     val p = Calc.parseMoney(principal)
     val r = rate.toBigDecimalOrNull()
@@ -56,10 +57,17 @@ fun LoanFormScreen(debtorId: String) {
     val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, Calc.periodRate(r!!, freq), method, if (open) 1 else n!!, freq, start, feeV, Calc.ZERO, note, 0L, method == 2 && upfront, open) else null
     val preview = draft?.let { Calc.schedule(it) }
 
-    Page(t("สร้างรายการปล่อยเงิน", "New loan"), bottom = {
+    Page(if (old != null) t("แก้ไขสัญญา", "Edit loan") else t("สร้างรายการปล่อยเงิน", "New loan"), bottom = {
         Box(Modifier.padding(12.dp)) {
-            PBtn(t("บันทึก และดูสัญญา", "Save and view contract"), {
+            PBtn(if (old != null) t("บันทึกการแก้ไข", "Save changes") else t("บันทึก และดูสัญญา", "Save and view contract"), {
                 if (saved || draft == null) return@PBtn
+                if (old != null) {
+                    val upd = old.copy(principal = draft.principal, ratePct = draft.ratePct, method = draft.method, periods = draft.periods, freq = draft.freq,
+                        startDay = draft.startDay, fee = draft.fee, note = draft.note, upfront = draft.upfront, openEnded = draft.openEnded, wallet = wallet)
+                    if (Store.updateLoan(upd)) { saved = true; toast(t("แก้ไขสัญญาแล้ว", "Loan updated")); Nav.pop() }
+                    else toast(t("แก้ไม่ได้ สัญญานี้มีการรับเงินแล้ว", "Cannot edit: payments exist"))
+                    return@PBtn
+                }
                 saved = true
                 val loan = draft.copy(id = Store.id(), createdAt = System.currentTimeMillis(), wallet = wallet)
                 Store.addLoan(loan); Nav.replace(Screen.Contract(loan.id))
@@ -195,10 +203,10 @@ fun ScheduleScreen(loanId: String) {
                 else -> t("ยังไม่ถึงกำหนด", "Upcoming")
             }
             Row(Modifier.card(12.dp).clickable { if (!s.isPaid || s.penaltyDue.signum() > 0) Nav.push(Screen.Receive(loan.id, s.inst.no)) }, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(col), contentAlignment = Alignment.Center) { Txt("${s.inst.no}", 16, true, Color.White) }
+                Box(Modifier.size(40.dp).clip(CircleShape).background(col), contentAlignment = Alignment.Center) { Txt(if (s.inst.no == Calc.CLOSE_NO) "✓" else "${s.inst.no}", 16, true, Color.White) }
                 Box(Modifier.size(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Txt(t("งวดที่ ${s.inst.no} — ${Fmt.money(s.inst.amount)} บาท", "#${s.inst.no} — ${Fmt.money(s.inst.amount)} THB"), 15, true)
+                    Txt(if (s.inst.no == Calc.CLOSE_NO) t("ปิดสัญญา — ${Fmt.money(s.inst.amount)} บาท", "Close — ${Fmt.money(s.inst.amount)} THB") else t("งวดที่ ${s.inst.no} — ${Fmt.money(s.inst.amount)} บาท", "#${s.inst.no} — ${Fmt.money(s.inst.amount)} THB"), 15, true)
                     Txt(t("ครบกำหนด ", "Due ") + Fmt.date(s.inst.due) + if (s.penaltyDue.signum() > 0) t(" · ค่าปรับ ", " · penalty ") + Fmt.money(s.penaltyDue) else "", 12, false, P.text2)
                     if (s.partial) Txt(t("คงเหลือ ", "Left ") + Fmt.money(s.unpaid), 12, true, P.orange)
                 }
@@ -281,7 +289,7 @@ fun ReceiptScreen(paymentId: String) {
             Txt(t("เลขที่ ", "No. ") + p.receiptNo, 12, false, P.text2); Gap(10)
             KV(t("ลูกหนี้", "Debtor"), debtor?.name ?: "-")
             if (p.principalPay) KV(t("รายการ", "Type"), t("คืนต้น", "Principal returned")) else
-            KV(t("งวดที่", "Installment"), "${p.instNo}" + (loan?.let { if (it.openEnded) "" else " / ${it.periods}" } ?: ""))
+            KV(t("งวดที่", "Installment"), if (p.instNo == Calc.CLOSE_NO) Fmt.inst(p.instNo) else "${p.instNo}" + (loan?.let { if (it.openEnded) "" else " / ${it.periods}" } ?: ""))
             KV(t("จำนวนเงิน", "Amount"), Fmt.money(p.amount) + t(" บาท", " THB"), P.green)
             if (p.penaltyPart.signum() > 0) KV(t("  เป็นค่าปรับ", "  of which penalty"), Fmt.money(p.penaltyPart), bold = false)
             KV(t("วันที่ เวลา", "Date / time"), Fmt.dateTime(p.at))
