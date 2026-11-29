@@ -431,4 +431,12 @@ class CalcTest {
         assertEquals(due(3), Calc.minCloseDay(l, pays))
         assertEquals(start, Calc.minCloseDay(l, emptyList()))
     }
+
+    @Test fun overdueInterestCountsOnlyInterestOfLateInstallments() {
+        val l = loan()
+        val pays = listOf(pay(1, "3500", "0", due(1)))
+        val s = Calc.summary(l, pays, due(2) + 1)
+        // งวด 1 ค้างครึ่งหนึ่ง (ดอก 1000) + งวด 2 ค้างทั้งงวด (ดอก 2000)
+        assertEquals(bd("3000.00"), Calc.overdueInterest(s))
+    }
 }
