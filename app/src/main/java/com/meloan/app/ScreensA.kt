@@ -61,10 +61,6 @@ fun HomeScreen() {
     val now = LocalDate.now()
     val monthLabel = monthName(now.monthValue) + " " + (if (App.prefs.lang.value == "en") now.year else now.year + 543)
     Page(t("หน้าหลัก", "Home"), back = false, nav = 0, fab = { menu = true }, fabSpace = false) {
-        if (Store.debtors.any { it.id.startsWith("demo-") }) {
-            Txt(t("มีข้อมูลสมมุติอยู่ · แตะเพื่อลบ", "Demo data present · tap to remove"), 12, true, P.orange,
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFFFF0DC)).clickable { Nav.push(Screen.DemoData) }.padding(horizontal = 12.dp, vertical = 8.dp)); Gap(10)
-        }
         // ---- เงินรวมคงเหลือ
         val capLeft = Calc.available(Calc.capitalTotal(capList, exps), st.principalLeft)
         val profLeft = Calc.profitRemaining(loans, pays, capList, exps)
