@@ -103,22 +103,22 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
             Row(Modifier.card(14.dp)) {
                 Avatar(d.photo, d.name, 56); Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Txt(shortName(d.name), 17, true, maxLines = 1)
-                    Txt(d.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }, 13, false, P.text2, maxLines = 1); Gap(6)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Txt(shortName(d.name), 17, true, maxLines = 1); Gap(4)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Txt(d.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }, 14, false, P.text2, Modifier.weight(1f, fill = false), maxLines = 1)
+                        Spacer(Modifier.width(12.dp))
                         if (d.phone.isNotBlank()) MiniBtn(t("โทร", "Call"), true) { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        MiniBtn(t("แก้ไข", "Edit"), false) { Nav.push(Screen.DebtorForm(id)) }
                     }
                 }
                 SoftPill(stTxt, stCol)
             }
             Gap(10)
-            Chips(listOf(t("สัญญา", "Loans"), t("ประวัติ", "History"), t("ข้อมูล", "Info"), t("หลักประกัน", "Collateral")), tab) { tab = it }
+            Chips(listOf(t("สัญญา", "Loans"), t("หลักประกัน", "Collateral"), t("ประวัติ", "History"), t("ข้อมูล", "Info")), tab) { tab = it }
             when (tab) {
-                0 -> TabLoans(d, v) { tab = 3 }
-                1 -> TabHistory(d, v)
-                2 -> TabInfo(d, v)
-                else -> TabCollateral(d, v)
+                0 -> TabLoans(d, v) { tab = 1 }
+                1 -> TabCollateral(d, v)
+                2 -> TabHistory(d, v)
+                else -> TabInfo(d)
             }
         }
     }
@@ -131,6 +131,7 @@ private fun TabLoans(d: Debtor, v: Store.DebtorView, toCollateral: () -> Unit) {
     var askVoid by remember { mutableStateOf<String?>(null) }
     var askReopen by remember { mutableStateOf<String?>(null) }
     var showMonths by remember { mutableStateOf(false) }
+    val open = remember { mutableStateListOf<String>() }
     if (v.sums.isEmpty()) { Txt(t("ยังไม่มีสัญญา กด \"ปล่อยเงินใหม่\" ด้านล่าง", "No loans yet. Tap \"New loan\" below."), 14, false, P.text2, Modifier.card()); return }
     val received = v.sums.fold(Calc.ZERO) { a, s -> a + s.received + s.penaltyReceived }
     Row(Modifier.card(12.dp).height(IntrinsicSize.Min)) {
@@ -145,10 +146,22 @@ private fun TabLoans(d: Debtor, v: Store.DebtorView, toCollateral: () -> Unit) {
     }
     Gap(10)
     val colls = Store.collaterals.toList()
-    // สัญญาที่ยังเดินอยู่ก่อน แล้วค่อยสัญญาที่ปิด/จ่ายครบ
-    v.sums.sortedWith(compareBy<Calc.LoanSummary>({ it.closed }, { it.loan.startDay })).forEach { s ->
+    // สัญญาที่ยังเดินอยู่ (ใหม่ไปเก่า) แล้วค่อยสัญญาที่ปิดแล้ว (ใหม่ไปเก่า) อยู่ล่างสุด
+    val newest = compareByDescending<Calc.LoanSummary> { it.loan.startDay }.thenByDescending { it.loan.createdAt }
+    val live = v.sums.filter { !it.closed }.sortedWith(newest)
+    val done = v.sums.filter { it.closed }.sortedWith(newest)
+    if (live.isNotEmpty()) SecHead(t("สัญญาที่ยังเดินอยู่ (${live.size})", "Active loans (${live.size})"))
+    live.forEach { s ->
         LoanCard(s, loanNo(s.loan), colls.filter { it.loanId == s.loan.id }, toCollateral) { manage = s.loan.id }
         Gap(10)
+    }
+    if (done.isNotEmpty()) {
+        SecHead(t("สัญญาที่ปิดแล้ว (${done.size})", "Closed loans (${done.size})"))
+        done.forEach { s ->
+            if (s.loan.id in open) LoanCard(s, loanNo(s.loan), colls.filter { it.loanId == s.loan.id }, toCollateral) { manage = s.loan.id }
+            else ClosedCard(s, pays) { open.add(s.loan.id) }
+            Gap(10)
+        }
     }
     val events = v.sums.flatMap { Calc.profitEvents(it.loan, pays) }
     if (events.isNotEmpty()) {
@@ -233,6 +246,29 @@ private fun LoanCard(s: Calc.LoanSummary, no: Int, colls: List<Collateral>, toCo
                 Txt(t("ตารางงวด ›", "Schedule ›"), 13, true, P.green, Modifier.clickable { Nav.push(Screen.Schedule(l.id)) }.padding(vertical = 6.dp))
                 Spacer(Modifier.weight(1f))
                 Txt(t("จัดการ ›", "Manage ›"), 13, true, P.green, Modifier.clickable { onManage() }.padding(vertical = 6.dp))
+            }
+        }
+    }
+}
+
+/** การ์ดย่อของสัญญาที่ปิดแล้ว แตะเพื่อขยายเป็นการ์ดเต็ม */
+@Composable
+private fun ClosedCard(s: Calc.LoanSummary, pays: List<Payment>, onOpen: () -> Unit) {
+    val l = s.loan
+    val (st, sc) = loanStatus(s)
+    val endDay = if (l.isClosed) l.closedDay else pays.filter { it.loanId == l.id && !it.voided }.maxOfOrNull { Calc.dayOf(it.at) } ?: l.startDay
+    val pr = Calc.profitOfLoan(l, pays)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(18.dp)).background(Color(0xFFFAFBFA)).border(1.dp, Line, RoundedCornerShape(18.dp)).clickable { onOpen() }) {
+        Box(Modifier.width(6.dp).fillMaxHeight().background(P.grey))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(t("สัญญาที่ ${loanNo(l)}", "Loan ${loanNo(l)}"), 16, true, P.text2, Modifier.weight(1f), maxLines = 1); SoftPill(st, if (l.closeMode == 1 && l.isClosed) P.orange else sc)
+            }
+            Txt(t("เริ่ม ", "start ") + Fmt.date(l.startDay) + t("  ·  ปิด ", "  ·  closed ") + Fmt.date(endDay), 13, false, P.text2, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(t("ต้น ฿", "฿") + money0(l.principal) + t(" · ได้รับ ฿", " · got ฿") + money0(s.received + s.penaltyReceived) + t(" · กำไร ", " · profit ") + signed(pr),
+                    13, false, P.text2, Modifier.weight(1f), maxLines = 1)
+                Txt("›", 18, true, P.text2)
             }
         }
     }
@@ -335,7 +371,7 @@ private fun TabHistory(d: Debtor, v: Store.DebtorView) {
 }
 
 @Composable
-private fun TabInfo(d: Debtor, v: Store.DebtorView) {
+private fun TabInfo(d: Debtor) {
     SecHead(t("ข้อมูลส่วนตัว", "Personal info"), t("แก้ไข", "Edit"), P.green) { Nav.push(Screen.DebtorForm(d.id)) }
     Column(Modifier.card(16.dp)) {
         InfoRow(t("เบอร์โทร", "Phone"), d.phone.ifBlank { "-" }, first = true)
@@ -346,23 +382,13 @@ private fun TabInfo(d: Debtor, v: Store.DebtorView) {
         InfoRow(t("ติดต่อฉุกเฉิน", "Emergency"), d.emergency.ifBlank { "-" })
         if (d.note.isNotBlank()) InfoRow(t("หมายเหตุ", "Notes"), d.note)
     }
-    Gap(12)
-    val principal = v.sums.fold(Calc.ZERO) { a, s -> a + Calc.r2(s.loan.principal) }
-    SecHead(t("สรุปยอด", "Balance"))
-    Column(Modifier.card(16.dp)) {
-        InfoRow(t("ปล่อยทั้งหมด (ต้น)", "Principal lent"), "฿ " + Fmt.money(principal), first = true)
-        InfoRow(t("ยังไม่ได้รับ", "Outstanding"), "฿ " + Fmt.money(v.outstanding))
-        InfoRow(t("เกินกำหนด", "Overdue"), "฿ " + Fmt.money(v.overdue), if (v.overdue.signum() > 0) P.red else P.text)
-        InfoRow(t("ครบกำหนดถัดไป", "Next due"), v.nextDue?.let { Fmt.date(it) } ?: "-")
-        InfoRow(t("ความเสี่ยง", "Risk"), Fmt.riskName(v.risk), when (v.risk) { 0 -> P.green; 1 -> P.orange; else -> P.red })
-    }
 }
 
 @Composable
 private fun TabCollateral(d: Debtor, v: Store.DebtorView) {
     val all = Store.collaterals.filter { it.debtorId == d.id }
     val liveIds = v.sums.map { it.loan.id }.toSet()
-    v.sums.sortedWith(compareBy<Calc.LoanSummary>({ it.closed }, { it.loan.startDay })).forEach { s ->
+    v.sums.sortedWith(compareBy<Calc.LoanSummary> { it.closed }.thenByDescending { it.loan.startDay }).forEach { s ->
         val l = s.loan
         val (_, sc) = loanStatus(s)
         val c = if (s.closed) P.grey else sc

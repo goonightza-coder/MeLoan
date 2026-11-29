@@ -180,18 +180,14 @@ fun statusOf(v: Store.DebtorView): Pair<String, Color> {
 @Composable
 fun DebtorsScreen(pick: Boolean) {
     var q by remember { mutableStateOf("") }
-    var f by remember { mutableStateOf(0) }
     var sort by remember { mutableStateOf(0) }   // 0 กำไรมากสุด 1 คงค้างมากสุด 2 ชื่อ
     val all = Store.views()
-    val nOver = all.count { it.overdue.signum() > 0 }; val nPaid = all.count { it.allPaid }
-    val filtered = all.filter { v ->
-        (q.isBlank() || v.debtor.name.contains(q, true) || v.debtor.phone.contains(q)) &&
-            when (f) { 1 -> v.overdue.signum() > 0; 2 -> v.allPaid; else -> true }
-    }
+    val filtered = all.filter { v -> q.isBlank() || v.debtor.name.contains(q, true) || v.debtor.phone.contains(q) }
     val profits = filtered.associate { it.debtor.id to it.profit }
+    val lateInt = filtered.associate { v -> v.debtor.id to v.sums.fold(Calc.ZERO) { a, s -> a + Calc.overdueInterest(s) } }
     val list = when (sort) {
         0 -> filtered.sortedByDescending { profits[it.debtor.id] ?: Calc.ZERO }
-        1 -> filtered.sortedByDescending { it.outstanding }
+        1 -> filtered.sortedByDescending { lateInt[it.debtor.id] ?: Calc.ZERO }
         else -> filtered.sortedBy { it.debtor.name }
     }
     val sumProfit = all.fold(Calc.ZERO) { a, v -> a + v.profit }
@@ -201,9 +197,8 @@ fun DebtorsScreen(pick: Boolean) {
             t("กำไรที่ได้รวม", "Total profit"), "+฿ " + Fmt.money(sumProfit), P.green) }),
         fab = if (pick) null else ({ Nav.push(Screen.DebtorForm(null)) })) {
         Field(t("ค้นหาชื่อหรือเบอร์", "Search name or phone"), q, { q = it })
-        Chips(listOf(t("ทั้งหมด (${all.size})", "All (${all.size})"), t("ค้างชำระ ($nOver)", "Overdue ($nOver)"), t("จ่ายครบ ($nPaid)", "Paid off ($nPaid)")), f) { f = it }
         if (!pick) {
-            val sorts = listOf(t("เรียง: กำไรมากสุด", "Sort: profit"), t("เรียง: คงค้างมากสุด", "Sort: outstanding"), t("เรียง: ชื่อ", "Sort: name"))
+            val sorts = listOf(t("เรียง: กำไรมากสุด", "Sort: profit"), t("เรียง: ดอกค้างมากสุด", "Sort: overdue interest"), t("เรียง: ชื่อ", "Sort: name"))
             Txt(sorts[sort] + "  ›", 13, true, P.green, Modifier.clickable { sort = (sort + 1) % 3 }.padding(bottom = 8.dp))
         }
         if (list.isEmpty()) Txt(t("ยังไม่มีรายชื่อ กด + เพื่อเพิ่ม", "No debtors yet, tap + to add"), 15, false, P.text2, Modifier.padding(24.dp).fillMaxWidth(), TextAlign.Center)
@@ -224,16 +219,18 @@ fun DebtorsScreen(pick: Boolean) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
                 FixedFont {
                     Column {
-                        val wd = listOf(3.0f, 2.2f, 2.0f, 1.7f)
-                        GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("คงค้าง", "Left"), t("กำไร", "Profit")), wd, 2)
+                        val wd = listOf(3.0f, 1.1f, 2.0f, 1.8f, 1.8f)
+                        GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สัญญา", "Loans"), t("ต้น", "Principal"), t("คงค้าง", "Late int."), t("กำไร", "Profit")), wd, 2)
                         list.forEachIndexed { k, v ->
-                            val (txt, col) = statusOf(v)
-                            val c = if (v.allPaid) P.grey else col
+                            val late = lateInt[v.debtor.id] ?: Calc.ZERO
+                            val prin = v.sums.fold(Calc.ZERO) { a, s -> a + Calc.r2(s.loan.principal) }
+                            val pr = profits[v.debtor.id] ?: Calc.ZERO
                             GridRow(k % 2 == 1, wd, 2, listOf(
                                 { Txt(shortName(v.debtor.name), 12, true, maxLines = 1) },
-                                { GridPill(txt, c) },
-                                { Txt(money0(v.outstanding), 12, true, if (v.overdue.signum() > 0) P.red else P.text, maxLines = 1) },
-                                { Txt(if (v.hasLoans) "+" + money0(profits[v.debtor.id] ?: Calc.ZERO) else "-", 12, true, P.green, maxLines = 1) }
+                                { Txt("${v.sums.size}", 12, false, modifier = Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1) },
+                                { Txt(money0(prin), 12, false, maxLines = 1) },
+                                { Txt(if (late.signum() > 0) money0(late) else "-", 12, true, if (late.signum() > 0) P.red else P.text2, maxLines = 1) },
+                                { Txt(if (!v.hasLoans) "-" else (if (pr.signum() < 0) "-" else "+") + money0(pr.abs()), 12, true, if (pr.signum() < 0) P.red else P.green, maxLines = 1) }
                             )) { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
                         }
                     }

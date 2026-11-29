@@ -1,6 +1,11 @@
 package com.meloan.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,30 +79,84 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
             }, Modifier.fillMaxWidth(), enabled = valid && !saved)
         }
     }) {
-        Txt(t("ลูกหนี้: ", "Debtor: ") + (d?.name ?: "-"), 16, true); Gap(10)
-        Field(t("เงินต้น (บาท)", "Principal (THB)"), principal, { principal = it }, KeyboardType.Decimal)
-        WalletPicker(t("จ่ายเงินออกจากกระเป๋า", "Pay out from wallet"), wallet) { wallet = it }
-        Txt(t("ความถี่การชำระ", "Frequency"), 13, false, P.text2); Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly"), t("รายวัน", "Daily")), freq) { freq = it }
-        Field(t("อัตราดอกเบี้ย (% ต่อเดือน)", "Interest rate (% per month)"), rate, { rate = it }, KeyboardType.Decimal)
-        if (r != null && r.signum() >= 0) {
-            val pr = Calc.periodRate(r, freq).stripTrailingZeros().toPlainString()
-            Txt(when (freq) { 2 -> t("= $pr% ต่อวัน (1 เดือน = 30 วัน)", "= $pr% per day (1 month = 30 days)"); 1 -> t("= $pr% ต่อสัปดาห์", "= $pr% per week")
-                else -> t("= ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% ต่อปี", "= ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% per year") }, 13, true, P.green, Modifier.padding(bottom = 8.dp))
+        FixedFont { Column {
+        // ลูกหนี้
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (d != null) Avatar(d.photo, d.name, 36); Spacer(Modifier.width(10.dp))
+            Txt(d?.let { shortName(it.name) } ?: "-", 17, true, modifier = Modifier.weight(1f), maxLines = 1)
+            if (old == null) Txt(t("เปลี่ยน", "Change"), 14, true, P.green, Modifier.clickable { Nav.replace(Screen.Debtors(true)) }.padding(6.dp))
         }
-        Txt(t("รูปแบบดอกเบี้ย", "Interest type"), 13, false, P.text2); Chips(methodOrder.map { Fmt.method(it) }, methodOrder.indexOf(method)) { method = methodOrder[it] }
-        if (method == 2) {
-            Txt(t("การหักดอกเบี้ย", "Interest deduction"), 13, false, P.text2)
-            Chips(listOf(t("หักดอกงวดแรกเลย", "Deduct first interest upfront"), t("ไม่หัก (จ่ายตามงวด)", "No deduction")), if (upfront) 0 else 1) { upfront = it == 0 }
-            Txt(t("จำนวนงวด", "Installments"), 13, false, P.text2)
-            Chips(listOf(t("กำหนดจำนวนงวด", "Fixed number"), t("ไม่กำหนดงวด", "Open-ended")), if (openEnded) 1 else 0) { openEnded = it == 1 }
-            Txt(if (openEnded) t("จ่ายแต่ดอกไปเรื่อยๆ จนกว่าจะคืนต้น (คืนต้นกี่ครั้งก็ได้ ดอกงวดถัดไปคิดจากต้นที่เหลือ)", "Interest keeps coming each period until the principal is returned (partial returns allowed)")
-                else t("จ่ายแต่ดอกทุกงวด แล้วคืนเงินต้นทั้งก้อนในงวดสุดท้าย (จำนวนงวด = ระยะเวลาสูงสุดที่ตกลงกัน)", "Pay interest each period; the whole principal is due in the last installment"), 12, false, P.text2)
-            Gap(6)
+        // 1 ยอดเงิน
+        FormStep(t("1  ยอดเงิน", "1  Amount")) {
+            DateField(t("วันที่ปล่อย", "Loan date"), start, { start = it })
+            Field(t("เงินต้น (บาท)", "Principal (THB)"), principal, { principal = it }, KeyboardType.Decimal)
+            WalletPicker(t("จ่ายเงินออกจากกระเป๋า", "Pay out from wallet"), wallet) { wallet = it }
         }
-        if (!open) Field(t("จำนวนงวด", "Installments"), periods, { periods = it.filter { c -> c.isDigit() } }, KeyboardType.Number)
-        DateField(t("วันเริ่มสัญญา", "Start date"), start, { start = it })
-        Field(t("ค่าธรรมเนียม (บาท, บวกในงวดที่ 1)", "Fee (THB, added to installment 1)"), fee, { fee = it }, KeyboardType.Decimal)
-        Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
+        // 2 ดอกเบี้ย
+        FormStep(t("2  ดอกเบี้ย", "2  Interest")) {
+            Txt(t("จ่ายทุก", "Pay every"), 13, false, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
+            SegBar(listOf(t("เดือน", "Month"), t("สัปดาห์", "Week"), t("วัน", "Day")), freq) { freq = it }
+            Gap(10)
+            Field(t("อัตราดอกเบี้ย (% ต่อเดือน)", "Interest rate (% per month)"), rate, { rate = it }, KeyboardType.Decimal)
+            if (r != null && r.signum() >= 0) {
+                val pr = Calc.periodRate(r, freq).stripTrailingZeros().toPlainString()
+                val yr = r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()
+                val per = draft?.let { if (it.openEnded) Calc.periodInterest(it) else preview?.maxOfOrNull { i -> i.interest } }
+                Txt(when (freq) { 2 -> t("เท่ากับ $pr% ต่อวัน", "= $pr% per day"); 1 -> t("เท่ากับ $pr% ต่อสัปดาห์", "= $pr% per week"); else -> t("เท่ากับ $yr% ต่อปี", "= $yr% per year") } +
+                    (per?.let { t(" · ดอก ฿ ${Fmt.money(it)} ต่องวด", " · ฿ ${Fmt.money(it)} per period") } ?: ""), 13, true, P.green, Modifier.padding(start = 4.dp))
+            }
+        }
+        // 3 รูปแบบ
+        Txt(t("3  รูปแบบดอกเบี้ย", "3  Interest type"), 14, true, P.text2, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp))
+        methodOrder.forEach { m ->
+            MethodOption(Fmt.method(m), when (m) { 2 -> t("จ่ายดอกทุกงวด คืนต้นก้อนเดียวตอนจบ", "Interest each period, principal at the end"); 0 -> t("ดอกเท่ากันทุกงวด คิดจากต้นเดิม", "Same interest every period on the original principal")
+                else -> t("ดอกลดลงตามต้นที่เหลือ", "Interest falls as principal is repaid") }, method == m) { method = m }
+            Gap(8)
+        }
+        Gap(8)
+        // 4 จำนวนงวด
+        FormStep(t("4  จำนวนงวด", "4  Installments")) {
+            if (method == 2) {
+                SegBar(listOf(t("กำหนดจำนวนงวด", "Fixed"), t("ไม่กำหนดงวด", "Open-ended")), if (openEnded) 1 else 0) { openEnded = it == 1 }
+                Gap(10)
+            }
+            if (open) Txt(t("จ่ายแต่ดอกไปเรื่อยๆ จนกว่าจะคืนต้น คืนต้นกี่ครั้งก็ได้ ดอกงวดถัดไปคิดจากต้นที่เหลือ", "Interest each period until the principal is returned (partial returns allowed)"), 13, false, P.text2)
+            else Stepper(n ?: 0, { periods = it.coerceIn(1, 360).toString() }) { periods = it }
+        }
+        // 5 อื่นๆ
+        FormStep(t("5  อื่นๆ", "5  Other")) {
+            if (method == 2) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Txt(t("หักดอกงวดแรกเลย", "Deduct first interest upfront"), 15, true)
+                        Txt(t("หักดอกงวดแรกจากเงินที่ให้ยืม", "Taken out of the amount lent"), 12, false, P.text2)
+                    }
+                    androidx.compose.material3.Switch(checked = upfront, onCheckedChange = { upfront = it },
+                        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = P.green, checkedThumbColor = Color.White))
+                }
+                Gap(8)
+            }
+            Field(t("ค่าธรรมเนียม (บาท, บวกในงวดที่ 1)", "Fee (THB, added to installment 1)"), fee, { fee = it }, KeyboardType.Decimal)
+            Field(t("หมายเหตุ (ไม่บังคับ)", "Notes (optional)"), note, { note = it }, singleLine = false)
+        }
+
+        // สรุปก่อนบันทึก
+        if (draft != null && preview != null) {
+            Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(P.light).border(1.dp, P.green, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(16.dp)) {
+                Txt(t("สรุปก่อนบันทึก", "Summary"), 15, true, P.dark); Gap(6)
+                SumLine(t("เงินที่ลูกหนี้ได้รับจริง", "Net paid out"), "฿ " + Fmt.money(Calc.netDisbursed(draft)))
+                SumLine(t("ดอกเบี้ยต่องวด", "Interest per period"), "฿ " + Fmt.money(if (draft.openEnded) Calc.periodInterest(draft) else preview.maxOf { it.interest }))
+                if (draft.openEnded) {
+                    SumLine(t("ครบกำหนดงวดแรก", "First due"), Fmt.date(Calc.dueDay(draft, 1)))
+                    SumLine(t("คืนต้น", "Principal"), t("เมื่อไหร่ก็ได้", "any time"))
+                } else {
+                    SumLine(t("งวดแรก · งวดสุดท้าย", "First · last due"), Fmt.date(preview.first().due) + " · " + Fmt.date(preview.last().due))
+                    SumLine(t("ดอกเบี้ยรวม", "Total interest"), "฿ " + Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.interest } + Calc.upfrontInterest(draft)))
+                    SumLine(t("ยอดรวมที่จะได้คืน", "Total receivable"), "฿ " + Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.amount }), true)
+                }
+            }
+            Gap(10)
+        }
 
         val capNow = Calc.capitalTotal(Store.capital.toList(), Store.expenses.toList())
         if (Store.capital.isNotEmpty() && p != null) {
@@ -109,26 +168,66 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
         if (r != null && r.multiply(java.math.BigDecimal(12)) > Calc.LEGAL_ANNUAL_CAP) {
             Txt(t("เตือน: อัตรานี้เทียบเป็น ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% ต่อปี สูงกว่าเพดาน 15% ต่อปีที่กฎหมายกำหนดไว้ทั่วไปสำหรับผู้ให้กู้ที่ไม่ใช่สถาบันการเงิน ดอกเบี้ยส่วนที่เกินอาจเรียกคืนไม่ได้ ควรปรึกษาผู้เชี่ยวชาญด้านกฎหมายก่อน (แอปไม่ได้ห้ามการบันทึก)",
                 "Warning: this equals ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% per year, above the 15% yearly cap that generally applies to non-financial-institution lenders in Thailand. Excess interest may be unenforceable; consult a lawyer. The app does not block saving."),
-                13, true, P.orange, Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Color(0xFFFFF3E0)).padding(12.dp))
+                12, false, P.orange, Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Color(0xFFFFF3E0)).padding(12.dp))
             Gap(10)
         }
-        if (preview != null) {
-            Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(P.light).padding(14.dp)) {
-                Txt(t("ระบบคำนวณให้อัตโนมัติ", "Calculated"), 15, true, P.dark)
-                if (draft != null && draft.openEnded) {
-                    KV(t("ดอกเบี้ยทุกงวด", "Interest each period"), Fmt.money(Calc.periodInterest(draft)))
-                    KV(t("ครบกำหนดงวดแรก", "First due date"), Fmt.date(Calc.dueDay(draft, 1)))
-                    if (draft.upfront) { KV(t("หักดอกล่วงหน้า", "Interest deducted"), Fmt.money(Calc.upfrontInterest(draft))); KV(t("ยอดที่ลูกหนี้ได้รับจริง", "Net paid out"), Fmt.money(Calc.netDisbursed(draft))) }
-                    Txt(t("คืนต้นเมื่อไหร่ก็ได้ ตอนรับเงินกด \"คืนต้น\" ในหน้าตารางชำระ", "Return principal any time from the schedule screen"), 12, false, P.text2)
-                } else {
-                KV(t("ยอดต่องวด (งวดที่ 1)", "Installment 1"), Fmt.money(preview.first().amount))
-                if (draft != null && draft.method == 2 && draft.upfront) { KV(t("หักดอกล่วงหน้า", "Interest deducted"), Fmt.money(Calc.upfrontInterest(draft))); KV(t("ยอดที่ลูกหนี้ได้รับจริง", "Net paid out"), Fmt.money(Calc.netDisbursed(draft))) }
-                KV(t("ดอกเบี้ยรวม", "Total interest"), Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.interest }))
-                KV(t("ครบกำหนดงวดสุดท้าย", "Last due date"), Fmt.date(preview.last().due))
-                KV(t("ยอดที่ต้องได้รับทั้งหมด", "Total receivable"), Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.amount }), P.dark)
-                }
-            }
+        } }
+    }
+}
+
+@Composable
+private fun FormStep(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Txt(title, 14, true, P.text2, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp))
+    Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(Color.White).padding(14.dp), content = content)
+    Gap(12)
+}
+
+/** แถบเลือกแบบแบ่งช่องเท่ากัน */
+@Composable
+fun SegBar(opts: List<String>, sel: Int, onSel: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(Color(0xFFE6ECE8)).padding(4.dp)) {
+        opts.forEachIndexed { i, o ->
+            Box(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(if (i == sel) P.green else Color.Transparent).clickable { onSel(i) }.padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center) { Txt(o, 14, true, if (i == sel) Color.White else P.text2, maxLines = 1) }
         }
+    }
+}
+
+@Composable
+private fun MethodOption(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
+    val sh = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    Row(Modifier.fillMaxWidth().clip(sh).background(if (on) P.light else Color.White).border(if (on) 1.5.dp else 1.dp, if (on) P.green else P.line, sh)
+        .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(20.dp).clip(CircleShape).border(2.dp, if (on) P.green else P.grey, CircleShape), contentAlignment = Alignment.Center) {
+            if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(P.green))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Txt(title, 15, true, if (on) P.dark else P.text, maxLines = 1)
+            Txt(sub, 12, false, P.text2, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun Stepper(value: Int, onStep: (Int) -> Unit, onType: (String) -> Unit) {
+    val sh = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clip(sh).border(1.dp, P.line, sh).clickable { onStep(value - 1) }, contentAlignment = Alignment.Center) { Txt("-", 22, true, P.green) }
+        androidx.compose.material3.OutlinedTextField(value = if (value == 0) "" else "$value", onValueChange = { onType(it.filter { c -> c.isDigit() }.take(3)) },
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp), singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, textAlign = TextAlign.Center),
+            suffix = { Txt(t("งวด", "inst."), 15, false, P.text2) },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number))
+        Box(Modifier.size(48.dp).clip(sh).border(1.dp, P.line, sh).clickable { onStep(value + 1) }, contentAlignment = Alignment.Center) { Txt("+", 22, true, P.green) }
+    }
+}
+
+@Composable
+private fun SumLine(label: String, value: String, bold: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(label, 13, false, P.text2, Modifier.weight(1f), maxLines = 1)
+        Txt(value, if (bold) 16 else 14, true, if (bold) P.dark else P.text, maxLines = 1)
     }
 }
 

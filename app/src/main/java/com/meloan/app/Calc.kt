@@ -231,6 +231,11 @@ object Calc {
     fun summary(l: Loan, pays: List<Payment>, today: Long = today()) =
         LoanSummary(l, states(l, pays, today), if (l.openEnded) (if (l.isClosed) ZERO else openLeft(l, pays)) else null)
 
+    /** ดอกเบี้ยที่ค้าง = ส่วนดอกของงวดที่เลยกำหนดแล้วยังไม่ได้จ่าย (ไม่รวมเงินต้นและค่าปรับ) */
+    fun overdueInterest(s: LoanSummary): BigDecimal = s.states.filter { it.kind == 3 && it.inst.amount.signum() > 0 }.fold(ZERO) { a, st ->
+        a + r2(st.unpaid.multiply(st.inst.interest, MC).divide(st.inst.amount, MC))
+    }
+
     // ---------------------------------------------------------------- ปิดสัญญา / ยกเลิก
     fun hasLivePayments(l: Loan, pays: List<Payment>): Boolean = pays.any { it.loanId == l.id && !it.voided }
 
