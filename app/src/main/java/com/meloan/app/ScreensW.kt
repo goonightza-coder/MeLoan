@@ -57,7 +57,6 @@ fun HomeWalletStrip() {
                 Txt("฿" + Fmt.money(bal[w.id] ?: Calc.ZERO), 13, true, maxLines = 1)
             }
         }
-        Txt(t("จัดการ ›", "Manage ›"), 13, true, P.green, Modifier.clickable { Nav.push(Screen.Wallets) }.padding(8.dp), maxLines = 1)
     }
 }
 
@@ -220,4 +219,77 @@ fun WalletDetailScreen(id: String) {
     }
     voidId?.let { vid -> Confirm(t("ยกเลิกการโอนนี้?", "Void this transfer?"), t("ยอดในกระเป๋าจะกลับเป็นเหมือนก่อนโอน", "Balances go back to before the transfer."),
         t("ยกเลิกการโอน", "Void"), { Store.voidTransfer(vid); voidId = null }, { voidId = null }) }
+}
+
+// ================================================================ รับเงินยอดค้าง (ทยอยจ่ายได้ ตัดงวดที่ค้างนานสุดก่อน)
+@Composable
+fun ReceiveDueScreen(loanId: String) {
+    val loan = Store.loan(loanId); val debtor = loan?.let { Store.debtor(it.debtorId) }
+    if (loan == null || debtor == null) { Page(t("รับเงิน", "Receive")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
+    var payDay by remember { mutableStateOf(Calc.today()) }
+    val states = Calc.states(loan, Store.payments.toList(), payDay).filter { !it.isPaid }
+    // งวดที่ถึงกำหนดแล้ว ถ้าไม่มีให้ใช้งวดถัดไป (จ่ายล่วงหน้า)
+    val targets = states.filter { it.inst.due <= payDay }.ifEmpty { states.take(1) }
+    val dueNow = targets.fold(Calc.ZERO) { a, s -> a + s.unpaid + s.penaltyDue }
+    var amountText by remember(payDay) { mutableStateOf(dueNow.toPlainString()) }
+    var channel by remember { mutableStateOf(0) }
+    var wallet by remember { mutableStateOf(walletForChannel(0, defaultWallet())) }
+    var note by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
+    val channels = listOf(t("เงินสด", "Cash"), t("โอนเงิน", "Transfer"), t("พร้อมเพย์", "PromptPay"), t("อื่นๆ", "Other"))
+    val amt = Calc.parseMoney(amountText)
+    // แบ่งเงินลงแต่ละงวด เรียงจากงวดที่ครบก่อน
+    fun allocate(total: BigDecimal): List<Pair<Calc.InstState, BigDecimal>> {
+        var left = total; val out = ArrayList<Pair<Calc.InstState, BigDecimal>>()
+        for (s in targets) { if (left.signum() <= 0) break; val part = left.min(s.unpaid + s.penaltyDue); if (part.signum() > 0) { out.add(s to part); left -= part } }
+        return out
+    }
+    Page(t("รับเงิน", "Receive payment"), bottom = {
+        Box(Modifier.padding(12.dp)) {
+            PBtn(t("บันทึกรับเงิน และออกใบเสร็จ", "Save and issue receipt"), {
+                if (done) return@PBtn
+                when {
+                    amt == null || amt.signum() <= 0 -> toast(t("ใส่จำนวนเงินให้ถูกต้อง", "Enter a valid amount"))
+                    amt > dueNow -> toast(t("เกินยอดที่ต้องชำระ (${Fmt.money(dueNow)})", "More than the amount due (${Fmt.money(dueNow)})"))
+                    payDay > Calc.today() -> toast(t("วันที่รับเงินอยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
+                    else -> {
+                        done = true
+                        val at = LocalDate.ofEpochDay(payDay).atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val saved = allocate(amt).map { (s, part) ->
+                            Payment(Store.id(), loan.id, s.inst.no, part, part.min(s.penaltyDue), at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo(payDay), wallet = wallet)
+                                .also { Store.addPayment(it) }
+                        }
+                        if (saved.size > 1) toast(t("บันทึกรับเงิน ${saved.size} งวด", "Recorded ${saved.size} installments"))
+                        Nav.replace(Screen.Receipt(saved.last().id))
+                    }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !done)
+        }
+    }) {
+        Column(Modifier.card()) {
+            Txt(debtor.name, 16, true); Gap(4)
+            targets.forEach { s ->
+                val lab = t("งวด ${s.inst.no}", "Inst. ${s.inst.no}") + when (s.kind) { 3 -> t(" (เกิน ${s.daysOverdue} วัน)", " (${s.daysOverdue}d late)"); 2 -> t(" (ครบวันนี้)", " (today)"); else -> t(" (ล่วงหน้า)", " (early)") }
+                KV(lab, Fmt.money(s.unpaid + s.penaltyDue), bold = false)
+            }
+            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(Color(0xFFE8EEEA)))
+            KV(t("ยอดที่ต้องชำระรวม", "Total due"), Fmt.money(dueNow), if (targets.any { it.kind == 3 }) P.red else P.green)
+        }
+        Gap(12)
+        DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it })
+        Field(t("จำนวนเงินที่รับ (บาท)", "Amount received (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
+        Txt(t("จ่ายทีละส่วนได้ ระบบตัดงวดที่ค้างนานสุดก่อน", "Partial payments OK; oldest installment is paid first"), 12, false, P.text2)
+        if (amt != null && amt.signum() > 0 && amt <= dueNow) {
+            Gap(8)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(P.light).padding(14.dp)) {
+                Txt(t("หลังรับครั้งนี้", "After this payment"), 12, false, P.text2)
+                Txt(t("ค้างเหลือ ฿ ", "Left ฿ ") + Fmt.money(dueNow - amt), 18, true, P.dark)
+                Txt(allocate(amt).joinToString(" · ") { (s, p) -> t("งวด ${s.inst.no}", "#${s.inst.no}") + " " + Fmt.money(p) }, 12, false, P.text2)
+            }
+        }
+        Gap(10)
+        Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
+        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet) { wallet = it }
+        Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
+    }
 }

@@ -95,6 +95,7 @@ fun Root() {
         is Screen.History -> HistoryScreen()
         is Screen.ReturnPrincipal -> ReturnPrincipalScreen(s.loanId)
         is Screen.Expenses -> ExpensesScreen()
+        is Screen.ReceiveDue -> ReceiveDueScreen(s.loanId)
         is Screen.Wallets -> WalletsScreen()
         is Screen.WalletForm -> WalletFormScreen(s.id)
         is Screen.WalletTransfer -> WalletTransferScreen()

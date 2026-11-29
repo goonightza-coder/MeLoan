@@ -60,46 +60,53 @@ fun HomeScreen() {
     var menu by remember { mutableStateOf(false) }
     val now = LocalDate.now()
     val monthLabel = monthName(now.monthValue) + " " + (if (App.prefs.lang.value == "en") now.year else now.year + 543)
-    Page(t("หน้าหลัก", "Home"), back = false, nav = 0, fab = { menu = true }, fabSpace = false) {
-        // ---- เงินรวมคงเหลือ
+    Page(t("หน้าหลัก", "Home"), back = false, nav = 0, fab = { menu = true }, fabSpace = false, scroll = false) {
+      FixedFont {
+       // พอดีหน้าเดียว: การ์ดแต่ละใบยืดตามความสูงจอ (weight) ไม่ต้องเลื่อน
+       Column(Modifier.fillMaxSize().padding(bottom = 4.dp)) {
         val capLeft = Calc.available(Calc.capitalTotal(capList, exps), st.principalLeft)
         val profLeft = Calc.profitRemaining(loans, pays, capList, exps)
         val soft = Color(0xFFBFE8D0); val line = Color(0xFF3F8F69)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.dark).clickable { Nav.push(Screen.Capital) }.padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1.35f).clip(RoundedCornerShape(20.dp)).background(P.dark).clickable { Nav.push(Screen.Capital) }.padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceEvenly) {
             if (capList.isEmpty() && profLeft.signum() == 0) {
                 Txt(t("ยังไม่ได้ตั้งเงินทุน: แตะเพื่อใส่เงินทุนสำหรับปล่อย", "No capital yet: tap to add"), 15, true, Color.White)
             } else {
-                Txt(t("เงินรวมคงเหลือ", "Total funds left"), 13, false, soft)
-                Txt("฿ " + Fmt.money(capLeft + profLeft), 30, true, Color.White, maxLines = 1)
-                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(line))
+                Column {
+                    Txt(t("เงินรวมคงเหลือ", "Total funds left"), 13, false, soft)
+                    Txt("฿ " + Fmt.money(capLeft + profLeft), 30, true, Color.White, maxLines = 1)
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(line))
                 SplitRow(t("เงินต้นคงเหลือ", "Principal left"), "฿ " + Fmt.money(capLeft), Color.White,
                     t("กำไรคงเหลือ", "Profit left"), "฿ " + Fmt.money(profLeft), Color(0xFFFFE08A), soft, line, compact = true)
             }
         }
-        Gap(6)
+        Gap(8)
+        HomeLabel(t("กระเป๋าเงิน", "Wallets"), t("จัดการ ›", "Manage ›"), P.green) { Nav.push(Screen.Wallets) }
         HomeWalletStrip()
         Gap(8)
-        // ---- ดอกเบี้ยที่ต้องเก็บเดือนนี้
         val mi = Calc.monthInterest(loans, pays)
         HomeLabel(t("ดอกเบี้ยที่ต้องเก็บเดือนนี้", "Interest due this month"), monthLabel)
-        Column(Modifier.softCard().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Column(Modifier.softCard().weight(1.1f).padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceEvenly) {
             Txt("฿ " + Fmt.money(mi.total), 22, true, maxLines = 1)
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0xFFE8EEEA)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE8EEEA)))
             SplitRow(t("เก็บแล้ว", "Collected"), "฿ " + Fmt.money(mi.collected), P.green, t("ยังไม่ได้เก็บ", "Pending"), "฿ " + Fmt.money(mi.pending), P.orange, compact = true)
         }
-        Gap(10)
-        // ---- ต้องเก็บวันนี้ / ค้างชำระ
+        Gap(8)
         HomeLabel(t("ติดตามเงิน", "Collections"))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DueTile(t("ต้องเก็บวันนี้", "Due today"), st.dueTodayCount, st.dueToday, P.blue, Color(0xFFE8F1FC), Modifier.weight(1f))
-            DueTile(t("ค้างชำระ", "Overdue"), st.overdueCount, st.overdue, P.red, Color(0xFFFDECEC), Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DueTile(t("ต้องเก็บวันนี้", "Due today"), st.dueTodayCount, st.dueToday, P.blue, Color(0xFFE8F1FC), Modifier.weight(1f).fillMaxHeight())
+            DueTile(t("ค้างชำระ", "Overdue"), st.overdueCount, st.overdue, P.red, Color(0xFFFDECEC), Modifier.weight(1f).fillMaxHeight())
         }
         Gap(8)
-        // ---- รายจ่ายเดือนนี้ (ป้ายอยู่ในการ์ด ปล่อยฝั่งขวาว่างให้ปุ่ม +)
-        Column(Modifier.softCard().clickable { Nav.push(Screen.Expenses) }.padding(horizontal = 18.dp, vertical = 10.dp)) {
-            Txt(t("รายจ่ายเดือนนี้ · ", "Expenses · ") + monthLabel, 12, false, P.text2, maxLines = 1)
+        HomeLabel(t("รายจ่าย", "Expenses"), monthLabel)
+        // ปล่อยฝั่งขวาว่างให้ปุ่ม +
+        Column(Modifier.softCard().weight(0.75f).clickable { Nav.push(Screen.Expenses) }.padding(horizontal = 18.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
+            Txt(t("รายจ่ายเดือนนี้", "This month"), 12, false, P.text2, maxLines = 1)
             Txt("฿ " + Fmt.money(Calc.expenseSum(Calc.expensesOfMonth(exps, YearMonth.now()))), 20, true, P.red, maxLines = 1)
         }
+       }
+      }
     }
     if (menu) {
         androidx.compose.material3.AlertDialog(onDismissRequest = { menu = false }, title = { androidx.compose.material3.Text(t("เพิ่มรายการ", "Add")) },
@@ -114,16 +121,16 @@ fun HomeScreen() {
 }
 
 @Composable
-private fun HomeLabel(title: String, right: String? = null) {
+private fun HomeLabel(title: String, right: String? = null, rightColor: Color = P.text2, onRight: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(title, 13, true, P.text2, Modifier.weight(1f), maxLines = 1)
-        if (right != null) Txt(right, 13, false, P.text2)
+        if (right != null) Txt(right, 13, onRight != null, rightColor, if (onRight != null) Modifier.clickable { onRight() } else Modifier)
     }
 }
 
 @Composable
 private fun DueTile(label: String, count: Int, amount: BigDecimal, color: Color, bg: Color, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(bg).clickable { Nav.push(Screen.FollowUp) }.padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(bg).clickable { Nav.push(Screen.FollowUp) }.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceEvenly) {
         Txt(label, 13, true, color, maxLines = 1); Gap(4)
         Txt("฿ " + Fmt.money(amount), 19, true, maxLines = 1)
         Txt("$count " + t("ราย", "people"), 12, false, P.text2)
