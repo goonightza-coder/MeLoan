@@ -396,9 +396,13 @@ fun ReceiptScreen(paymentId: String) {
             if (loan != null) KV(t("ยอดค้างคงเหลือของสัญญา", "Contract balance"), Fmt.money(Calc.summary(loan, Store.payments.toList()).outstanding))
             KV(t("ผู้บันทึก", "Recorded by"), p.by)
             if (p.note.isNotBlank()) KV(t("หมายเหตุ", "Notes"), p.note, bold = false)
+            if (p.voided && p.voidAt > 0) {
+                KV(t("ยกเลิกโดย", "Voided by"), p.voidBy + " · " + Fmt.dateTime(p.voidAt), P.red)
+                if (p.voidReason.isNotBlank()) KV(t("เหตุผลที่ยกเลิก", "Void reason"), p.voidReason, P.red, bold = false)
+            }
         }
         if (!p.voided) { Gap(12); PBtn(t("ยกเลิกรายการนี้ (บันทึกผิด)", "Void this payment (entered by mistake)"), { askVoid = true }, Modifier.fillMaxWidth(), P.red, outline = true) }
     }
-    if (askVoid) Confirm(t("ยกเลิกรายการรับเงิน?", "Void this payment?"), t("รายการจะไม่นับในยอด แต่ยังเก็บไว้ในประวัติและ Audit Log ไม่สามารถกู้คืนได้", "It will no longer count, but stays in the history and audit log. This cannot be undone."),
-        t("ยกเลิกรายการ", "Void"), { askVoid = false; Store.voidPayment(p.id) }, { askVoid = false })
+    if (askVoid) ConfirmReason(t("ยกเลิกรายการรับเงิน?", "Void this payment?"), t("รายการจะไม่นับในยอด แต่ยังเก็บไว้ในประวัติการแก้ไข", "It will no longer count, but stays in the audit log."),
+        t("ยกเลิกรายการ", "Void"), { r -> askVoid = false; Store.voidPayment(p.id, r) }, { askVoid = false })
 }

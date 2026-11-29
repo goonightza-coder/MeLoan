@@ -25,7 +25,8 @@ data class Loan(
     val closeMode: Int = 0,
     val closeNote: String = "",
     /** ยกเลิกสัญญา (บันทึกผิด) ไม่นับในยอดใดๆ */
-    val voided: Boolean = false
+    val voided: Boolean = false,
+    val voidBy: String = "", val voidAt: Long = 0L, val voidReason: String = ""
 ) {
     val isClosed: Boolean get() = closedDay >= 0
 }
@@ -38,7 +39,8 @@ data class CapitalEntry(val id: String, val at: Long, val amount: BigDecimal, va
 data class Wallet(val id: String, val name: String, val type: Int, val bank: String, val accNo: String, val createdAt: Long)
 
 /** โอนเงินระหว่างกระเป๋า (ไม่กระทบเงินรวม/ทุน/กำไร)  เพิ่มอย่างเดียว ผิดให้ voided */
-data class Transfer(val id: String, val at: Long, val from: String, val to: String, val amount: BigDecimal, val note: String, val voided: Boolean = false)
+data class Transfer(val id: String, val at: Long, val from: String, val to: String, val amount: BigDecimal, val note: String, val voided: Boolean = false,
+                    val voidBy: String = "", val voidAt: Long = 0L, val voidReason: String = "")
 
 /** รายการรับเงินเป็นแบบ "เพิ่มอย่างเดียว" ไม่เขียนทับ ถ้าผิดให้ voided = true (ไม่นับในยอด) แล้วบันทึกใหม่ */
 data class Payment(
@@ -47,7 +49,9 @@ data class Payment(
     /** true = คืนต้น (สัญญาไม่กำหนดงวด) instNo = 0, amount = ต้นที่คืน */
     val principalPay: Boolean = false,
     /** กระเป๋าที่เงินเข้า ("" = กระเป๋าหลัก) */
-    val wallet: String = ""
+    val wallet: String = "",
+    /** ใครยกเลิก เมื่อไร เพราะอะไร */
+    val voidBy: String = "", val voidAt: Long = 0L, val voidReason: String = ""
 )
 
 /** status: held / returned / seized */
@@ -57,10 +61,18 @@ data class Collateral(
 )
 
 /** รายจ่ายของกิจการ: amount เป็นบวกเสมอ  from: 0 = หักจากกำไร, 1 = หักจากเงินทุน  (เพิ่มอย่างเดียว ถ้าผิดให้ voided = true) */
-data class Expense(val id: String, val at: Long, val amount: BigDecimal, val cat: String, val note: String, val from: Int = 0, val voided: Boolean = false, val wallet: String = "")
+data class Expense(val id: String, val at: Long, val amount: BigDecimal, val cat: String, val note: String, val from: Int = 0, val voided: Boolean = false, val wallet: String = "",
+                   val voidBy: String = "", val voidAt: Long = 0L, val voidReason: String = "")
 
 data class ContactLog(val id: String, val debtorId: String, val at: Long, val kind: String, val note: String)
-data class AuditEntry(val at: Long, val who: String, val action: String)
+/** รายละเอียดในประวัติ: after = null คือค่าเดียว (เช่น ยอด ใบเสร็จ)  after != null คือแก้จาก value เป็น after */
+data class AuditDetail(val label: String, val value: String, val after: String? = null)
+/** ประวัติการแก้ไข  cat = ประเภทข้อมูล (Audit.CATS)  act = add/edit/void/del/restore  ref = รหัสรายการที่เกี่ยวข้อง
+ *  รายการเก่า (ก่อน 2.14) ไม่มี cat/act ใช้ Audit.classify เดาจากข้อความ */
+data class AuditEntry(val at: Long, val who: String, val action: String, val cat: String = "", val act: String = "",
+                      val details: List<AuditDetail> = emptyList(), val ref: String = "")
+/** ถังขยะ: รายการที่ถูกลบ เก็บไว้ตลอด กู้คืนได้  kind = debtor / cat  data = ข้อมูลเดิม (JSON หรือข้อความ) */
+data class TrashItem(val id: String, val kind: String, val at: Long, val who: String, val title: String, val sub: String, val data: String)
 
 object Json {
     private fun bd(o: JSONObject, k: String): BigDecimal = runCatching { BigDecimal(o.optString(k, "0")) }.getOrDefault(BigDecimal.ZERO)
@@ -76,31 +88,31 @@ object Json {
         .put("ratePct", l.ratePct.toPlainString()).put("method", l.method).put("periods", l.periods).put("freq", l.freq)
         .put("startDay", l.startDay).put("fee", l.fee.toPlainString()).put("penaltyPct", l.penaltyPct.toPlainString())
         .put("note", l.note).put("createdAt", l.createdAt).put("upfront", l.upfront).put("openEnded", l.openEnded).put("wallet", l.wallet)
-        .put("closedDay", l.closedDay).put("closeMode", l.closeMode).put("closeNote", l.closeNote).put("voided", l.voided)
+        .put("closedDay", l.closedDay).put("closeMode", l.closeMode).put("closeNote", l.closeNote).put("voided", l.voided).put("voidBy", l.voidBy).put("voidAt", l.voidAt).put("voidReason", l.voidReason)
     fun loanOf(o: JSONObject) = Loan(o.getString("id"), o.getString("debtorId"), bd(o, "principal"), bd(o, "ratePct"),
         o.optInt("method"), o.optInt("periods", 1), o.optInt("freq"), o.optLong("startDay"), bd(o, "fee"), bd(o, "penaltyPct"),
         o.optString("note"), o.optLong("createdAt"), o.optBoolean("upfront", false), o.optBoolean("openEnded", false), o.optString("wallet"),
-        o.optLong("closedDay", -1L), o.optInt("closeMode", 0), o.optString("closeNote"), o.optBoolean("voided", false))
+        o.optLong("closedDay", -1L), o.optInt("closeMode", 0), o.optString("closeNote"), o.optBoolean("voided", false), o.optString("voidBy"), o.optLong("voidAt"), o.optString("voidReason"))
 
     fun capital(c: CapitalEntry) = JSONObject().put("id", c.id).put("at", c.at).put("amount", c.amount.toPlainString()).put("note", c.note).put("kind", c.kind).put("wallet", c.wallet)
     fun capitalOf(o: JSONObject) = CapitalEntry(o.getString("id"), o.optLong("at"), bd(o, "amount"), o.optString("note"), o.optInt("kind", 0), o.optString("wallet"))
 
     fun wallet(w: Wallet) = JSONObject().put("id", w.id).put("name", w.name).put("type", w.type).put("bank", w.bank).put("accNo", w.accNo).put("createdAt", w.createdAt)
     fun walletOf(o: JSONObject) = Wallet(o.getString("id"), o.optString("name"), o.optInt("type"), o.optString("bank"), o.optString("accNo"), o.optLong("createdAt"))
-    fun transfer(x: Transfer) = JSONObject().put("id", x.id).put("at", x.at).put("from", x.from).put("to", x.to).put("amount", x.amount.toPlainString()).put("note", x.note).put("voided", x.voided)
-    fun transferOf(o: JSONObject) = Transfer(o.getString("id"), o.optLong("at"), o.optString("from"), o.optString("to"), bd(o, "amount"), o.optString("note"), o.optBoolean("voided"))
+    fun transfer(x: Transfer) = JSONObject().put("id", x.id).put("at", x.at).put("from", x.from).put("to", x.to).put("amount", x.amount.toPlainString()).put("note", x.note).put("voided", x.voided).put("voidBy", x.voidBy).put("voidAt", x.voidAt).put("voidReason", x.voidReason)
+    fun transferOf(o: JSONObject) = Transfer(o.getString("id"), o.optLong("at"), o.optString("from"), o.optString("to"), bd(o, "amount"), o.optString("note"), o.optBoolean("voided"), o.optString("voidBy"), o.optLong("voidAt"), o.optString("voidReason"))
 
     fun expense(e: Expense) = JSONObject().put("id", e.id).put("at", e.at).put("amount", e.amount.toPlainString()).put("cat", e.cat)
-        .put("note", e.note).put("from", e.from).put("voided", e.voided).put("wallet", e.wallet)
+        .put("note", e.note).put("from", e.from).put("voided", e.voided).put("wallet", e.wallet).put("voidBy", e.voidBy).put("voidAt", e.voidAt).put("voidReason", e.voidReason)
     fun expenseOf(o: JSONObject) = Expense(o.getString("id"), o.optLong("at"), bd(o, "amount"), o.optString("cat"), o.optString("note"),
-        o.optInt("from", 0), o.optBoolean("voided"), o.optString("wallet"))
+        o.optInt("from", 0), o.optBoolean("voided"), o.optString("wallet"), o.optString("voidBy"), o.optLong("voidAt"), o.optString("voidReason"))
 
     fun payment(p: Payment) = JSONObject().put("id", p.id).put("loanId", p.loanId).put("instNo", p.instNo)
         .put("amount", p.amount.toPlainString()).put("penaltyPart", p.penaltyPart.toPlainString()).put("at", p.at)
-        .put("channel", p.channel).put("note", p.note).put("by", p.by).put("receiptNo", p.receiptNo).put("voided", p.voided).put("principalPay", p.principalPay).put("wallet", p.wallet)
+        .put("channel", p.channel).put("note", p.note).put("by", p.by).put("receiptNo", p.receiptNo).put("voided", p.voided).put("principalPay", p.principalPay).put("wallet", p.wallet).put("voidBy", p.voidBy).put("voidAt", p.voidAt).put("voidReason", p.voidReason)
     fun paymentOf(o: JSONObject) = Payment(o.getString("id"), o.getString("loanId"), o.optInt("instNo"), bd(o, "amount"),
         bd(o, "penaltyPart"), o.optLong("at"), o.optString("channel"), o.optString("note"), o.optString("by"),
-        o.optString("receiptNo"), o.optBoolean("voided"), o.optBoolean("principalPay", false), o.optString("wallet"))
+        o.optString("receiptNo"), o.optBoolean("voided"), o.optBoolean("principalPay", false), o.optString("wallet"), o.optString("voidBy"), o.optLong("voidAt"), o.optString("voidReason"))
 
     fun collateral(c: Collateral) = JSONObject().put("id", c.id).put("debtorId", c.debtorId).put("loanId", c.loanId)
         .put("type", c.type).put("desc", c.desc).put("regNo", c.regNo).put("value", c.value.toPlainString())
@@ -115,8 +127,21 @@ object Json {
     fun contact(c: ContactLog) = JSONObject().put("id", c.id).put("debtorId", c.debtorId).put("at", c.at).put("kind", c.kind).put("note", c.note)
     fun contactOf(o: JSONObject) = ContactLog(o.getString("id"), o.optString("debtorId"), o.optLong("at"), o.optString("kind"), o.optString("note"))
 
-    fun audit(a: AuditEntry) = JSONObject().put("at", a.at).put("who", a.who).put("action", a.action)
-    fun auditOf(o: JSONObject) = AuditEntry(o.optLong("at"), o.optString("who"), o.optString("action"))
+    fun audit(a: AuditEntry): JSONObject {
+        val o = JSONObject().put("at", a.at).put("who", a.who).put("action", a.action)
+        if (a.cat.isNotEmpty()) o.put("cat", a.cat)
+        if (a.act.isNotEmpty()) o.put("act", a.act)
+        if (a.ref.isNotEmpty()) o.put("ref", a.ref)
+        if (a.details.isNotEmpty()) o.put("d", JSONArray().also { arr -> a.details.forEach { x -> arr.put(JSONObject().put("l", x.label).put("v", x.value).also { if (x.after != null) it.put("a", x.after) }) } })
+        return o
+    }
+    fun auditOf(o: JSONObject): AuditEntry {
+        val arr = o.optJSONArray("d")
+        val ds = if (arr == null) emptyList() else (0 until arr.length()).map { i -> val x = arr.getJSONObject(i); AuditDetail(x.optString("l"), x.optString("v"), if (x.has("a")) x.optString("a") else null) }
+        return AuditEntry(o.optLong("at"), o.optString("who"), o.optString("action"), o.optString("cat"), o.optString("act"), ds, o.optString("ref"))
+    }
+    fun trash(x: TrashItem) = JSONObject().put("id", x.id).put("kind", x.kind).put("at", x.at).put("who", x.who).put("title", x.title).put("sub", x.sub).put("data", x.data)
+    fun trashOf(o: JSONObject) = TrashItem(o.getString("id"), o.optString("kind"), o.optLong("at"), o.optString("who"), o.optString("title"), o.optString("sub"), o.optString("data"))
 
     fun <T> arr(list: List<T>, f: (T) -> JSONObject): String { val a = JSONArray(); list.forEach { a.put(f(it)) }; return a.toString() }
     fun <T> parse(text: String, f: (JSONObject) -> T): List<T> { val a = JSONArray(text); return (0 until a.length()).map { f(a.getJSONObject(it)) } }

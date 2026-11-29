@@ -52,6 +52,7 @@ object Storage {
         val s = HashSet<String>()
         Store.debtors.forEach { if (it.photo.isNotBlank()) s.add(it.photo) }
         Store.collaterals.forEach { s.addAll(it.photos) }
+        s.addAll(Store.trashPhotos())
         return s
     }
     /** ไฟล์รูปที่มีบนดิสก์แต่ไม่มีรายการอ้างถึง (ไม่ลบเอง) */

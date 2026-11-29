@@ -239,7 +239,7 @@ fun CollateralFormScreen(id: String?, presetDebtor: String?, presetLoan: String?
         if (desc.isBlank()) { toast(t("ใส่รายละเอียดทรัพย์สิน", "Enter a description")); return }
         val c = Collateral(old?.id ?: Store.id(), debtorId, loanId, Fmt.collTypes[type], desc.trim(), reg.trim(), v, listOf("held", "returned", "seized")[status], photos.toList(), old?.createdAt ?: System.currentTimeMillis())
         Store.saveCollateral(c, old == null)
-        removed.forEach { Storage.deleteMedia(it) }
+        // รูปที่เอาออกไม่ลบไฟล์ทิ้ง (เก็บไว้ย้อนดูได้ เจ้าของล้างเองได้ที่ "พื้นที่เก็บข้อมูล")
         Nav.pop()
     }
     Page(if (old == null) t("เพิ่มหลักประกัน", "Add collateral") else t("แก้หลักประกัน", "Edit collateral"), right = t("บันทึก", "Save"), onRight = { save() }) {

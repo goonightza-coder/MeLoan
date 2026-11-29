@@ -27,7 +27,7 @@ object Diag {
         sb.append("Android ${android.os.Build.VERSION.RELEASE} / API ${android.os.Build.VERSION.SDK_INT} · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n")
         sb.append("lang=${App.prefs.lang.value} notifyHour=${App.prefs.notifyHour.value} pin=${App.prefs.hasPin}\n")
         sb.append("records: debtors=${Store.debtors.size} loans=${Store.loans.size} payments=${Store.payments.size} ")
-        sb.append("collaterals=${Store.collaterals.size} contacts=${Store.contacts.size} audit=${Store.audit.size}\n")
+        sb.append("collaterals=${Store.collaterals.size} contacts=${Store.contacts.size} audit=${Store.audit.size} trash=${Store.trash.size}\n")
         sb.append("storage: ${Storage.report()}\n")
         if (counters.isNotEmpty()) { sb.append("--- counters ---\n"); counters.toSortedMap().forEach { (k, v) -> sb.append("$k=${v.get()}\n") } }
         if (notes.isNotEmpty()) { sb.append("--- notes ---\n"); notes.toSortedMap().forEach { (k, v) -> sb.append("$k: $v\n") } }

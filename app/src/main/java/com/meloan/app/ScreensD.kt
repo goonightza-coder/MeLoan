@@ -190,8 +190,14 @@ fun SettingsScreen() {
     Page(t("ตั้งค่า", "Settings"), back = false, nav = 4) {
         ListCard(t("บัญชีและความเป็นส่วนตัว", "Account & privacy")) {
             ListRow(t("ชื่อผู้ใช้และบริษัท", "Username & company"), App.prefs.ownerName.value, first = true) { Nav.push(Screen.Profile) }
-            ListRow(t("ซ่อนหน้าจอ / กันจับภาพ", "Hide screen / block screenshots"), if (App.prefs.secure.value) on else off) { App.prefs.setSecure(!App.prefs.secure.value) }
-            ListRow(t("ชื่อลูกหนี้ในการแจ้งเตือน", "Names in notifications"), if (App.prefs.showNamesInNotice.value) t("แสดง", "Show") else t("ซ่อน", "Hide")) { App.prefs.setShowNames(!App.prefs.showNamesInNotice.value) }
+            ListRow(t("ซ่อนหน้าจอ / กันจับภาพ", "Hide screen / block screenshots"), if (App.prefs.secure.value) on else off) {
+                val v = !App.prefs.secure.value; App.prefs.setSecure(v)
+                Store.logSetting("ตั้งค่า · ซ่อนหน้าจอ / กันจับภาพ", listOf(AuditDetail("ค่า", if (v) "ปิด" else "เปิด", if (v) "เปิด" else "ปิด")))
+            }
+            ListRow(t("ชื่อลูกหนี้ในการแจ้งเตือน", "Names in notifications"), if (App.prefs.showNamesInNotice.value) t("แสดง", "Show") else t("ซ่อน", "Hide")) {
+                val v = !App.prefs.showNamesInNotice.value; App.prefs.setShowNames(v)
+                Store.logSetting("ตั้งค่า · ชื่อลูกหนี้ในการแจ้งเตือน", listOf(AuditDetail("ค่า", if (v) "ซ่อน" else "แสดง", if (v) "แสดง" else "ซ่อน")))
+            }
         }
         ListCard(t("การปล่อยกู้", "Lending")) {
             ListRow(t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst."), first = true) { Nav.push(Screen.LoanDefaults) }
@@ -204,7 +210,8 @@ fun SettingsScreen() {
         ListCard(t("ข้อมูล", "Data")) {
             ListRow(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), if (Store.hasDemo()) t("มีอยู่", "Present") else t("ไม่มี", "None"), first = true) { Nav.push(Screen.DemoData) }
             ListRow(t("พื้นที่เก็บข้อมูล", "Storage")) { Nav.push(Screen.StorageScreen) }
-            ListRow(t("ประวัติการแก้ไข", "Audit log")) { Nav.push(Screen.AuditLog) }
+            ListRow(t("ประวัติการแก้ไข", "Audit log"), "${Store.audit.size}") { Nav.push(Screen.AuditLog) }
+            ListRow(t("ถังขยะ", "Trash"), "${Store.trash.size}") { Nav.push(Screen.Trash) }
         }
         ListCard(t("ทั่วไป", "General")) {
             ListRow(t("ภาษา", "Language"), if (App.prefs.lang.value == "en") "English" else "ไทย", first = true) { App.prefs.setLang(if (App.prefs.lang.value == "en") "th" else "en") }
@@ -220,7 +227,11 @@ fun ProfileScreen() {
     var owner by remember { mutableStateOf(App.prefs.ownerName.value) }
     Page(t("ชื่อผู้ใช้และบริษัท", "Username & company"), bottom = {
         Row(Modifier.fillMaxWidth().padding(12.dp)) {
-            PBtn(t("บันทึก", "Save"), { App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); toast(t("บันทึกแล้ว", "Saved")); Nav.pop() }, Modifier.fillMaxWidth())
+            PBtn(t("บันทึก", "Save"), {
+                val ch = Audit.diff(Triple("ชื่อผู้ใช้", App.prefs.ownerName.value, owner.trim().ifBlank { "เจ้าของ" }), Triple("ชื่อบริษัท", App.prefs.company.value, company.trim()))
+                Store.logSetting("ตั้งค่า · ชื่อผู้ใช้และบริษัท", ch)
+                App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); toast(t("บันทึกแล้ว", "Saved")); Nav.pop()
+            }, Modifier.fillMaxWidth())
         }
     }) {
         Column(Modifier.card()) {
@@ -242,7 +253,13 @@ fun LoanDefaultsScreen() {
         Row(Modifier.fillMaxWidth().padding(12.dp)) {
             PBtn(t("บันทึก", "Save"), {
                 if (rate.toBigDecimalOrNull() == null || (dPeriods.toIntOrNull() ?: 0) !in 1..360) toast(t("ตัวเลขไม่ถูกต้อง", "Invalid number"))
-                else { App.prefs.setDefaults(rate.trim(), "0"); App.prefs.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); toast(t("บันทึกแล้ว", "Saved")); Nav.pop() }
+                else {
+                    val pf = App.prefs; val fq = { f: Int -> Fmt.perPeriod(f) }
+                    Store.logSetting("ตั้งค่า · ค่าตั้งต้นสัญญา", Audit.diff(Triple("ดอกเบี้ย", pf.defaultRate.value + "%", rate.trim() + "%"), Triple("จำนวนงวด", pf.defaultPeriods.value, dPeriods),
+                        Triple("ความถี่", fq(pf.defaultFreq.value), fq(dFreq)), Triple("รูปแบบ", Fmt.method(pf.defaultMethod.value), Fmt.method(dMethod)),
+                        Triple("หักดอกงวดแรก", if (pf.defaultUpfront.value) "ใช่" else "ไม่", if (dUp) "ใช่" else "ไม่")))
+                    pf.setDefaults(rate.trim(), "0"); pf.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); toast(t("บันทึกแล้ว", "Saved")); Nav.pop()
+                }
             }, Modifier.fillMaxWidth())
         }
     }) {
@@ -259,7 +276,7 @@ fun LoanDefaultsScreen() {
         Gap(10)
         Column(Modifier.card()) {
             Txt(t("เวลาแจ้งเตือนประจำวัน", "Daily alert time"), 13, false, P.text2)
-            Chips(hours.map { "%02d:00".format(it) }, hours.indexOf(App.prefs.notifyHour.value).coerceAtLeast(0)) { App.prefs.setNotifyHour(hours[it]) }
+            Chips(hours.map { "%02d:00".format(it) }, hours.indexOf(App.prefs.notifyHour.value).coerceAtLeast(0)) { val o = App.prefs.notifyHour.value; App.prefs.setNotifyHour(hours[it]); Store.logSetting("ตั้งค่า · เวลาแจ้งเตือน", Audit.diff(Triple("เวลา", "%02d:00".format(o), "%02d:00".format(hours[it])))) }
         }
     }
 }
@@ -304,22 +321,11 @@ fun StorageScreen() {
     }
     if (askOrphans) Confirm(t("ลบไฟล์ที่ไม่มีรายการอ้างถึง?", "Delete unreferenced files?"),
         t("พบ ${orphans.size} ไฟล์ (${Storage.fmtSize(orphans.sumOf { it.length() })}) เป็นรูปที่ไม่มีลูกหนี้หรือหลักประกันใดใช้อยู่ ลบแล้วกู้คืนไม่ได้", "${orphans.size} files not used by any record. This cannot be undone."),
-        t("ลบ", "Delete"), { orphans.forEach { runCatching { it.delete() } }; askOrphans = false; tick++ }, { askOrphans = false })
+        t("ลบ", "Delete"), { val n = orphans.size; val sz = orphans.sumOf { it.length() }; orphans.forEach { runCatching { it.delete() } }
+            Store.log("set", "del", "ล้างไฟล์รูปที่ไม่ได้ใช้", listOf(AuditDetail("จำนวน", "$n ไฟล์ · " + Storage.fmtSize(sz)))); askOrphans = false; tick++ }, { askOrphans = false })
 }
 
 // ================================================================ ประวัติการแก้ไข / วินิจฉัย
-@Composable
-fun AuditLogScreen() {
-    val list = Store.audit.toList().asReversed().take(300)
-    Page(t("ประวัติการแก้ไข", "Audit log")) {
-        Txt(t("บันทึกว่าใครทำอะไร เมื่อไร (ไม่เก็บยอดเงินหรือเลขบัตร)", "Who did what and when (no amounts or ID numbers)"), 12, false, P.text2); Gap(8)
-        if (list.isEmpty()) Txt(t("ยังไม่มีรายการ", "Empty"), 14, false, P.text2)
-        Column(Modifier.card()) {
-            list.forEach { a -> Column(Modifier.padding(vertical = 5.dp)) { Txt(Fmt.dateTime(a.at) + " · " + a.who, 12, true, P.text2); Txt(a.action, 14) } }
-        }
-    }
-}
-
 @Composable
 fun DiagnosticsScreen() {
     val ctx = LocalContext.current

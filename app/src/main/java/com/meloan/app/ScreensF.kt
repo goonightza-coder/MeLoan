@@ -214,24 +214,24 @@ private val GridLine = Color(0xFFE1E9E4)
 
 /** หัวตาราง: คอลัมน์ index < textCols ชิดซ้าย ที่เหลือชิดขวา */
 @Composable
-fun GridHead(labels: List<String>, weights: List<Float>, textCols: Int) {
+fun GridHead(labels: List<String>, weights: List<Float>, textCols: Int, padH: Int = 6, size: Int = 11) {
     Row(Modifier.fillMaxWidth().background(P.light).height(IntrinsicSize.Min)) {
         labels.forEachIndexed { i, h ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(GridLine))
-            Box(Modifier.weight(weights[i]).padding(horizontal = 6.dp, vertical = 11.dp), contentAlignment = if (i < textCols) Alignment.CenterStart else Alignment.CenterEnd) {
-                Txt(h, 11, true, P.dark, maxLines = 1)
+            Box(Modifier.weight(weights[i]).padding(horizontal = padH.dp, vertical = 11.dp), contentAlignment = if (i < textCols) Alignment.CenterStart else Alignment.CenterEnd) {
+                Txt(h, size, true, P.dark, maxLines = 1)
             }
         }
     }
 }
 
 @Composable
-fun GridRow(zebra: Boolean, weights: List<Float>, textCols: Int, cells: List<@Composable () -> Unit>, onClick: () -> Unit) {
+fun GridRow(zebra: Boolean, weights: List<Float>, textCols: Int, cells: List<@Composable () -> Unit>, padH: Int = 6, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(GridLine))
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(if (zebra) Color(0xFFF7FAF8) else Color.White).clickable { onClick() }) {
         cells.forEachIndexed { i, c ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(GridLine))
-            Box(Modifier.weight(weights[i]).padding(horizontal = 6.dp, vertical = 11.dp), contentAlignment = if (i < textCols) Alignment.CenterStart else Alignment.CenterEnd) { c() }
+            Box(Modifier.weight(weights[i]).padding(horizontal = padH.dp, vertical = 11.dp), contentAlignment = if (i < textCols) Alignment.CenterStart else Alignment.CenterEnd) { c() }
         }
     }
 }

@@ -219,19 +219,19 @@ fun DebtorsScreen(pick: Boolean) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
                 FixedFont {
                     Column {
-                        val wd = listOf(3.0f, 1.1f, 2.0f, 1.8f, 1.8f)
-                        GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สัญญา", "Loans"), t("ต้น", "Principal"), t("คงค้าง", "Late int."), t("กำไร", "Profit")), wd, 2)
+                        val wd = listOf(3.2f, 1.6f, 1.65f, 1.65f, 1.85f)
+                        GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สัญญา", "Loans"), t("ต้น", "Principal"), t("คงค้าง", "Late"), t("กำไร", "Profit")), wd, 2, padH = 4)
                         list.forEachIndexed { k, v ->
                             val late = lateInt[v.debtor.id] ?: Calc.ZERO
                             val prin = v.sums.fold(Calc.ZERO) { a, s -> a + Calc.r2(s.loan.principal) }
                             val pr = profits[v.debtor.id] ?: Calc.ZERO
                             GridRow(k % 2 == 1, wd, 2, listOf(
-                                { Txt(shortName(v.debtor.name), 12, true, maxLines = 1) },
+                                { Txt(shortName(v.debtor.name), 11, true, maxLines = 1) },
                                 { Txt("${v.sums.size}", 12, false, modifier = Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1) },
                                 { Txt(money0(prin), 12, false, maxLines = 1) },
                                 { Txt(if (late.signum() > 0) money0(late) else "-", 12, true, if (late.signum() > 0) P.red else P.text2, maxLines = 1) },
                                 { Txt(if (!v.hasLoans) "-" else (if (pr.signum() < 0) "-" else "+") + money0(pr.abs()), 12, true, if (pr.signum() < 0) P.red else P.green, maxLines = 1) }
-                            )) { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
+                            ), padH = 4) { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
                         }
                     }
                 }
@@ -259,7 +259,7 @@ fun DebtorFormScreen(id: String?) {
     fun save() {
         if (name.isBlank()) { toast(t("กรุณาใส่ชื่อ", "Please enter a name")); return }
         val d = Debtor(old?.id ?: Store.id(), name.trim(), phone.trim(), address.trim(), idCard.trim(), job.trim(), income.trim(), emergency.trim(), note.trim(), photo, old?.createdAt ?: System.currentTimeMillis())
-        if (old != null && old.photo.isNotBlank() && old.photo != photo) Storage.deleteMedia(old.photo)
+        // รูปเดิมไม่ลบทิ้ง (เก็บไว้ย้อนดูได้ เจ้าของล้างเองได้ที่ "พื้นที่เก็บข้อมูล")
         Store.saveDebtor(d, old == null); Nav.pop()
     }
     Page(if (old == null) t("เพิ่มลูกหนี้", "Add debtor") else t("แก้ข้อมูลลูกหนี้", "Edit debtor"), right = t("บันทึก", "Save"), onRight = { save() }) {
@@ -283,7 +283,7 @@ fun DebtorFormScreen(id: String?) {
             Gap(12); PBtn(t("ลบลูกหนี้", "Delete debtor"), { askDelete = true }, Modifier.fillMaxWidth(), P.red, outline = true)
         }
     }
-    if (askDelete && old != null) Confirm(t("ลบลูกหนี้?", "Delete debtor?"), t("ลบได้เฉพาะลูกหนี้ที่ไม่มีสัญญา", "Only debtors without loans can be deleted"), t("ลบ", "Delete"),
+    if (askDelete && old != null) Confirm(t("ลบลูกหนี้?", "Delete debtor?"), t("ลบได้เฉพาะลูกหนี้ที่ไม่มีสัญญา รายชื่อจะย้ายไปถังขยะ เจ้าของกู้คืนได้", "Only debtors without loans. Moves to Trash; the owner can restore it."), t("ลบ", "Delete"),
         { askDelete = false; if (Store.deleteDebtor(old.id)) { Nav.pop(); Nav.pop() } else toast(t("ลบไม่ได้ ลูกหนี้นี้มีสัญญาอยู่", "Cannot delete: has loans")) }, { askDelete = false })
 }
 

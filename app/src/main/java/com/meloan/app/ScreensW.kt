@@ -217,8 +217,8 @@ fun WalletDetailScreen(id: String) {
         }
         Txt(t("แตะรายการโอนเพื่อยกเลิก", "Tap a transfer to void it"), 12, false, P.text2)
     }
-    voidId?.let { vid -> Confirm(t("ยกเลิกการโอนนี้?", "Void this transfer?"), t("ยอดในกระเป๋าจะกลับเป็นเหมือนก่อนโอน", "Balances go back to before the transfer."),
-        t("ยกเลิกการโอน", "Void"), { Store.voidTransfer(vid); voidId = null }, { voidId = null }) }
+    voidId?.let { vid -> ConfirmReason(t("ยกเลิกการโอนนี้?", "Void this transfer?"), t("ยอดในกระเป๋าจะกลับเป็นเหมือนก่อนโอน", "Balances go back to before the transfer."),
+        t("ยกเลิกการโอน", "Void"), { r -> Store.voidTransfer(vid, r); voidId = null }, { voidId = null }) }
 }
 
 // ================================================================ รับเงินยอดค้าง (ทยอยจ่ายได้ ตัดงวดที่ค้างนานสุดก่อน)

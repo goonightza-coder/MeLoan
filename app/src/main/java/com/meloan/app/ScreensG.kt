@@ -160,8 +160,8 @@ fun ExpensesScreen() {
         Txt(t("กดรายการเพื่อยกเลิกถ้าบันทึกผิด · กำไรนับเฉพาะดอกเบี้ยที่เก็บได้ในเดือนนั้น", "Tap an item to void it · profit counts interest collected in that month"), 11, false, P.text2)
     }
     voidId?.let { id ->
-        Confirm(t("ยกเลิกรายจ่ายนี้?", "Void this expense?"), t("รายการจะถูกทำเครื่องหมายยกเลิกและไม่นับยอด (ไม่ลบทิ้ง)", "It will be marked void and not counted."), t("ยกเลิกรายการ", "Void"),
-            { Store.voidExpense(id); voidId = null }, { voidId = null })
+        ConfirmReason(t("ยกเลิกรายจ่ายนี้?", "Void this expense?"), t("รายการจะถูกทำเครื่องหมายยกเลิกและไม่นับยอด (ไม่ลบทิ้ง)", "It will be marked void and not counted."), t("ยกเลิกรายการ", "Void"),
+            { r -> Store.voidExpense(id, r); voidId = null }, { voidId = null })
     }
 }
 
@@ -240,7 +240,7 @@ fun ExpenseFormScreen() {
             dismissButton = { TextButton(onClick = { addDlg = false }) { Text(t("ยกเลิก", "Cancel")) } })
     }
     delCat?.let { c ->
-        Confirm(t("ลบหมวด \"$c\"?", "Remove \"$c\"?"), t("รายจ่ายเดิมในหมวดนี้ยังอยู่ครบ แค่ไม่มีให้เลือกตอนบันทึกใหม่", "Existing expenses keep this category."), t("ลบหมวด", "Remove"),
+        Confirm(t("ลบหมวด \"$c\"?", "Remove \"$c\"?"), t("รายจ่ายเดิมในหมวดนี้ยังอยู่ครบ หมวดจะย้ายไปถังขยะ กู้คืนได้", "Existing expenses keep this category. It moves to Trash and can be restored."), t("ลบหมวด", "Remove"),
             { Store.removeExpenseCat(c); if (cat == c) cat = Store.expenseCats.firstOrNull() ?: "อื่นๆ"; delCat = null }, { delCat = null })
     }
 }

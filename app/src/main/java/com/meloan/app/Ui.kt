@@ -108,6 +108,7 @@ sealed class Screen {
     object Settings : Screen()
     object StorageScreen : Screen()
     object AuditLog : Screen()
+    object Trash : Screen()
     object Diagnostics : Screen()
 }
 
@@ -291,6 +292,16 @@ fun KV(label: String, value: String, color: Color = P.text, bold: Boolean = true
 fun Confirm(title: String, text: String, ok: String, onOk: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(onDismissRequest = onCancel, title = { Text(title) }, text = { Text(text) },
         confirmButton = { TextButton(onClick = onOk) { Text(ok) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(t("ยกเลิก", "Cancel")) } })
+}
+
+/** ยืนยันการยกเลิก/ลบ พร้อมช่องใส่เหตุผล (บันทึกในประวัติการแก้ไข) */
+@Composable
+fun ConfirmReason(title: String, text: String, ok: String, onOk: (String) -> Unit, onCancel: () -> Unit) {
+    var reason by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onCancel, title = { Text(title) },
+        text = { Column { Text(text); Spacer(Modifier.height(10.dp)); OutlinedTextField(value = reason, onValueChange = { reason = it.take(120) }, label = { Text(t("เหตุผล", "Reason")) }, singleLine = true, modifier = Modifier.fillMaxWidth()) } },
+        confirmButton = { TextButton(onClick = { if (reason.isBlank()) toast(t("ใส่เหตุผลก่อน", "Enter a reason")) else onOk(reason.trim()) }) { Text(ok) } },
         dismissButton = { TextButton(onClick = onCancel) { Text(t("ยกเลิก", "Cancel")) } })
 }
 

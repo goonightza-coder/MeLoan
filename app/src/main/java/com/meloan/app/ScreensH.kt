@@ -104,13 +104,13 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
                 Avatar(d.photo, d.name, 56); Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Txt(shortName(d.name), 17, true, maxLines = 1); Gap(4)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Txt(d.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }, 14, false, P.text2, Modifier.weight(1f, fill = false), maxLines = 1)
-                        Spacer(Modifier.width(12.dp))
-                        if (d.phone.isNotBlank()) MiniBtn(t("โทร", "Call"), true) { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }
+                    Txt(d.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }, 14, false, P.text2, maxLines = 1)
                 }
-                SoftPill(stTxt, stCol)
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    SoftPill(stTxt, stCol)
+                    if (d.phone.isNotBlank()) { Gap(8); MiniBtn(t("โทร", "Call"), true) { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                }
             }
             Gap(10)
             Chips(listOf(t("สัญญา", "Loans"), t("หลักประกัน", "Collateral"), t("ประวัติ", "History"), t("ข้อมูล", "Info")), tab) { tab = it }
@@ -177,12 +177,13 @@ private fun TabLoans(d: Debtor, v: Store.DebtorView, toCollateral: () -> Unit) {
             }
         }
     }
+    Gap(28)   // เว้นที่ด้านล่างไม่ให้ชิดปุ่ม "ปล่อยเงินใหม่"
     manage?.let { lid -> v.sums.firstOrNull { it.loan.id == lid }?.let { s ->
         ManageSheet(s, shortName(d.name), pays, { manage = null }, { manage = null; askVoid = lid }, { manage = null; askReopen = lid })
     } }
     askVoid?.let { lid ->
-        Confirm(t("ยกเลิกสัญญานี้?", "Void this loan?"), t("ใช้กับสัญญาที่บันทึกผิด สัญญาจะไม่นับในยอดใดๆ และเงินที่ปล่อยจะกลับเข้ากระเป๋าเดิม", "For loans entered by mistake. It no longer counts anywhere and the money goes back to its wallet."),
-            t("ยกเลิกสัญญา", "Void loan"), { askVoid = null; if (Store.voidLoan(lid)) toast(t("ยกเลิกสัญญาแล้ว", "Loan voided")) else toast(t("ยกเลิกไม่ได้ มีการรับเงินแล้ว", "Cannot void: payments exist")) }, { askVoid = null })
+        ConfirmReason(t("ยกเลิกสัญญานี้?", "Void this loan?"), t("ใช้กับสัญญาที่บันทึกผิด สัญญาจะไม่นับในยอดใดๆ และเงินที่ปล่อยจะกลับเข้ากระเป๋าเดิม", "For loans entered by mistake. It no longer counts anywhere and the money goes back to its wallet."),
+            t("ยกเลิกสัญญา", "Void loan"), { r -> askVoid = null; if (Store.voidLoan(lid, r)) toast(t("ยกเลิกสัญญาแล้ว", "Loan voided")) else toast(t("ยกเลิกไม่ได้ มีการรับเงินแล้ว", "Cannot void: payments exist")) }, { askVoid = null })
     }
     askReopen?.let { lid ->
         Confirm(t("เปิดสัญญาอีกครั้ง?", "Reopen this loan?"), t("ใบเสร็จที่ออกตอนปิดสัญญาจะถูกยกเลิก และงวดที่เหลือกลับมาเหมือนเดิม", "Receipts issued at closing are voided and the remaining installments come back."),

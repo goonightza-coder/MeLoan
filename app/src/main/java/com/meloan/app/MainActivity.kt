@@ -110,6 +110,7 @@ fun Root() {
         is Screen.Settings -> SettingsScreen()
         is Screen.StorageScreen -> StorageScreen()
         is Screen.AuditLog -> AuditLogScreen()
+        is Screen.Trash -> TrashScreen()
         is Screen.Diagnostics -> DiagnosticsScreen()
     }
     CrashLog.lastCrash?.let { CrashDialog(it) }
