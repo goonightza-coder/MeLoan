@@ -267,13 +267,13 @@ fun ReceiveDueScreen(loanId: String) {
         }
     }) {
         Column(Modifier.card()) {
-            Txt(debtor.name, 16, true); Gap(4)
+            Txt(shortName(debtor.name), 16, true, maxLines = 1); Gap(6)
             targets.forEach { s ->
-                val lab = t("งวด ${s.inst.no}", "Inst. ${s.inst.no}") + when (s.kind) { 3 -> t(" (เกิน ${s.daysOverdue} วัน)", " (${s.daysOverdue}d late)"); 2 -> t(" (ครบวันนี้)", " (today)"); else -> t(" (ล่วงหน้า)", " (early)") }
-                KV(lab, Fmt.money(s.unpaid + s.penaltyDue), bold = false)
+                val lab = t("งวด ${s.inst.no}", "Inst. ${s.inst.no}") + when (s.kind) { 3 -> t(" · เกิน ${s.daysOverdue} วัน", " · ${s.daysOverdue}d late"); 2 -> t(" · ครบวันนี้", " · today"); else -> t(" · ล่วงหน้า", " · early") }
+                DueLine(lab, Fmt.money(s.unpaid + s.penaltyDue), P.text, false)
             }
             Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(Color(0xFFE8EEEA)))
-            KV(t("ยอดที่ต้องชำระรวม", "Total due"), Fmt.money(dueNow), if (targets.any { it.kind == 3 }) P.red else P.green)
+            DueLine(t("ยอดชำระรวม", "Total due"), Fmt.money(dueNow), if (targets.any { it.kind == 3 }) P.red else P.green, true)
         }
         Gap(12)
         DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it })
@@ -283,13 +283,21 @@ fun ReceiveDueScreen(loanId: String) {
             Gap(8)
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(P.light).padding(14.dp)) {
                 Txt(t("หลังรับครั้งนี้", "After this payment"), 12, false, P.text2)
-                Txt(t("ค้างเหลือ ฿ ", "Left ฿ ") + Fmt.money(dueNow - amt), 18, true, P.dark)
-                Txt(allocate(amt).joinToString(" · ") { (s, p) -> t("งวด ${s.inst.no}", "#${s.inst.no}") + " " + Fmt.money(p) }, 12, false, P.text2)
+                Txt(t("ค้างเหลือ ฿ ", "Left ฿ ") + Fmt.money(dueNow - amt), 18, true, P.dark, maxLines = 1)
+                Txt(allocate(amt).joinToString("  ·  ") { (s, p) -> t("งวด ${s.inst.no}", "#${s.inst.no}") + ": ฿" + Fmt.money(p) }, 12, false, P.text2, maxLines = 2)
             }
         }
         Gap(10)
         Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
         WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet) { wallet = it }
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
+    }
+}
+
+@Composable
+private fun DueLine(label: String, value: String, color: Color, bold: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(label, 14, false, P.text2, Modifier.weight(1f), maxLines = 1)
+        Txt("฿ " + value, if (bold) 17 else 15, true, color, maxLines = 1)
     }
 }
