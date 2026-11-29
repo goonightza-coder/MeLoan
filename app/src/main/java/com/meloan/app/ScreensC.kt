@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Box
@@ -101,7 +102,7 @@ fun FollowUpScreen() {
     val items = loans.map { Calc.summary(it, pays) }.filter { !it.closed && it.nextUnpaid != null }.mapNotNull { s ->
         val d = Store.debtor(s.loan.debtorId) ?: return@mapNotNull null
         val all = loans.filter { it.debtorId == d.id }.sortedBy { it.startDay }
-        val name = d.name + if (all.size > 1) " (${all.indexOfFirst { it.id == s.loan.id } + 1})" else ""
+        val name = shortName(d.name) + if (all.size > 1) " (${all.indexOfFirst { it.id == s.loan.id } + 1})" else ""
         val g = when { s.overdueAmount.signum() > 0 -> 0; s.dueTodayAmount.signum() > 0 -> 1; else -> 2 }
         FollowItem(s, d, name, g)
     }
@@ -114,6 +115,8 @@ fun FollowUpScreen() {
     val bgs = listOf(Color(0xFFFDECEC), Color(0xFFE8F1FC), P.light)
     fun people(l: List<FollowItem>) = l.map { it.debtor.id }.toSet().size
     Page(t("ติดตามหนี้", "Follow up")) {
+      FixedFont {
+     Column {
         Row(Modifier.softCard().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(t("ค้างชำระ", "Overdue"), t("ครบวันนี้", "Today"), t("ยังไม่ถึงกำหนด", "Upcoming")).forEachIndexed { i, lab ->
                 if (i > 0) Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFE1E9E4)))
@@ -136,6 +139,16 @@ fun FollowUpScreen() {
             list.forEach { it -> FollowCard(it, cols[gi], bgs[gi], ctx); Gap(8) }
             Gap(4)
         }
+     }
+      }
+    }
+}
+
+@Composable
+private fun SmallBtn(text: String, onClick: () -> Unit, modifier: Modifier, color: Color, outline: Boolean = false) {
+    Box(modifier.clip(RoundedCornerShape(20.dp)).background(if (outline) Color.White else color)
+        .border(1.dp, if (outline) color.copy(alpha = 0.5f) else color, RoundedCornerShape(20.dp)).clickable { onClick() }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Txt(text, 13, true, if (outline) color else Color.White, maxLines = 1)
     }
 }
 
@@ -148,14 +161,14 @@ private fun FollowCard(it: FollowItem, col: Color, bg: Color, ctx: android.conte
     val next = s.nextUnpaid
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).height(IntrinsicSize.Min)) {
         Box(Modifier.width(5.dp).fillMaxHeight().background(col))
-        Column(Modifier.weight(1f).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(it.name, 16, true, modifier = Modifier.weight(1f), maxLines = 1)
-                Txt(pill, 12, true, col, Modifier.clip(RoundedCornerShape(12.dp)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp), maxLines = 1)
+                Txt(it.name, 14, true, modifier = Modifier.weight(1f), maxLines = 1)
+                Txt(pill, 11, true, col, Modifier.clip(RoundedCornerShape(12.dp)).background(bg).padding(horizontal = 9.dp, vertical = 3.dp), maxLines = 1)
             }
             Gap(2)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt("฿ " + Fmt.money(it.amount), 20, true, if (it.group == 2) P.text else col, maxLines = 1)
+                Txt("฿ " + Fmt.money(it.amount), 18, true, if (it.group == 2) P.text else col, maxLines = 1)
                 Spacer(Modifier.weight(1f))
                 if (it.group == 0 && it.duePaid.signum() > 0) Txt(t("จ่ายแล้ว ฿", "Paid ฿") + Fmt.money(it.duePaid) + t(" จาก ฿", " of ฿") + Fmt.money(it.dueTotal), 12, false, P.text2, maxLines = 1)
                 else Txt(if (s.loan.openEnded) t("จ่ายแล้ว $paidN งวด", "$paidN paid") else t("งวด ${next?.inst?.no ?: paidN}/${s.states.size}", "Inst. ${next?.inst?.no ?: paidN}/${s.states.size}"), 12, false, P.text2, maxLines = 1)
@@ -167,20 +180,20 @@ private fun FollowCard(it: FollowItem, col: Color, bg: Color, ctx: android.conte
                     Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).fillMaxHeight().background(P.green))
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0xFFE8EEEA)))
+            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(Color(0xFFE8EEEA)))
             Row {
                 listOf(t("ต้น", "Principal") to "฿ " + Fmt.money(Calc.r2(s.loan.principal)),
                     t("ดอกเบี้ย", "Rate") to Calc.monthlyRate(s.loan.ratePct, s.loan.freq).stripTrailingZeros().toPlainString() + t("%/เดือน", "%/mo"),
                     t("ดอกเบี้ย/งวด", "Interest/inst.") to "฿ " + Fmt.money(next?.inst?.interest ?: Calc.periodInterest(s.loan))).forEach { (l, v) ->
-                    Column(Modifier.weight(1f)) { Txt(l, 11, false, P.text2, maxLines = 1); Txt(v, 13, true, maxLines = 1) }
+                    Column(Modifier.weight(1f)) { Txt(l, 10, false, P.text2, maxLines = 1); Txt(v, 12, true, maxLines = 1) }
                 }
             }
-            Gap(10)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PBtn(t("โทร", "Call"), { if (it.debtor.phone.isNotBlank()) ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + it.debtor.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else toast(t("ไม่มีเบอร์", "No phone number")) },
+            Gap(8)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SmallBtn(t("โทร", "Call"), { if (it.debtor.phone.isNotBlank()) ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + it.debtor.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else toast(t("ไม่มีเบอร์", "No phone number")) },
                     Modifier.weight(1f), col)
-                PBtn(t("รับเงิน", "Receive"), { Nav.push(Screen.ReceiveDue(s.loan.id)) }, Modifier.weight(1f), outline = true)
-                PBtn(t("ดูสัญญา", "Contract"), { Nav.push(Screen.DebtorDetail(it.debtor.id, 0)) }, Modifier.weight(1f), P.text2, outline = true)
+                SmallBtn(t("รับเงิน", "Receive"), { Nav.push(Screen.ReceiveDue(s.loan.id)) }, Modifier.weight(1f), P.green, outline = true)
+                SmallBtn(t("ดูสัญญา", "Contract"), { Nav.push(Screen.DebtorDetail(it.debtor.id, 0)) }, Modifier.weight(1f), P.text2, outline = true)
             }
         }
     }
