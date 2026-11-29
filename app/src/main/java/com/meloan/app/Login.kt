@@ -111,7 +111,7 @@ fun SetupScreen(onDone: () -> Unit) {
                 user.isBlank() -> toast(t("ใส่ชื่อผู้ใช้", "Enter a username"))
                 p1.length < MIN_PASSWORD -> toast(t("รหัสผ่านต้องมีอย่างน้อย $MIN_PASSWORD ตัว", "Password must be at least $MIN_PASSWORD characters"))
                 p1 != p2 -> toast(t("รหัสผ่านไม่ตรงกัน", "Passwords do not match"))
-                else -> { App.prefs.setPin(p1); App.prefs.setCompany(App.prefs.company.value, user.trim()); Store.log("ตั้งรหัสผ่านครั้งแรก"); Diag.count("login.setup"); onDone() }
+                else -> { App.prefs.setPin(p1); App.prefs.setCompany(App.prefs.company.value, user.trim()); Store.log("set", "add", "ตั้งรหัสผ่านครั้งแรก"); Diag.count("login.setup"); onDone() }
             }
         }, Modifier.fillMaxWidth())
     }

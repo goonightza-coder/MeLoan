@@ -170,7 +170,7 @@ private fun PinDialog(onClose: () -> Unit) {
                     !App.prefs.checkPin(cur) -> toast(t("รหัสผ่านปัจจุบันไม่ถูกต้อง", "Current password is wrong"))
                     n1.length < MIN_PASSWORD -> toast(t("รหัสผ่านต้องมีอย่างน้อย $MIN_PASSWORD ตัว", "At least $MIN_PASSWORD characters"))
                     n1 != n2 -> toast(t("รหัสผ่านไม่ตรงกัน", "Passwords do not match"))
-                    else -> { App.prefs.setPin(n1); Store.log("เปลี่ยนรหัสผ่าน"); toast(t("บันทึกรหัสผ่านแล้ว", "Password saved")); onClose() }
+                    else -> { App.prefs.setPin(n1); Store.log("set", "edit", "เปลี่ยนรหัสผ่าน"); toast(t("บันทึกรหัสผ่านแล้ว", "Password saved")); onClose() }
                 }
             }) { Text(t("ตกลง", "OK")) }
         },
