@@ -336,6 +336,13 @@ object Store {
         saveDebtors(); saveLoans(); savePayments(); saveCollaterals(); saveCapital(); log("set", "add", "ใส่ข้อมูลสมมุติเพื่อทดลอง")
     }
 
+    /** นำเข้าข้อมูลชุดใหญ่ (จากไฟล์ Excel) ครั้งเดียว */
+    fun importBulk(d: List<Debtor>, l: List<Loan>, p: List<Payment>, cap: List<CapitalEntry>) {
+        debtors.addAll(d); loans.addAll(l); payments.addAll(p); capital.addAll(cap)
+        saveDebtors(); saveLoans(); savePayments(); saveCapital()
+        log("set", "add", "นำเข้าข้อมูลจากไฟล์ Excel", listOf(AuditDetail("ลูกหนี้", "${d.size}"), AuditDetail("สัญญา", "${l.size}"), AuditDetail("ใบเสร็จ", "${p.size}"), AuditDetail("เงินทุน", "฿ " + Fmt.money(cap.fold(BigDecimal.ZERO) { a, c -> a + c.amount }))))
+    }
+
     /** ลบเฉพาะรายการรหัส demo- ไม่แตะข้อมูลจริง */
     fun removeDemo() {
         debtors.removeAll { it.id.startsWith("demo-") }

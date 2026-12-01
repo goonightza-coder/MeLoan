@@ -28,6 +28,10 @@ class Prefs(ctx: Context) {
         defaultPeriods.value = periods; defaultFreq.value = freq; defaultMethod.value = method; defaultUpfront.value = upfront
         sp.edit().putString("defPeriods", periods).putInt("defFreq", freq).putInt("defMethod", method).putBoolean("defUpfront", upfront).apply()
     }
+    /** นำเข้าข้อมูลจากไฟล์ Excel แล้ว (รุ่น 2.14) */
+    var importedExcel: Boolean
+        get() = sp.getBoolean("importedExcel", false)
+        set(v) { sp.edit().putBoolean("importedExcel", v).apply() }
     var lastNotifiedDay: Long
         get() = sp.getLong("lastNotifiedDay", -1L)
         set(v) { sp.edit().putLong("lastNotifiedDay", v).apply() }
