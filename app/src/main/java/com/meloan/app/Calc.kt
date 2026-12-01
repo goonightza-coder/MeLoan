@@ -51,18 +51,60 @@ object Calc {
         if (l.isClosed) { kMax = 0; while (dueDay(l, kMax + 1) <= l.closedDay && kMax < 4000) kMax++ }
         else if (end != null) { while (dueDay(l, kMax) < end && kMax < 4000) kMax++ }
         else { while (dueDay(l, kMax) <= today && kMax < 4000) kMax++ }
+        // งวดที่รับดอกที่พักไว้ต้องอยู่ในตาราง
+        if (!l.isClosed) l.activePauses.maxOfOrNull { it.to + 1 }?.let { if (it > kMax) kMax = minOf(it, 4000) }
         val out = ArrayList<Inst>()
         for (k in 1..kMax) {
             val interest = if (k == 1 && l.upfront) ZERO else r2(balanceAt(dueDay(l, k - 1)).multiply(r, MC))
             out.add(Inst(k, dueDay(l, k), ZERO, interest, if (k == 1) r2(l.fee) else ZERO))
         }
         if (l.isClosed && kMax == 0 && l.fee.signum() > 0) out.add(Inst(CLOSE_NO, l.closedDay, ZERO, ZERO, r2(l.fee)))
+        return applyPauses(l, out)
+    }
+
+    /** ใส่ผลการพักชำระลงตารางงวด: งวดที่พักเหลือเฉพาะค่าธรรมเนียม ต้นย้ายไปงวดถัดจากช่วงพัก ดอกย้ายไปด้วยถ้าพักแบบคิดดอก ไม่งั้นยกเว้น */
+    fun applyPauses(l: Loan, list: List<Inst>): List<Inst> {
+        val ps = l.activePauses
+        if (ps.isEmpty()) return list
+        val out = list.toMutableList()
+        for (p in ps.sortedBy { it.from }) {
+            var movP = ZERO; var movI = ZERO
+            for (i in out.indices) {
+                val x = out[i]
+                if (x.no != CLOSE_NO && p.covers(x.no)) { movP += x.principal; if (p.withInterest) movI += x.interest; out[i] = x.copy(principal = ZERO, interest = ZERO) }
+            }
+            if (movP.signum() == 0 && movI.signum() == 0) continue
+            val t = out.indexOfFirst { it.no > p.to && ps.none { q -> q.covers(it.no) } }
+            if (t >= 0) out[t] = out[t].copy(principal = out[t].principal + movP, interest = out[t].interest + movI)
+        }
         return out
     }
 
+    /** งวดนี้อยู่ในช่วงพักชำระไหม */
+    fun pauseOf(l: Loan, no: Int): LoanPause? = l.activePauses.firstOrNull { it.covers(no) }
+    /** งวดที่รับยอดที่พักไว้ */
+    fun pauseTarget(l: Loan, no: Int): LoanPause? = l.activePauses.firstOrNull { it.to + 1 == no }
+
+    /** ตรวจก่อนพักชำระ คืนข้อความผิดพลาด (null = พักได้) */
+    fun pauseError(l: Loan, pays: List<Payment>, from: Int, count: Int): String? {
+        if (l.isClosed) return "สัญญาปิดแล้ว"
+        if (count !in 1..24) return "พักได้ 1-24 งวด"
+        if (from < 1) return "งวดไม่ถูกต้อง"
+        if (!l.openEnded && from + count - 1 >= l.periods) return "ต้องเหลืออย่างน้อย 1 งวดหลังช่วงพัก"
+        val range = from until from + count
+        if (l.activePauses.any { p -> range.any { p.covers(it) || it == p.to + 1 } || p.covers(from + count) }) return "ซ้อนกับการพักชำระเดิม"
+        val live = pays.filter { it.loanId == l.id && !it.voided && !it.principalPay }
+        if (live.any { it.instNo in range }) return "มีการรับเงินในงวดที่จะพักแล้ว"
+        return null
+    }
+
+    /** ยกเลิกการพักได้เมื่องวดที่รับยอดพักยังไม่มีการรับเงิน */
+    fun canCancelPause(l: Loan, pays: List<Payment>, p: LoanPause): Boolean =
+        !l.isClosed && pays.none { it.loanId == l.id && !it.voided && !it.principalPay && (it.instNo == p.to + 1 || p.covers(it.instNo)) }
+
     fun schedule(l: Loan, pays: List<Payment> = emptyList(), today: Long = today()): List<Inst> {
         if (l.openEnded) return openSchedule(l, pays, today)
-        val full = fullSchedule(l)
+        val full = applyPauses(l, fullSchedule(l))
         if (!l.isClosed) return full
         // ปิดก่อนกำหนด: เก็บงวดที่ครบไม่เกินวันปิด เงินต้นที่เหลือรวมเป็นงวดปิดสัญญา (ไม่มีดอก)
         val kept = full.filter { it.due <= l.closedDay }

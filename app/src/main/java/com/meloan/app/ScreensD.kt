@@ -76,7 +76,7 @@ fun ReportsScreen() {
     val sumLeft = sums.fold(Calc.ZERO) { a, s -> a + s.outstanding }
     val sumOver = sums.fold(Calc.ZERO) { a, s -> a + s.overdueAmount }
     val openN = sums.count { it.loan.openEnded }
-    val wts = listOf(3.0f, 2.1f, 1.7f, 1.0f, 1.4f)
+    val wts = listOf(2.6f, 2.3f, 1.8f, 1.1f, 1.5f)
     Page(t("รายงาน", "Reports"), back = false, nav = 2, bottom = {
         TotalBar(t("รวม ${rows.size} สัญญา · ${rows.map { it.debtor.id }.toSet().size} ราย", "${rows.size} loans · ${rows.map { it.debtor.id }.toSet().size} debtors"),
             t("ต้น ", "Principal ") + Fmt.money(sumPrin) + if (openN > 0) t(" · ต่อเนื่อง $openN", " · open-ended $openN") else "",
@@ -95,7 +95,7 @@ fun ReportsScreen() {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
             FixedFont {
                 Column {
-                    GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("ต้น", "Prin."), t("ดอก", "Rate"), t("งวด", "Inst.")), wts, 2)
+                    GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("ต้น", "Prin."), t("ดอก", "Rate"), t("จ่ายแล้ว", "Paid")), wts, 2)
                     if (rows.isEmpty()) Txt(t("ไม่มีสัญญาในช่วงนี้", "No loans in this range"), 14, false, P.text2, Modifier.padding(16.dp))
                     rows.forEachIndexed { k, row ->
                         val s = row.sum
@@ -104,11 +104,11 @@ fun ReportsScreen() {
                         val (status, col) = when { s.closed -> t("จ่ายครบ", "Paid off") to P.grey; s.maxDaysOverdue > 0 -> t("เกิน ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") to P.red
                             s.states.any { it.kind == 2 } -> t("ครบวันนี้", "Due today") to P.blue; else -> t("ปกติ", "On track") to P.green }
                         GridRow(k % 2 == 1, wts, 2, listOf(
-                            { Txt(row.name, 12, true, maxLines = 1) },
+                            { Txt(row.name, 12, true, maxLines = 2) },
                             { GridPill(status, col) },
-                            { Txt(money0(s.loan.principal), 12, false, maxLines = 1) },
-                            { Txt(Calc.monthlyRate(s.loan.ratePct, s.loan.freq).stripTrailingZeros().toPlainString() + "%", 12, true, maxLines = 1) },
-                            { Txt(if (s.loan.openEnded) t("$paidN งวด", "$paidN pd") else "$paidN/${s.states.size}", 12, true, if (late > 0) P.red else P.green, maxLines = 1) }
+                            { FitTxt(money0(s.loan.principal), 12) },
+                            { FitTxt(Calc.monthlyRate(s.loan.ratePct, s.loan.freq).stripTrailingZeros().toPlainString() + "%", 12, true) },
+                            { FitTxt("$paidN/${s.states.size}", 12, true, if (late > 0) P.red else P.green) }
                         )) { Nav.push(Screen.DebtorDetail(row.debtor.id, 0)) }
                     }
                 }
@@ -134,14 +134,14 @@ fun ReportsScreen() {
 @Composable
 private fun SumCol(label: String, value: String, color: Color, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Txt(label, 12, false, P.text2, maxLines = 1); Gap(4); Txt(value, 16, true, color, maxLines = 1)
+        Txt(label, 12, false, P.text2, maxLines = 1); Gap(4); FitTxt(value, 16, true, color)
     }
 }
 
 @Composable
 fun ReportTile(label: String, value: String, color: Color, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).padding(10.dp)) {
-        Txt(label, 11, true, color, maxLines = 1); Gap(4); Txt(value, 13, true, maxLines = 1)
+        Txt(label, 11, true, color, maxLines = 1); Gap(4); FitTxt(value, 13, true)
     }
 }
 

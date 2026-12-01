@@ -26,9 +26,20 @@ data class Loan(
     val closeNote: String = "",
     /** ยกเลิกสัญญา (บันทึกผิด) ไม่นับในยอดใดๆ */
     val voided: Boolean = false,
-    val voidBy: String = "", val voidAt: Long = 0L, val voidReason: String = ""
+    val voidBy: String = "", val voidAt: Long = 0L, val voidReason: String = "",
+    /** พักชำระ (เก็บทุกครั้ง รวมที่ยกเลิกแล้ว) */
+    val pauses: List<LoanPause> = emptyList()
 ) {
     val isClosed: Boolean get() = closedDay >= 0
+    val activePauses: List<LoanPause> get() = pauses.filter { !it.cancelled }
+}
+
+/** พักชำระงวด from .. from+count-1  withInterest = true: ดอก (และต้น) ของงวดที่พักไปรวมจ่ายที่งวด from+count
+ *  false: ดอกของงวดที่พักยกเว้น (ต้นของงวดนั้นถ้ามีไปรวมที่งวด from+count)  วันครบกำหนดและเงินต้นรวมไม่เปลี่ยน */
+data class LoanPause(val id: String, val from: Int, val count: Int, val withInterest: Boolean, val reason: String, val at: Long, val by: String,
+                     val cancelled: Boolean = false, val cancelBy: String = "", val cancelAt: Long = 0L) {
+    val to: Int get() = from + count - 1
+    fun covers(no: Int) = no in from..to
 }
 
 /** เงินทุนของบริษัท: amount เป็นบวก = ใส่เพิ่ม, ลบ = ถอนออก (เพิ่มอย่างเดียว ถ้าผิดให้บันทึกรายการกลับ) */
@@ -89,10 +100,16 @@ object Json {
         .put("startDay", l.startDay).put("fee", l.fee.toPlainString()).put("penaltyPct", l.penaltyPct.toPlainString())
         .put("note", l.note).put("createdAt", l.createdAt).put("upfront", l.upfront).put("openEnded", l.openEnded).put("wallet", l.wallet)
         .put("closedDay", l.closedDay).put("closeMode", l.closeMode).put("closeNote", l.closeNote).put("voided", l.voided).put("voidBy", l.voidBy).put("voidAt", l.voidAt).put("voidReason", l.voidReason)
+        .also { o -> if (l.pauses.isNotEmpty()) o.put("pauses", JSONArray().also { a -> l.pauses.forEach { a.put(pause(it)) } }) }
     fun loanOf(o: JSONObject) = Loan(o.getString("id"), o.getString("debtorId"), bd(o, "principal"), bd(o, "ratePct"),
         o.optInt("method"), o.optInt("periods", 1), o.optInt("freq"), o.optLong("startDay"), bd(o, "fee"), bd(o, "penaltyPct"),
         o.optString("note"), o.optLong("createdAt"), o.optBoolean("upfront", false), o.optBoolean("openEnded", false), o.optString("wallet"),
-        o.optLong("closedDay", -1L), o.optInt("closeMode", 0), o.optString("closeNote"), o.optBoolean("voided", false), o.optString("voidBy"), o.optLong("voidAt"), o.optString("voidReason"))
+        o.optLong("closedDay", -1L), o.optInt("closeMode", 0), o.optString("closeNote"), o.optBoolean("voided", false), o.optString("voidBy"), o.optLong("voidAt"), o.optString("voidReason"),
+        o.optJSONArray("pauses")?.let { a -> (0 until a.length()).map { pauseOf(a.getJSONObject(it)) } } ?: emptyList())
+    fun pause(p: LoanPause) = JSONObject().put("id", p.id).put("from", p.from).put("count", p.count).put("wi", p.withInterest).put("reason", p.reason)
+        .put("at", p.at).put("by", p.by).put("cancelled", p.cancelled).put("cancelBy", p.cancelBy).put("cancelAt", p.cancelAt)
+    fun pauseOf(o: JSONObject) = LoanPause(o.optString("id"), o.optInt("from", 1), o.optInt("count", 1), o.optBoolean("wi", true), o.optString("reason"),
+        o.optLong("at"), o.optString("by"), o.optBoolean("cancelled"), o.optString("cancelBy"), o.optLong("cancelAt"))
 
     fun capital(c: CapitalEntry) = JSONObject().put("id", c.id).put("at", c.at).put("amount", c.amount.toPlainString()).put("note", c.note).put("kind", c.kind).put("wallet", c.wallet)
     fun capitalOf(o: JSONObject) = CapitalEntry(o.getString("id"), o.optLong("at"), bd(o, "amount"), o.optString("note"), o.optInt("kind", 0), o.optString("wallet"))

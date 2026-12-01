@@ -10,7 +10,6 @@ class App : Application() {
         CrashLog.install(this)          // ต้องเป็นอย่างแรกสุด
         prefs = Prefs(this)
         Store.load(this)
-        runCatching { Importer.runOnce() }.onFailure { CrashLog.record(it) }
         Reminders.createChannel(this)
         Reminders.schedule(this)
     }

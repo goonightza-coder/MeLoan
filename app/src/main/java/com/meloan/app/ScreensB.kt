@@ -176,7 +176,7 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
 }
 
 @Composable
-private fun FormStep(title: String, content: @Composable ColumnScope.() -> Unit) {
+fun FormStep(title: String, content: @Composable ColumnScope.() -> Unit) {
     Txt(title, 14, true, P.text2, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp))
     Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(Color.White).padding(14.dp), content = content)
     Gap(12)
@@ -194,7 +194,7 @@ fun SegBar(opts: List<String>, sel: Int, onSel: (Int) -> Unit) {
 }
 
 @Composable
-private fun MethodOption(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
+fun MethodOption(title: String, sub: String, on: Boolean, onClick: () -> Unit) {
     val sh = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     Row(Modifier.fillMaxWidth().clip(sh).background(if (on) P.light else Color.White).border(if (on) 1.5.dp else 1.dp, if (on) P.green else P.line, sh)
         .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -210,7 +210,7 @@ private fun MethodOption(title: String, sub: String, on: Boolean, onClick: () ->
 }
 
 @Composable
-private fun Stepper(value: Int, onStep: (Int) -> Unit, onType: (String) -> Unit) {
+fun Stepper(value: Int, onStep: (Int) -> Unit, onType: (String) -> Unit) {
     val sh = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp).clip(sh).border(1.dp, P.line, sh).clickable { onStep(value - 1) }, contentAlignment = Alignment.Center) { Txt("-", 22, true, P.green) }
@@ -224,7 +224,7 @@ private fun Stepper(value: Int, onStep: (Int) -> Unit, onType: (String) -> Unit)
 }
 
 @Composable
-private fun SumLine(label: String, value: String, bold: Boolean = false) {
+fun SumLine(label: String, value: String, bold: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(label, 13, false, P.text2, Modifier.weight(1f), maxLines = 1)
         Txt(value, if (bold) 16 else 14, true, if (bold) P.dark else P.text, maxLines = 1)
@@ -291,9 +291,22 @@ fun ScheduleScreen(loanId: String) {
             Txt(t("ชำระแล้ว $paidCount/${loan.periods} งวด · คงค้าง ${Fmt.money(sum.outstanding)}", "Paid $paidCount/${loan.periods} · outstanding ${Fmt.money(sum.outstanding)}"), 13, false, P.dark)
         }
         Gap(10)
+        var cancelId by remember { mutableStateOf<String?>(null) }
+        loan.pauses.sortedByDescending { it.at }.forEach { p ->
+            if (!p.cancelled) {
+                PauseBand(loan, p)
+                if (Calc.canCancelPause(loan, Store.payments.toList(), p))
+                    Txt(t("ยกเลิกการพักชำระนี้", "Cancel this pause"), 13, true, P.red, Modifier.clickable { cancelId = p.id }.padding(start = 4.dp, top = 6.dp))
+            } else Txt(t("เคยพักงวด ", "Paused inst. ") + (if (p.count == 1) "${p.from}" else "${p.from}-${p.to}") + t(" · ยกเลิกโดย ", " · cancelled by ") + p.cancelBy + " " + Fmt.dateTime(p.cancelAt), 12, false, P.text2, Modifier.padding(start = 4.dp))
+            Gap(8)
+        }
+        cancelId?.let { pid -> ConfirmReason(t("ยกเลิกการพักชำระ?", "Cancel pause?"), t("งวดที่พักจะกลับมาต้องจ่ายตามเดิม", "Paused installments become due again."), t("ยกเลิกการพัก", "Cancel pause"),
+            { r -> cancelId = null; if (Store.cancelPause(loan.id, pid, r)) toast(t("ยกเลิกการพักแล้ว", "Pause cancelled")) else toast(t("ยกเลิกไม่ได้ มีการรับเงินแล้ว", "Cannot cancel: payments exist")) }, { cancelId = null }) }
         sum.states.forEach { s ->
-            val col = when (s.kind) { 0 -> P.green; 2 -> P.blue; 3 -> P.red; else -> P.grey }
+            val pz = Calc.pauseOf(loan, s.inst.no)
+            val col = if (pz != null) P.orange else when (s.kind) { 0 -> P.green; 2 -> P.blue; 3 -> P.red; else -> P.grey }
             val label = when {
+                pz != null -> if (pz.withInterest) t("พัก · ดอกไปงวด ${pz.to + 1}", "Paused · to #${pz.to + 1}") else t("พัก · ไม่คิดดอก", "Paused · no int.")
                 s.isPaid -> t("จ่ายแล้ว", "Paid")
                 s.partial && s.kind == 3 -> t("ค้าง ${s.daysOverdue} วัน (บางส่วน)", "${s.daysOverdue}d late (partial)")
                 s.kind == 3 -> t("ค้าง ${s.daysOverdue} วัน", "${s.daysOverdue}d late")
@@ -308,6 +321,7 @@ fun ScheduleScreen(loanId: String) {
                     Txt(if (s.inst.no == Calc.CLOSE_NO) t("ปิดสัญญา — ${Fmt.money(s.inst.amount)} บาท", "Close — ${Fmt.money(s.inst.amount)} THB") else t("งวดที่ ${s.inst.no} — ${Fmt.money(s.inst.amount)} บาท", "#${s.inst.no} — ${Fmt.money(s.inst.amount)} THB"), 15, true)
                     Txt(t("ครบกำหนด ", "Due ") + Fmt.date(s.inst.due) + if (s.penaltyDue.signum() > 0) t(" · ค่าปรับ ", " · penalty ") + Fmt.money(s.penaltyDue) else "", 12, false, P.text2)
                     if (s.partial) Txt(t("คงเหลือ ", "Left ") + Fmt.money(s.unpaid), 12, true, P.orange)
+                    Calc.pauseTarget(loan, s.inst.no)?.let { Txt(t("รวมยอดที่พักไว้จากงวด ", "Includes paused inst. ") + (if (it.count == 1) "${it.from}" else "${it.from}-${it.to}"), 12, true, P.orange) }
                 }
                 Txt(label, 13, true, col)
             }

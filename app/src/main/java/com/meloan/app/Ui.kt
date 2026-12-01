@@ -81,6 +81,7 @@ sealed class Screen {
     class LoanForm(val debtorId: String, val editId: String? = null) : Screen()
     class LoanEdit(val loanId: String) : Screen()
     class LoanClose(val loanId: String) : Screen()
+    class LoanPause(val loanId: String) : Screen()
     class Invoice(val loanId: String) : Screen()
     class Contract(val loanId: String) : Screen()
     class Schedule(val loanId: String) : Screen()

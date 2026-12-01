@@ -83,6 +83,7 @@ fun Root() {
         is Screen.LoanForm -> LoanFormScreen(s.debtorId, s.editId)
         is Screen.LoanEdit -> LoanEditScreen(s.loanId)
         is Screen.LoanClose -> LoanCloseScreen(s.loanId)
+        is Screen.LoanPause -> LoanPauseScreen(s.loanId)
         is Screen.Invoice -> InvoiceScreen(s.loanId)
         is Screen.Contract -> ContractScreen(s.loanId)
         is Screen.Schedule -> ScheduleScreen(s.loanId)

@@ -140,7 +140,7 @@ private fun TabLoans(d: Debtor, v: Store.DebtorView, toCollateral: () -> Unit) {
             Triple(t("กำไรที่ได้", "Profit"), signed(v.profit), if (v.profit.signum() < 0) P.red else P.green)).forEachIndexed { i, (l, x, c) ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Txt(l, 12, false, P.text2, maxLines = 1); Gap(2); Txt(x, 17, true, c, maxLines = 1)
+                Txt(l, 12, false, P.text2, maxLines = 1); Gap(2); FitTxt(x, 17, true, c)
             }
         }
     }
@@ -208,11 +208,13 @@ private fun LoanCard(s: Calc.LoanSummary, no: Int, colls: List<Collateral>, toCo
             Gap(2)
             Txt(Fmt.methodOf(l), 12, false, P.text2, maxLines = 1)
             Txt(t("เริ่ม ", "start ") + Fmt.date(l.startDay) + "  ·  " + end, 13, true, P.text, maxLines = 1)
+            if (!l.isClosed) l.activePauses.filter { p -> s.states.none { it.inst.no == p.to + 1 && it.isPaid && it.paidInst.signum() > 0 } && Calc.dueDay(l, p.to + 1) >= Calc.today() }
+                .forEach { p -> Gap(6); PauseBand(l, p) }
             Gap(8); HLine(); Gap(8)
             Row {
                 listOf(t("ต้น", "Principal") to "฿ " + money0(l.principal), t("ดอกเบี้ย", "Rate") to Calc.monthlyRate(l.ratePct, l.freq).toPlainString() + t("%/เดือน", "%/mo"),
                     t("ดอก/งวด", "Int./period") to "฿ " + Fmt.money(perInst)).forEach { (a, b) ->
-                    Column(Modifier.weight(1f)) { Txt(a, 12, false, P.text2, maxLines = 1); Txt(b, 15, true, maxLines = 1) }
+                    Column(Modifier.weight(1f)) { Txt(a, 12, false, P.text2, maxLines = 1); FitTxt(b, 15, true) }
                 }
             }
             Gap(10)
@@ -291,6 +293,7 @@ private fun ManageSheet(s: Calc.LoanSummary, name: String, pays: List<Payment>, 
                 if (!s.closed) SheetItem(t("ใบแจ้งหนี้", "Invoice")) { go(Screen.Invoice(l.id)) }
                 if (l.openEnded && !s.closed) SheetItem(t("คืนต้น", "Return principal"), sub = t("คืนเงินต้นบางส่วนหรือทั้งหมด", "Partly or fully")) { go(Screen.ReturnPrincipal(l.id)) }
                 SheetItem(t("แก้ไขสัญญา", "Edit loan"), sub = if (locked) t("รับเงินแล้ว · แก้ได้เฉพาะหมายเหตุ", "Has payments · notes only") else t("แก้เงื่อนไข วันเริ่ม หมายเหตุ", "Terms, start date, notes")) { go(Screen.LoanEdit(l.id)) }
+                if (!l.isClosed) SheetItem(t("พักชำระ", "Pause payments"), P.orange, t("พักแบบคิดดอก หรือไม่คิดดอก", "With or without interest")) { go(Screen.LoanPause(l.id)) }
                 if (!s.closed) SheetItem(t("ปิดสัญญา", "Close loan"), P.green, t("ชำระครบ หรือปิดก่อนกำหนด", "Pay off or close early")) { go(Screen.LoanClose(l.id)) }
                 if (l.isClosed) SheetItem(t("เปิดสัญญาอีกครั้ง", "Reopen loan"), P.orange, t("ปิดผิด · ยกเลิกใบเสร็จที่ออกตอนปิด", "Closed by mistake · voids the closing receipts")) { onReopen() }
                 SheetItem(t("ยกเลิกสัญญา", "Void loan"), if (canVoid) P.red else P.grey,

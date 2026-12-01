@@ -234,6 +234,37 @@ object Store {
         log("loan", "void", "ยกเลิกสัญญา · ${dName(l.debtorId)} · สัญญาที่ $no", listOf(AuditDetail("เงินต้น", m(l.principal)), AuditDetail("วันเริ่ม", Fmt.date(l.startDay))) + reasonD(reason), id); return true
     }
 
+    /** พักชำระ  คืนข้อความผิดพลาด (null = สำเร็จ) */
+    fun addPause(loanId: String, from: Int, count: Int, withInterest: Boolean, reason: String): String? {
+        val i = loans.indexOfFirst { it.id == loanId }; if (i < 0) return "ไม่พบสัญญา"
+        val l = loans[i]
+        Calc.pauseError(l, payments, from, count)?.let { return it }
+        val before = Calc.schedule(l, payments).firstOrNull { it.no == from + count }?.amount
+        val p = LoanPause(id(), from, count, withInterest, reason.trim(), System.currentTimeMillis(), who())
+        val nl = l.copy(pauses = l.pauses + p)
+        loans[i] = nl; saveLoans()
+        val after = Calc.schedule(nl, payments).firstOrNull { it.no == from + count }?.amount
+        log("loan", "edit", "พักชำระ · ${dName(l.debtorId)} · สัญญาที่ ${loanNo(l)}", listOf(
+            AuditDetail("แบบ", if (withInterest) "พักแบบคิดดอก" else "พักแบบไม่คิดดอก"),
+            AuditDetail("งวดที่พัก", if (count == 1) "$from" else "$from-${p.to}"),
+            AuditDetail("ช่วง", Fmt.date(Calc.dueDay(l, from)) + " - " + Fmt.date(Calc.dueDay(l, p.to)))) +
+            (if (before != null && after != null) listOf(AuditDetail("งวดที่ ${from + count}", m(before), m(after))) else emptyList()) + reasonD(reason), l.id)
+        return null
+    }
+
+    fun cancelPause(loanId: String, pauseId: String, reason: String): Boolean {
+        val i = loans.indexOfFirst { it.id == loanId }; if (i < 0) return false
+        val l = loans[i]
+        val p = l.pauses.firstOrNull { it.id == pauseId && !it.cancelled } ?: return false
+        if (!Calc.canCancelPause(l, payments, p)) return false
+        loans[i] = l.copy(pauses = l.pauses.map { if (it.id == pauseId) it.copy(cancelled = true, cancelBy = who(), cancelAt = System.currentTimeMillis()) else it }); saveLoans()
+        log("loan", "edit", "ยกเลิกการพักชำระ · ${dName(l.debtorId)} · สัญญาที่ ${loanNo(l)}", listOf(
+            AuditDetail("แบบ", if (p.withInterest) "พักแบบคิดดอก" else "พักแบบไม่คิดดอก"),
+            AuditDetail("งวดที่พัก", if (p.count == 1) "${p.from}" else "${p.from}-${p.to}"),
+            AuditDetail("พักเมื่อ", Fmt.dateTime(p.at) + " โดย " + p.by)) + reasonD(reason), l.id)
+        return true
+    }
+
     const val CLOSE_TAG = "ปิดสัญญา"
 
     /** ปิดสัญญา: รับเงิน amount แบ่งลงงวดที่ค้างแล้วเงินต้น ยอดที่เหลือ (ถ้ามี) ถือว่ายกให้  คืนค่า id ใบเสร็จใบสุดท้าย */

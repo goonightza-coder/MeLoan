@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -219,7 +221,7 @@ fun GridHead(labels: List<String>, weights: List<Float>, textCols: Int, padH: In
         labels.forEachIndexed { i, h ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(GridLine))
             Box(Modifier.weight(weights[i]).padding(horizontal = padH.dp, vertical = 11.dp), contentAlignment = if (i < textCols) Alignment.CenterStart else Alignment.CenterEnd) {
-                Txt(h, size, true, P.dark, maxLines = 1)
+                FitTxt(h, size, true, P.dark)
             }
         }
     }
@@ -238,7 +240,18 @@ fun GridRow(zebra: Boolean, weights: List<Float>, textCols: Int, cells: List<@Co
 
 @Composable
 fun GridPill(text: String, color: Color) {
-    Txt(text, 10, true, color, Modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.13f)).padding(horizontal = 6.dp, vertical = 2.dp), maxLines = 1)
+    FitTxt(text, 10, true, color, Modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.13f)).padding(horizontal = 6.dp, vertical = 2.dp))
+}
+
+/** ข้อความบรรทัดเดียวที่ย่อขนาดตัวอักษรเองจนแสดงครบ (ไม่ตัดเป็น …) ใช้กับตัวเลขในตาราง */
+@Composable
+fun FitTxt(s: String, size: Int, bold: Boolean = false, color: Color = P.text, modifier: Modifier = Modifier, align: androidx.compose.ui.text.style.TextAlign? = null, min: Int = 7) {
+    var sz by remember(s, size) { mutableStateOf(size.toFloat()) }
+    var ready by remember(s, size) { mutableStateOf(false) }
+    androidx.compose.material3.Text(s, modifier.drawWithContent { if (ready) drawContent() }, color = color, fontSize = sz.sp,
+        fontWeight = if (bold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
+        textAlign = align, maxLines = 1, softWrap = false,
+        onTextLayout = { r -> if (r.hasVisualOverflow && sz > min) sz -= 0.5f else ready = true })
 }
 
 /** ตัวเลขเต็มบาท (ปัดเศษสตางค์) สำหรับตาราง */

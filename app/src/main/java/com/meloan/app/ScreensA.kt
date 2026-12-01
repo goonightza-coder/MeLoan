@@ -219,18 +219,18 @@ fun DebtorsScreen(pick: Boolean) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
                 FixedFont {
                     Column {
-                        val wd = listOf(3.2f, 1.6f, 1.65f, 1.65f, 1.85f)
+                        val wd = listOf(2.7f, 1.25f, 1.7f, 1.6f, 2.05f)
                         GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สัญญา", "Loans"), t("ต้น", "Principal"), t("คงค้าง", "Late"), t("กำไร", "Profit")), wd, 2, padH = 4)
                         list.forEachIndexed { k, v ->
                             val late = lateInt[v.debtor.id] ?: Calc.ZERO
                             val prin = v.sums.fold(Calc.ZERO) { a, s -> a + Calc.r2(s.loan.principal) }
                             val pr = profits[v.debtor.id] ?: Calc.ZERO
                             GridRow(k % 2 == 1, wd, 2, listOf(
-                                { Txt(shortName(v.debtor.name), 11, true, maxLines = 1) },
+                                { Txt(shortName(v.debtor.name), 12, true, maxLines = 2) },
                                 { Txt("${v.sums.size}", 12, false, modifier = Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1) },
-                                { Txt(money0(prin), 12, false, maxLines = 1) },
-                                { Txt(if (late.signum() > 0) money0(late) else "-", 12, true, if (late.signum() > 0) P.red else P.text2, maxLines = 1) },
-                                { Txt(if (!v.hasLoans) "-" else (if (pr.signum() < 0) "-" else "+") + money0(pr.abs()), 12, true, if (pr.signum() < 0) P.red else P.green, maxLines = 1) }
+                                { FitTxt(money0(prin), 12) },
+                                { FitTxt(if (late.signum() > 0) money0(late) else "-", 12, true, if (late.signum() > 0) P.red else P.text2) },
+                                { FitTxt(if (!v.hasLoans) "-" else (if (pr.signum() < 0) "-" else "+") + money0(pr.abs()), 12, true, if (pr.signum() < 0) P.red else P.green) }
                             ), padH = 4) { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
                         }
                     }
