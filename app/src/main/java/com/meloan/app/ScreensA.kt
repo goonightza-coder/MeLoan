@@ -280,8 +280,8 @@ fun DebtorFormScreen(id: String?) {
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
         Txt(t("ซิงค์กับระบบออนไลน์ เห็นได้เฉพาะผู้ใช้ที่ได้รับเชิญ", "Synced online, visible only to invited users"), 12, false, P.text2)
         if (old != null) {
-            if (Cloud.isOwner) Gap(12)
-            if (Cloud.isOwner) PBtn(t("ลบลูกหนี้", "Delete debtor"), { askDelete = true }, Modifier.fillMaxWidth(), P.red, outline = true)
+            if (Cloud.canManage) Gap(12)
+            if (Cloud.canManage) PBtn(t("ลบลูกหนี้", "Delete debtor"), { askDelete = true }, Modifier.fillMaxWidth(), P.red, outline = true)
         }
     }
     if (askDelete && old != null) Confirm(t("ลบลูกหนี้?", "Delete debtor?"), t("ลบได้เฉพาะลูกหนี้ที่ไม่มีสัญญา รายชื่อจะย้ายไปถังขยะ เจ้าของกู้คืนได้", "Only debtors without loans. Moves to Trash; the owner can restore it."), t("ลบ", "Delete"),

@@ -88,7 +88,7 @@ fun WalletsScreen() {
             }
         }
         Gap(14)
-        PBtn(t("+ เพิ่มบัญชี / กระเป๋า", "+ Add wallet"), { Nav.push(Screen.WalletForm(null)) }, Modifier.fillMaxWidth(), outline = true); Gap(8)
+        if (Cloud.canManage) { PBtn(t("+ เพิ่มบัญชี / กระเป๋า", "+ Add wallet"), { Nav.push(Screen.WalletForm(null)) }, Modifier.fillMaxWidth(), outline = true); Gap(8) }
         PBtn(t("โอนระหว่างกระเป๋า", "Transfer between wallets"), { Nav.push(Screen.WalletTransfer) }, Modifier.fillMaxWidth(), enabled = Store.wallets.size > 1)
         Gap(8)
         Txt(t("กดที่กระเป๋าเพื่อดูรายการเข้า-ออก หรือแก้ชื่อ · ยอดติดลบสีแดง = บันทึกกระเป๋าไม่ตรงกับเงินจริง ให้โอนปรับ", "Tap a wallet for its history or to rename. Red = negative; transfer to fix."), 12, false, P.text2)
@@ -197,7 +197,7 @@ fun WalletDetailScreen(id: String) {
         if (f == w.id) moves.add(WMove(x.at, t("โอนไป ", "To ") + Store.walletName(to), x.note, x.amount.negate(), x.voided, x.id))
         if (to == w.id) moves.add(WMove(x.at, t("โอนจาก ", "From ") + Store.walletName(f), x.note, x.amount, x.voided, x.id))
     }
-    Page(w.name, right = t("แก้", "Edit"), onRight = { Nav.push(Screen.WalletForm(w.id)) }) {
+    Page(w.name, right = if (Cloud.canManage) t("แก้", "Edit") else null, onRight = { Nav.push(Screen.WalletForm(w.id)) }) {
         Column(Modifier.card()) {
             Txt(walletTypeName(w.type) + (if (w.bank.isNotBlank()) " · " + w.bank else "") + (if (w.accNo.isNotBlank()) " · " + w.accNo else ""), 13, false, P.text2)
             Txt("฿ " + Fmt.money(bal), 26, true, if (bal.signum() < 0) P.red else P.text)
@@ -206,7 +206,7 @@ fun WalletDetailScreen(id: String) {
         Txt(t("รายการเข้า-ออก", "Movements"), 16, true); Gap(6)
         if (moves.isEmpty()) Txt(t("ยังไม่มีรายการ", "Nothing yet"), 14, false, P.text2)
         moves.sortedByDescending { it.at }.forEach { m ->
-            Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = m.transferId != null && !m.voided && Cloud.isOwner) { voidId = m.transferId }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = m.transferId != null && !m.voided && Cloud.canManage) { voidId = m.transferId }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Txt(m.label + if (m.voided) t(" (ยกเลิก)", " (void)") else "", 15, true, if (m.voided) P.text2 else P.text, maxLines = 1)
                     Txt(Fmt.dateTime(m.at) + if (m.sub.isNotBlank()) " · " + m.sub else "", 12, false, P.text2, maxLines = 1)

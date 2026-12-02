@@ -415,7 +415,7 @@ fun ReceiptScreen(paymentId: String) {
                 if (p.voidReason.isNotBlank()) KV(t("เหตุผลที่ยกเลิก", "Void reason"), p.voidReason, P.red, bold = false)
             }
         }
-        if (!p.voided && Cloud.isOwner) { Gap(12); PBtn(t("ยกเลิกรายการนี้ (บันทึกผิด)", "Void this payment (entered by mistake)"), { askVoid = true }, Modifier.fillMaxWidth(), P.red, outline = true) }
+        if (!p.voided && Cloud.canManage) { Gap(12); PBtn(t("ยกเลิกรายการนี้ (บันทึกผิด)", "Void this payment (entered by mistake)"), { askVoid = true }, Modifier.fillMaxWidth(), P.red, outline = true) }
     }
     if (askVoid) ConfirmReason(t("ยกเลิกรายการรับเงิน?", "Void this payment?"), t("รายการจะไม่นับในยอด แต่ยังเก็บไว้ในประวัติการแก้ไข", "It will no longer count, but stays in the audit log."),
         t("ยกเลิกรายการ", "Void"), { r -> askVoid = false; Store.voidPayment(p.id, r) }, { askVoid = false })

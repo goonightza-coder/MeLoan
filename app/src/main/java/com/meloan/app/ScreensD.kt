@@ -211,10 +211,10 @@ fun SettingsScreen() {
             ListRow(t("ประวัติเงินเข้า-ออก", "Cash history")) { Nav.push(Screen.History) }
         }
         ListCard(t("ข้อมูล", "Data")) {
-            if (Cloud.isOwner && Store.hasDemo()) ListRow(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), if (Store.hasDemo()) t("มีอยู่", "Present") else t("ไม่มี", "None"), first = true) { Nav.push(Screen.DemoData) }
-            ListRow(t("พื้นที่เก็บข้อมูล", "Storage"), first = !(Cloud.isOwner && Store.hasDemo())) { Nav.push(Screen.StorageScreen) }
+            if (Cloud.canManage && Store.hasDemo()) ListRow(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), if (Store.hasDemo()) t("มีอยู่", "Present") else t("ไม่มี", "None"), first = true) { Nav.push(Screen.DemoData) }
+            ListRow(t("พื้นที่เก็บข้อมูล", "Storage"), first = !(Cloud.canManage && Store.hasDemo())) { Nav.push(Screen.StorageScreen) }
             if (Cloud.isOwner) ListRow(t("ประวัติการแก้ไข", "Audit log"), "${Store.audit.size}") { Nav.push(Screen.AuditLog) }
-            if (Cloud.isOwner) ListRow(t("ถังขยะ", "Trash"), "${Store.trash.size}") { Nav.push(Screen.Trash) }
+            if (Cloud.canManage) ListRow(t("ถังขยะ", "Trash"), "${Store.trash.size}") { Nav.push(Screen.Trash) }
         }
         ListCard(t("ทั่วไป", "General")) {
             ListRow(t("ภาษา", "Language"), if (App.prefs.lang.value == "en") "English" else "ไทย", first = true) { App.prefs.setLang(if (App.prefs.lang.value == "en") "th" else "en") }
@@ -313,7 +313,7 @@ fun StorageScreen() {
         Column(Modifier.card()) {
             Txt(t("ตรวจไฟล์จริงเทียบรายการ", "Files vs records"), 15, true)
             Txt(t("รูปที่รายการอ้างถึง: ${Storage.referenced().size} · ไฟล์ที่หายไป: $missing · ไฟล์ที่ไม่มีรายการอ้างถึง: ${orphans.size}", "Referenced: ${Storage.referenced().size} · missing: $missing · unreferenced: ${orphans.size}"), 13, false, if (missing > 0) P.red else P.text2)
-            if (orphans.isNotEmpty() && Cloud.isOwner) { Gap(8); PBtn(t("ดูและลบไฟล์ที่ไม่ได้ใช้ (${orphans.size})", "Review unreferenced files (${orphans.size})"), { askOrphans = true }, Modifier.fillMaxWidth(), P.orange, outline = true) }
+            if (orphans.isNotEmpty() && Cloud.canManage) { Gap(8); PBtn(t("ดูและลบไฟล์ที่ไม่ได้ใช้ (${orphans.size})", "Review unreferenced files (${orphans.size})"), { askOrphans = true }, Modifier.fillMaxWidth(), P.orange, outline = true) }
         }
         Gap(10)
         PBtn(t("ล้างแคช (ไม่แตะข้อมูลลูกหนี้)", "Clear cache (keeps debtor data)"), { val n = Storage.clearCache(ctx); toast(t("ล้างแล้ว ", "Cleared ") + Storage.fmtSize(n)); tick++ }, Modifier.fillMaxWidth(), outline = true)
@@ -374,7 +374,7 @@ fun CapitalScreen() {
         MoneyCard(t("เงินทุนคงเหลือ", "Capital left"), "฿ " + Fmt.money(capLeft), t("= เงินทุน ", "= capital ") + Fmt.money(cap) + t(" - ต้นที่ปล่อยอยู่ ", " - principal lent ") + Fmt.money(st.principalLeft),
             if (capLeft.signum() < 0) P.red else P.green)
         Gap(10)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (Cloud.canManage) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PBtn(t("+ ใส่เงินทุน", "+ Add capital"), { dlg = 1 }, Modifier.weight(1f))
             PBtn(t("ถอนเงินทุน", "Withdraw"), { dlg = 2 }, Modifier.weight(1f), P.orange, outline = true)
         }
@@ -382,7 +382,7 @@ fun CapitalScreen() {
         MoneyCard(t("กำไรคงเหลือ", "Profit left"), "฿ " + Fmt.money(profLeft), t("= ดอกเบี้ยที่เก็บแล้ว ", "= interest collected ") + Fmt.money(profIn) + t(" - ถอน/รายจ่าย ", " - withdrawn/expenses ") + Fmt.money(profOut),
             if (profLeft.signum() < 0) P.red else gold)
         Gap(10)
-        PBtn(t("ถอนกำไร", "Withdraw profit"), { dlg = 3 }, Modifier.fillMaxWidth(), gold, outline = true)
+        if (Cloud.canManage) PBtn(t("ถอนกำไร", "Withdraw profit"), { dlg = 3 }, Modifier.fillMaxWidth(), gold, outline = true)
         Gap(6)
         Txt(t("วงเงินที่ปล่อยได้ = เงินทุนคงเหลือ + กำไรคงเหลือ = ฿ ", "Lending limit = capital left + profit left = ฿ ") + Fmt.money(capLeft + profLeft), 13, true, P.dark, Modifier.padding(vertical = 6.dp))
         Txt(t("กำไรนับเฉพาะดอกเบี้ย (รวมดอกที่หักล่วงหน้า) ไม่รวมค่าธรรมเนียม", "Profit counts interest only (incl. upfront interest), not fees."), 12, false, P.text2)

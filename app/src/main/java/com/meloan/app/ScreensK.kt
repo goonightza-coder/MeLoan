@@ -2,6 +2,9 @@ package com.meloan.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -104,30 +107,34 @@ fun UsersScreen() {
     val ctx = LocalContext.current
     var members by remember { mutableStateOf<List<Cloud.Member>>(emptyList()) }
     var invites by remember { mutableStateOf<List<Cloud.Invite>>(emptyList()) }
-    var ask by remember { mutableStateOf<Cloud.Member?>(null) }
     var creating by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         val a = Cloud.listenMembers { members = it }; val b = Cloud.listenInvites { invites = it }
         onDispose { a.remove(); b.remove() }
     }
     Page(t("ผู้ใช้และสิทธิ์", "Users & access"), bell = false) {
+        SecHead(t("สมาชิก", "Members"))
         members.forEach { m ->
-            Row(Modifier.card(14.dp).clickable(enabled = m.role != "owner") { ask = m }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.card(14.dp).clickable(enabled = m.role != "owner") { Nav.push(Screen.Member(m.uid)) }, verticalAlignment = Alignment.CenterVertically) {
                 Avatar("", m.name.ifBlank { m.email }, 44); Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Txt(m.name + if (m.uid == Cloud.uid) t(" (คุณ)", " (you)") else "", 16, true, maxLines = 1)
-                    Txt(m.email, 12, false, P.text2, maxLines = 1)
-                    if (m.lastSeen > 0) Txt(t("ใช้งานล่าสุด ", "Last seen ") + Fmt.dateTime(m.lastSeen), 12, false, P.text2, maxLines = 1)
+                    Txt(when { m.role == "owner" -> t("มอบสิทธิ์ · ตรวจสอบประวัติ", "Grants access · reviews log")
+                        !m.active -> t("ปิดใช้งานแล้ว", "Disabled")
+                        m.lastSeen > 0 -> t("ใช้งานล่าสุด ", "Last seen ") + Fmt.dateTime(m.lastSeen)
+                        else -> m.email }, 12, false, P.text2, maxLines = 1)
                 }
-                val (lab, col) = when { m.role == "owner" -> t("เจ้าของ", "Owner") to P.green; !m.active -> t("ปิดใช้งาน", "Disabled") to P.red; else -> t("ผู้ช่วย", "Helper") to P.blue }
-                SoftPill(lab, col)
+                Spacer(Modifier.width(8.dp))
+                SoftPill(if (!m.active && m.role != "owner") t("ปิดใช้งาน", "Disabled") else Cloud.roleName(m.role), roleColor(m))
+                if (m.role != "owner") Txt("  ›", 18, true, P.text2)
             }
             Gap(10)
         }
         Gap(4)
-        PBtn(if (creating) t("กำลังสร้าง…", "Creating…") else t("+ เชิญผู้ช่วยใหม่", "+ Invite helper"), {
+        PBtn(if (creating) t("กำลังสร้าง…", "Creating…") else t("+ เชิญสมาชิกใหม่", "+ Invite member"), {
             if (!creating) { creating = true; Cloud.createInvite { c -> creating = false; if (c != null) { copyText(ctx, "invite", Codec.showCode(c)); toast(t("สร้างและคัดลอกโค้ดแล้ว", "Code created and copied")) } } }
         }, Modifier.fillMaxWidth())
+        Txt(t("สมาชิกใหม่เริ่มเป็นผู้ช่วยทั่วไป แตะชื่อเพื่อเปลี่ยนระดับ", "New members start as helpers. Tap a name to change level."), 12, false, P.text2, Modifier.fillMaxWidth().padding(top = 6.dp), TextAlign.Center)
         Gap(14)
         if (invites.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFFFF8E1)).padding(14.dp)) {
@@ -146,26 +153,63 @@ fun UsersScreen() {
             }
             Gap(14)
         }
+        SecHead(t("ระดับสิทธิ์", "Levels"))
         Column(Modifier.card(14.dp)) {
-            Txt(t("สิทธิ์ของผู้ช่วย", "Helper permissions"), 15, true); Gap(6)
-            listOf(t("รับเงิน ปล่อยกู้ แก้ไขข้อมูล พักชำระ", "Receive, lend, edit, pause") to true,
-                t("ยกเลิกใบเสร็จ / รายจ่าย / การโอน", "Void receipts / expenses / transfers") to false,
-                t("ยกเลิกสัญญา เปิดสัญญาที่ปิดแล้ว", "Void or reopen loans") to false,
-                t("ลบลูกหนี้ ลบหมวด ถังขยะ", "Delete debtors, categories, trash") to false,
-                t("ดูยอดเงินในประวัติการแก้ไข", "See amounts in audit log") to false,
-                t("จัดการผู้ใช้", "Manage users") to false).forEach { (a, ok) ->
-                Row(Modifier.padding(vertical = 4.dp)) {
-                    Txt(a, 13, false, P.text, Modifier.weight(1f))
-                    Txt(if (ok) t("ทำได้", "Allowed") else t("เจ้าของเท่านั้น", "Owner only"), 13, true, if (ok) P.green else P.red)
-                }
-            }
+            LevelInfo(t("เจ้าของ", "Owner"), P.green, t("มอบสิทธิ์ เชิญ เปลี่ยนระดับ ปิดบัญชี และดูประวัติการแก้ไข (คนเดียว)", "Grants access, invites, changes levels, disables, and reviews the audit log (only one)"))
+            HLine()
+            LevelInfo(t("ผู้ดูแล", "Admin"), P.blue, t("ทำงานได้ทุกอย่าง รวมยกเลิกรายการ ปิด/เปิดสัญญา ลบ ถังขยะ เงินทุน กระเป๋าเงิน", "Everything incl. voids, closing/reopening loans, deleting, trash, capital, wallets"))
+            HLine()
+            LevelInfo(t("ผู้ช่วยทั่วไป", "Helper"), P.purple, t("บันทึกงานประจำวัน: ลูกหนี้ สัญญา รับเงิน รายจ่าย โอน พักชำระ", "Daily work: debtors, loans, payments, expenses, transfers, pauses"))
         }
     }
-    ask?.let { m ->
-        Confirm(if (m.active) t("ปิดใช้งาน ${m.name}?", "Disable ${m.name}?") else t("เปิดใช้งาน ${m.name}?", "Enable ${m.name}?"),
-            if (m.active) t("ผู้ช่วยจะเข้าแอปไม่ได้ทันที ข้อมูลที่เคยบันทึกยังอยู่ครบ", "They lose access immediately. Their records stay.") else t("ผู้ช่วยจะกลับมาใช้งานได้", "They regain access."),
-            if (m.active) t("ปิดใช้งาน", "Disable") else t("เปิดใช้งาน", "Enable"), { ask = null; Cloud.setActive(m, !m.active) }, { ask = null })
+}
+
+private fun roleColor(m: Cloud.Member): Color = when { m.role == "owner" -> P.green; !m.active -> P.red; m.role == "admin" -> P.blue; else -> P.purple }
+
+@Composable
+private fun LevelInfo(name: String, col: Color, desc: String) {
+    Column(Modifier.padding(vertical = 8.dp)) { SoftPill(name, col); Gap(4); Txt(desc, 13, false, P.text) }
+}
+
+/** หน้าสมาชิกรายคน: เลือกระดับ ผู้ดูแล / ผู้ช่วยทั่วไป  ปิดหรือเปิดใช้งาน */
+@Composable
+fun MemberScreen(uid: String) {
+    var members by remember { mutableStateOf<List<Cloud.Member>>(emptyList()) }
+    var askActive by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { val a = Cloud.listenMembers { members = it }; onDispose { a.remove() } }
+    val m = members.firstOrNull { it.uid == uid }
+    Page(m?.name ?: t("สมาชิก", "Member"), bell = false, bottom = {
+        if (m != null) Box(Modifier.fillMaxWidth().background(P.bg).padding(12.dp)) {
+            PBtn(if (m.active) t("ปิดบัญชีสมาชิกคนนี้", "Disable this member") else t("เปิดใช้งานอีกครั้ง", "Enable again"), { askActive = true }, Modifier.fillMaxWidth(), if (m.active) P.red else P.green, outline = true)
+        }
+    }) {
+        if (m == null) { Txt(t("กำลังโหลด…", "Loading…"), 14, false, P.text2); return@Page }
+        Row(Modifier.card(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar("", m.name.ifBlank { m.email }, 44); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) { Txt(m.name, 17, true, maxLines = 1); Txt(m.email, 13, false, P.text2, maxLines = 1) }
+            if (!m.active) SoftPill(t("ปิดใช้งาน", "Disabled"), P.red)
+        }
+        Gap(12)
+        SecHead(t("ระดับสิทธิ์", "Level"))
+        listOf(Triple("admin", t("ผู้ดูแล", "Admin"), t("ทำได้ทุกอย่าง ยกเว้นจัดการผู้ใช้และดูประวัติการแก้ไข", "Everything except managing users and the audit log")),
+            Triple("helper", t("ผู้ช่วยทั่วไป", "Helper"), t("บันทึกงานประจำวัน ยกเลิกรายการ ปิดสัญญา ลบ และแก้เงินทุนไม่ได้", "Daily work only; cannot void, close loans, delete or change capital"))).forEach { (r, name, desc) ->
+            val on = m.role == r
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (on) P.light else Color.White)
+                .border(if (on) 2.dp else 1.dp, if (on) P.green else P.line, RoundedCornerShape(18.dp))
+                .clickable(enabled = !on && m.active) { Cloud.setRole(m, r); toast(t("เปลี่ยนเป็น", "Changed to ") + name) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).border(2.dp, if (on) P.green else P.line, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                    if (on) Box(Modifier.size(11.dp).clip(androidx.compose.foundation.shape.CircleShape).background(P.green))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) { Txt(name, 17, true, if (on) P.green else P.text); Gap(2); Txt(desc, 13, false, P.text2) }
+            }
+            Gap(10)
+        }
+        Txt(t("เปลี่ยนแล้วมีผลทันทีที่เครื่องของสมาชิก และบันทึกในประวัติ", "Takes effect immediately and is logged"), 12, false, P.text2)
     }
+    if (askActive && m != null) Confirm(if (m.active) t("ปิดบัญชี ${m.name}?", "Disable ${m.name}?") else t("เปิดใช้งาน ${m.name}?", "Enable ${m.name}?"),
+        if (m.active) t("สมาชิกจะเข้าแอปไม่ได้ทันที ข้อมูลที่เคยบันทึกยังอยู่ครบ", "They lose access immediately. Their records stay.") else t("สมาชิกจะกลับมาใช้งานได้", "They regain access."),
+        if (m.active) t("ปิดบัญชี", "Disable") else t("เปิดใช้งาน", "Enable"), { askActive = false; Cloud.setActive(m, !m.active) }, { askActive = false })
 }
 
 // ================================================================ สถานะการซิงค์
@@ -175,7 +219,7 @@ fun SyncScreen() {
     Page(t("บัญชีและการซิงค์", "Account & sync"), bell = false) {
         Column(Modifier.card(14.dp)) {
             Txt(Cloud.name, 17, true); Txt(Cloud.email, 13, false, P.text2); Gap(6)
-            SoftPill(if (Cloud.isOwner) t("เจ้าของ", "Owner") else t("ผู้ช่วย", "Helper"), if (Cloud.isOwner) P.green else P.blue)
+            SoftPill(Cloud.roleName(), if (Cloud.isOwner) P.green else if (Cloud.canManage) P.blue else P.purple)
         }
         Gap(12)
         Column(Modifier.card(14.dp)) {

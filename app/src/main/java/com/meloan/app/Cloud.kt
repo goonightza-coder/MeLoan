@@ -35,7 +35,11 @@ object Cloud {
     var email by mutableStateOf("")
     var uid by mutableStateOf("")
     var message by mutableStateOf("")
+    /** เจ้าของ: มอบสิทธิ์และตรวจสอบ (จัดการผู้ใช้ ดูประวัติการแก้ไข) */
     val isOwner: Boolean get() = role == "owner"
+    /** เจ้าของหรือผู้ดูแล: ยกเลิกรายการ ปิด/เปิดสัญญา ลบ ถังขยะ เงินทุน กระเป๋าเงิน */
+    val canManage: Boolean get() = role == "owner" || role == "admin"
+    fun roleName(r: String = role): String = when (r) { "owner" -> t("เจ้าของ", "Owner"); "admin" -> t("ผู้ดูแล", "Admin"); else -> t("ผู้ช่วยทั่วไป", "Helper") }
 
     private val auth: FirebaseAuth get() = FirebaseAuth.getInstance()
     val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
@@ -67,7 +71,11 @@ object Cloud {
             if (!readProfile(snap)) return
             ref.update("lastSeen", System.currentTimeMillis())
             profileReg?.remove()
-            profileReg = ref.addSnapshotListener { s, _ -> if (s != null && s.exists() && !readProfile(s)) Sync.stop() }
+            profileReg = ref.addSnapshotListener { s, _ ->
+                if (s == null || !s.exists()) return@addSnapshotListener
+                val before = role
+                if (!readProfile(s)) Sync.stop() else if (before != role && state == 2) Sync.relisten()   // เจ้าของเปลี่ยนระดับ มีผลทันที
+            }
             message = t("กำลังเตรียมข้อมูล", "Preparing data")
             Sync.begin(u.uid)
             message = ""; state = 2
@@ -78,7 +86,7 @@ object Cloud {
 
     /** อ่านบทบาท คืนค่า false ถ้าบัญชีถูกปิดใช้งาน */
     private fun readProfile(s: DocumentSnapshot): Boolean {
-        role = if (email.equals(OWNER_EMAIL, true)) "owner" else (s.getString("role") ?: "helper")
+        role = if (email.equals(OWNER_EMAIL, true)) "owner" else (if (s.getString("role") == "admin") "admin" else "helper")
         name = s.getString("name").orEmpty().ifBlank { email.substringBefore("@") }
         if (name != App.prefs.ownerName.value) App.prefs.setCompany(App.prefs.company.value, name)
         if (s.getBoolean("active") == false && role != "owner") { state = 3; return false }
@@ -149,9 +157,17 @@ object Cloud {
             .addOnFailureListener { onDone(null); toast(friendly(it)) }
     }
     fun cancelInvite(code: String) { db.collection("invites").document(code).delete() }
+    /** เปลี่ยนระดับสิทธิ์: admin = ผู้ดูแล  helper = ผู้ช่วยทั่วไป (เจ้าของเท่านั้น) */
+    fun setRole(m: Member, newRole: String) {
+        if (newRole != "admin" && newRole != "helper" || m.role == "owner" || m.role == newRole) return
+        db.collection("users").document(m.uid).update("role", newRole)
+            .addOnSuccessListener { Store.log("set", "edit", "เปลี่ยนระดับสิทธิ์ · " + m.name, listOf(AuditDetail("ระดับ", roleName(m.role), roleName(newRole)), AuditDetail("อีเมล", m.email))) }
+            .addOnFailureListener { toast(friendly(it)) }
+    }
+
     fun setActive(m: Member, active: Boolean) {
         db.collection("users").document(m.uid).update("active", active)
-            .addOnSuccessListener { Store.log("set", "edit", (if (active) "เปิดใช้งานผู้ช่วย · " else "ปิดใช้งานผู้ช่วย · ") + m.name, listOf(AuditDetail("อีเมล", m.email))) }
+            .addOnSuccessListener { Store.log("set", "edit", (if (active) "เปิดใช้งานสมาชิก · " else "ปิดใช้งานสมาชิก · ") + m.name, listOf(AuditDetail("อีเมล", m.email))) }
             .addOnFailureListener { toast(friendly(it)) }
     }
     fun rename(newName: String) {
@@ -239,6 +255,12 @@ object Sync {
         track(Cloud.db.waitForPendingWrites())   // ข้อมูลที่ค้างส่งจากรอบก่อน (ปิดแอปตอนออฟไลน์) นับเป็นรอซิงค์
         listen()
         PhotoSync.kick()
+    }
+
+    /** ระดับสิทธิ์เปลี่ยน: ฟังชุดข้อมูลใหม่ตามสิทธิ์ */
+    fun relisten() {
+        if (!active) return
+        regs.forEach { it.remove() }; regs.clear(); listen()
     }
 
     fun stop() {
@@ -352,7 +374,7 @@ object Sync {
     }
 
     private fun listen() {
-        cols.filter { it.name != "trash" && it.name != "audit" || Cloud.isOwner }.forEach { c -> regs.add(base().collection(c.name).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
+        cols.filter { (it.name != "trash" || Cloud.canManage) && (it.name != "audit" || Cloud.isOwner) }.forEach { c -> regs.add(base().collection(c.name).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
             if (e != null) { lastError = Cloud.friendly(e); return@addSnapshotListener }
             if (s != null) { runCatching { apply(c, s) }.onFailure { CrashLog.record(it) }; if (!s.metadata.isFromCache) afterServer(c.name) }
         }) }

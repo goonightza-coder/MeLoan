@@ -64,7 +64,7 @@ object P {
     val green = Color(0xFF12844A); val dark = Color(0xFF0B5E34); val light = Color(0xFFE3F4EA)
     val orange = Color(0xFFEF6C00); val red = Color(0xFFD32F2F); val blue = Color(0xFF1565C0)
     val bg = Color(0xFFF2F6F3); val text = Color(0xFF1D2B22); val text2 = Color(0xFF5A6B60); val line = Color(0xFFCFD9D3)
-    val grey = Color(0xFF7A8A80); val white = Color.White
+    val grey = Color(0xFF7A8A80); val white = Color.White; val purple = Color(0xFF6D4C9F)
 }
 
 @Composable
@@ -109,6 +109,7 @@ sealed class Screen {
     object Settings : Screen()
     object StorageScreen : Screen()
     object AuditLog : Screen()
+    class Member(val uid: String) : Screen()
     object Trash : Screen()
     object Users : Screen()
     object SyncInfo : Screen()

@@ -68,7 +68,7 @@ private fun CardBtn(text: String, filled: Boolean, modifier: Modifier, color: Co
 }
 
 @Composable
-private fun SecHead(title: String, right: String? = null, rightColor: Color = P.text2, onRight: (() -> Unit)? = null) {
+fun SecHead(title: String, right: String? = null, rightColor: Color = P.text2, onRight: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(title, 14, true, P.text2, Modifier.weight(1f), maxLines = 1)
         if (right != null) Txt(right, 13, onRight != null, rightColor, if (onRight != null) Modifier.clickable { onRight() } else Modifier, maxLines = 1)
@@ -76,7 +76,7 @@ private fun SecHead(title: String, right: String? = null, rightColor: Color = P.
 }
 
 @Composable
-private fun HLine() { Box(Modifier.fillMaxWidth().height(1.dp).background(Line)) }
+fun HLine() { Box(Modifier.fillMaxWidth().height(1.dp).background(Line)) }
 
 @Composable
 private fun InfoRow(label: String, value: String, color: Color = P.text, first: Boolean = false) {
@@ -92,7 +92,7 @@ private fun InfoRow(label: String, value: String, color: Color = P.text, first: 
 fun DebtorDetailScreen(id: String, startTab: Int) {
     val d = Store.debtor(id)
     if (d == null) { Page(t("ไม่พบลูกหนี้", "Not found")) { Txt(t("ลูกหนี้นี้ถูกลบแล้ว", "This debtor was deleted"), 16) }; return }
-    var tab by remember { mutableStateOf(startTab) }
+    var tab by remember { mutableStateOf(startTab.coerceIn(0, 2)) }
     val v = Store.view(d)
     val ctx = LocalContext.current
     val (stTxt, stCol) = statusOf(v)
@@ -113,11 +113,10 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
                 }
             }
             Gap(10)
-            Chips(listOf(t("สัญญา", "Loans"), t("หลักประกัน", "Collateral"), t("ประวัติ", "History"), t("ข้อมูล", "Info")), tab) { tab = it }
+            Chips(listOf(t("สัญญา", "Loans"), t("ประวัติ", "History"), t("ข้อมูล", "Info")), tab) { tab = it }
             when (tab) {
-                0 -> TabLoans(d, v) { tab = 1 }
-                1 -> TabCollateral(d, v)
-                2 -> TabHistory(d, v)
+                0 -> TabLoans(d, v)
+                1 -> TabHistory(d, v)
                 else -> TabInfo(d)
             }
         }
@@ -125,14 +124,19 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
 }
 
 @Composable
-private fun TabLoans(d: Debtor, v: Store.DebtorView, toCollateral: () -> Unit) {
+private fun TabLoans(d: Debtor, v: Store.DebtorView) {
     val pays = Store.payments.toList()
     var manage by remember { mutableStateOf<String?>(null) }
     var askVoid by remember { mutableStateOf<String?>(null) }
     var askReopen by remember { mutableStateOf<String?>(null) }
-    var showMonths by remember { mutableStateOf(false) }
     val open = remember { mutableStateListOf<String>() }
-    if (v.sums.isEmpty()) { Txt(t("ยังไม่มีสัญญา กด \"ปล่อยเงินใหม่\" ด้านล่าง", "No loans yet. Tap \"New loan\" below."), 14, false, P.text2, Modifier.card()); return }
+    val colls = Store.collaterals.toList().filter { it.debtorId == d.id }
+    val loose = colls.filter { c -> v.sums.none { it.loan.id == c.loanId } }
+    if (v.sums.isEmpty()) {
+        Txt(t("ยังไม่มีสัญญา กด \"ปล่อยเงินใหม่\" ด้านล่าง", "No loans yet. Tap \"New loan\" below."), 14, false, P.text2, Modifier.card())
+        if (loose.isNotEmpty()) { Gap(10); SecHead(t("หลักประกัน", "Collateral")); loose.forEach { c -> CollateralRow(c) { Nav.push(Screen.CollateralForm(c.id, d.id)) }; Gap(6) } }
+        Gap(28); return
+    }
     val received = v.sums.fold(Calc.ZERO) { a, s -> a + s.received + s.penaltyReceived }
     Row(Modifier.card(12.dp).height(IntrinsicSize.Min)) {
         listOf(Triple(t("คงค้างรวม", "Outstanding"), "฿ " + money0(v.outstanding), if (v.overdue.signum() > 0) P.red else P.text),
@@ -145,37 +149,27 @@ private fun TabLoans(d: Debtor, v: Store.DebtorView, toCollateral: () -> Unit) {
         }
     }
     Gap(10)
-    val colls = Store.collaterals.toList()
     // สัญญาที่ยังเดินอยู่ (ใหม่ไปเก่า) แล้วค่อยสัญญาที่ปิดแล้ว (ใหม่ไปเก่า) อยู่ล่างสุด
     val newest = compareByDescending<Calc.LoanSummary> { it.loan.startDay }.thenByDescending { it.loan.createdAt }
     val live = v.sums.filter { !it.closed }.sortedWith(newest)
     val done = v.sums.filter { it.closed }.sortedWith(newest)
     if (live.isNotEmpty()) SecHead(t("สัญญาที่ยังเดินอยู่ (${live.size})", "Active loans (${live.size})"))
     live.forEach { s ->
-        LoanCard(s, loanNo(s.loan), colls.filter { it.loanId == s.loan.id }, toCollateral) { manage = s.loan.id }
+        LoanCard(s, loanNo(s.loan), d.id, colls.filter { it.loanId == s.loan.id }) { manage = s.loan.id }
         Gap(10)
     }
     if (done.isNotEmpty()) {
         SecHead(t("สัญญาที่ปิดแล้ว (${done.size})", "Closed loans (${done.size})"))
         done.forEach { s ->
-            if (s.loan.id in open) LoanCard(s, loanNo(s.loan), colls.filter { it.loanId == s.loan.id }, toCollateral) { manage = s.loan.id }
+            if (s.loan.id in open) LoanCard(s, loanNo(s.loan), d.id, colls.filter { it.loanId == s.loan.id }) { manage = s.loan.id }
             else ClosedCard(s, pays) { open.add(s.loan.id) }
             Gap(10)
         }
     }
-    val events = v.sums.flatMap { Calc.profitEvents(it.loan, pays) }
-    if (events.isNotEmpty()) {
-        Txt(if (showMonths) t("ซ่อนกำไรรายเดือน", "Hide profit by month") else t("ดูกำไรรายเดือน ›", "Profit by month ›"), 14, true, P.green,
-            Modifier.fillMaxWidth().clickable { showMonths = !showMonths }.padding(vertical = 6.dp), TextAlign.Center)
-        if (showMonths) Column(Modifier.card()) {
-            events.groupBy { java.time.YearMonth.from(java.time.LocalDate.ofEpochDay(it.day)) }.toSortedMap(compareByDescending<java.time.YearMonth> { it }).forEach { (m, list) ->
-                val sum = list.fold(Calc.ZERO) { a, e -> a + e.amount }
-                Row(Modifier.padding(vertical = 5.dp)) {
-                    Txt(monthName(m.monthValue) + " " + (if (App.prefs.lang.value == "en") m.year else m.year + 543), 14, false, P.text2, Modifier.weight(1f))
-                    Txt(signed(sum), 14, true, if (sum.signum() < 0) P.red else P.green)
-                }
-            }
-        }
+    if (loose.isNotEmpty()) {
+        SecHead(t("หลักประกันที่ยังไม่ระบุสัญญา", "Collateral without a loan"))
+        loose.forEach { c -> CollateralRow(c) { Nav.push(Screen.CollateralForm(c.id, d.id)) }; Gap(6) }
+        Txt(t("แตะรายการแล้วเลือกสัญญาเพื่อย้ายเข้าสัญญา", "Tap an item and pick a loan to link it"), 12, false, P.text2)
     }
     Gap(28)   // เว้นที่ด้านล่างไม่ให้ชิดปุ่ม "ปล่อยเงินใหม่"
     manage?.let { lid -> v.sums.firstOrNull { it.loan.id == lid }?.let { s ->
@@ -192,8 +186,9 @@ private fun TabLoans(d: Debtor, v: Store.DebtorView, toCollateral: () -> Unit) {
 }
 
 @Composable
-private fun LoanCard(s: Calc.LoanSummary, no: Int, colls: List<Collateral>, toCollateral: () -> Unit, onManage: () -> Unit) {
+private fun LoanCard(s: Calc.LoanSummary, no: Int, debtorId: String, colls: List<Collateral>, onManage: () -> Unit) {
     val l = s.loan
+    var showColl by remember(l.id) { mutableStateOf(false) }
     val (st, sc) = loanStatus(s)
     val bar = if (s.closed) P.grey else sc
     val paidN = s.states.count { it.isPaid && it.paidInst.signum() > 0 }
@@ -229,26 +224,21 @@ private fun LoanCard(s: Calc.LoanSummary, no: Int, colls: List<Collateral>, toCo
                 if (nx != null) Txt(if (nx.kind == 3) t("ค้างตั้งแต่ ", "late since ") + Fmt.date(nx.inst.due) else t("งวดถัดไป ", "next ") + Fmt.date(nx.inst.due), 12, true,
                     when (nx.kind) { 3 -> P.red; 2 -> P.blue; else -> P.text2 }, maxLines = 1)
             }
-            if (colls.isNotEmpty()) {
-                Gap(8)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.bg).clickable { toCollateral() }.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(t("หลักประกัน", "Collateral"), 12, false, P.text2); Spacer(Modifier.width(12.dp))
-                    Txt(colls.joinToString(", ") { (it.desc.ifBlank { Fmt.collType(it.type) }) + " · " + Fmt.collStatus(it.status) }, 13, true, P.text, Modifier.weight(1f), maxLines = 1)
-                    Txt("›", 16, true, P.text2)
-                }
-            }
             if (!s.closed) {
                 Gap(10)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CardBtn(t("รับเงิน", "Receive"), true, Modifier.weight(1f)) { Nav.push(Screen.ReceiveDue(l.id)) }
-                    CardBtn(t("ใบแจ้งหนี้", "Invoice"), false, Modifier.weight(1f)) { Nav.push(Screen.Invoice(l.id)) }
-                }
+                CardBtn(t("รับเงิน", "Receive"), true, Modifier.fillMaxWidth()) { Nav.push(Screen.ReceiveDue(l.id)) }
             }
-            Gap(6)
+            Gap(8); HLine()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(t("ตารางงวด ›", "Schedule ›"), 13, true, P.green, Modifier.clickable { Nav.push(Screen.Schedule(l.id)) }.padding(vertical = 6.dp))
+                Txt(t("หลักประกัน (${colls.size})", "Collateral (${colls.size})") + if (showColl) t(" · ซ่อน", " · hide") else " ›", 14, true, P.green, Modifier.clickable { showColl = !showColl }.padding(vertical = 8.dp))
                 Spacer(Modifier.weight(1f))
-                Txt(t("จัดการ ›", "Manage ›"), 13, true, P.green, Modifier.clickable { onManage() }.padding(vertical = 6.dp))
+                Txt(t("จัดการ ›", "Manage ›"), 14, true, P.green, Modifier.clickable { onManage() }.padding(vertical = 8.dp))
+            }
+            if (showColl) {
+                if (colls.isEmpty()) Txt(t("ยังไม่มีหลักประกัน", "No collateral"), 13, false, P.text2, Modifier.padding(bottom = 6.dp))
+                colls.forEach { c -> CollateralRow(c) { Nav.push(Screen.CollateralForm(c.id, debtorId)) }; Gap(6) }
+                if (!s.closed) PBtn(t("+ เพิ่มหลักประกัน", "+ Add collateral"), { Nav.push(Screen.CollateralForm(null, debtorId, l.id)) }, Modifier.fillMaxWidth(), outline = true)
+                Gap(6)
             }
         }
     }
@@ -288,15 +278,13 @@ private fun ManageSheet(s: Calc.LoanSummary, name: String, pays: List<Payment>, 
         FixedFont {
             Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 28.dp)) {
                 Txt(t("สัญญาที่ ${loanNo(l)}", "Loan ${loanNo(l)}") + " · " + name, 17, true, maxLines = 1); Gap(8)
-                SheetItem(t("ตารางงวด", "Schedule")) { go(Screen.Schedule(l.id)) }
                 SheetItem(t("ดูสัญญา / PDF", "Contract / PDF")) { go(Screen.Contract(l.id)) }
-                if (!s.closed) SheetItem(t("ใบแจ้งหนี้", "Invoice")) { go(Screen.Invoice(l.id)) }
                 if (l.openEnded && !s.closed) SheetItem(t("คืนต้น", "Return principal"), sub = t("คืนเงินต้นบางส่วนหรือทั้งหมด", "Partly or fully")) { go(Screen.ReturnPrincipal(l.id)) }
                 SheetItem(t("แก้ไขสัญญา", "Edit loan"), sub = if (locked) t("รับเงินแล้ว · แก้ได้เฉพาะหมายเหตุ", "Has payments · notes only") else t("แก้เงื่อนไข วันเริ่ม หมายเหตุ", "Terms, start date, notes")) { go(Screen.LoanEdit(l.id)) }
                 if (!l.isClosed) SheetItem(t("พักชำระ", "Pause payments"), P.orange, t("พักแบบคิดดอก หรือไม่คิดดอก", "With or without interest")) { go(Screen.LoanPause(l.id)) }
-                if (!s.closed) SheetItem(t("ปิดสัญญา", "Close loan"), P.green, t("ชำระครบ หรือปิดก่อนกำหนด", "Pay off or close early")) { go(Screen.LoanClose(l.id)) }
-                if (l.isClosed && Cloud.isOwner) SheetItem(t("เปิดสัญญาอีกครั้ง", "Reopen loan"), P.orange, t("ปิดผิด · ยกเลิกใบเสร็จที่ออกตอนปิด", "Closed by mistake · voids the closing receipts")) { onReopen() }
-                if (Cloud.isOwner) SheetItem(t("ยกเลิกสัญญา", "Void loan"), if (canVoid) P.red else P.grey,
+                if (!s.closed && Cloud.canManage) SheetItem(t("ปิดสัญญา", "Close loan"), P.green, t("ชำระครบ หรือปิดก่อนกำหนด", "Pay off or close early")) { go(Screen.LoanClose(l.id)) }
+                if (l.isClosed && Cloud.canManage) SheetItem(t("เปิดสัญญาอีกครั้ง", "Reopen loan"), P.orange, t("ปิดผิด · ยกเลิกใบเสร็จที่ออกตอนปิด", "Closed by mistake · voids the closing receipts")) { onReopen() }
+                if (Cloud.canManage) SheetItem(t("ยกเลิกสัญญา", "Void loan"), if (canVoid) P.red else P.grey,
                     if (canVoid) t("บันทึกผิด · เงินกลับเข้ากระเป๋าเดิม", "Entered by mistake · money returns to its wallet") else t("ทำไม่ได้ · มีการรับเงินแล้ว", "Not possible · payments exist"), canVoid) { onVoid() }
             }
         }
@@ -320,7 +308,6 @@ private fun TabHistory(d: Debtor, v: Store.DebtorView) {
     val loanIds = v.sums.map { it.loan.id }.toSet()
     val pays = Store.payments.filter { it.loanId in loanIds }.sortedByDescending { it.at }
     val live = pays.filter { !it.voided }
-    var addDlg by remember { mutableStateOf(false) }
     SecHead(t("การชำระเงิน", "Payments"), t("รวม ฿ ", "Total ฿ ") + Fmt.money(live.fold(Calc.ZERO) { a, p -> a + p.amount }))
     Column(Modifier.card(14.dp)) {
         if (pays.isEmpty()) Txt(t("ยังไม่มีการชำระ", "No payments yet"), 14, false, P.text2)
@@ -350,28 +337,7 @@ private fun TabHistory(d: Debtor, v: Store.DebtorView) {
             }
         }
     }
-    Gap(12)
-    val logs = Store.contacts.filter { it.debtorId == d.id }.sortedByDescending { it.at }
-    SecHead(t("บันทึกการติดต่อ", "Contact log"), t("+ เพิ่ม", "+ Add"), P.green) { addDlg = true }
-    Column(Modifier.card(14.dp)) {
-        if (logs.isEmpty()) Txt(t("ยังไม่มีบันทึก", "Nothing yet"), 14, false, P.text2)
-        logs.forEachIndexed { i, c ->
-            if (i > 0) HLine()
-            Column(Modifier.padding(vertical = 8.dp)) { Txt(Fmt.dateTime(c.at) + " · " + c.kind, 12, true, P.text2); Txt(c.note, 14) }
-        }
-    }
-    if (addDlg) {
-        var kind by remember { mutableStateOf(0) }
-        var text by remember { mutableStateOf("") }
-        val kinds = listOf(t("โทร", "Call"), "LINE", t("พบตัว", "Visit"), t("อื่นๆ", "Other"))
-        AlertDialog(onDismissRequest = { addDlg = false }, title = { Text(t("บันทึกการติดต่อ", "Log a contact")) },
-            text = { Column { Chips(kinds, kind) { kind = it }; OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text(t("รายละเอียด", "Details")) }, modifier = Modifier.fillMaxWidth()) } },
-            confirmButton = { TextButton(onClick = {
-                if (text.isBlank()) toast(t("ใส่รายละเอียด", "Enter details"))
-                else { Store.addContact(ContactLog(Store.id(), d.id, System.currentTimeMillis(), kinds[kind], text.trim())); addDlg = false }
-            }) { Text(t("บันทึก", "Save")) } },
-            dismissButton = { TextButton(onClick = { addDlg = false }) { Text(t("ยกเลิก", "Cancel")) } })
-    }
+    Gap(28)
 }
 
 @Composable
@@ -388,37 +354,6 @@ private fun TabInfo(d: Debtor) {
     }
 }
 
-@Composable
-private fun TabCollateral(d: Debtor, v: Store.DebtorView) {
-    val all = Store.collaterals.filter { it.debtorId == d.id }
-    val liveIds = v.sums.map { it.loan.id }.toSet()
-    v.sums.sortedWith(compareBy<Calc.LoanSummary> { it.closed }.thenByDescending { it.loan.startDay }).forEach { s ->
-        val l = s.loan
-        val (_, sc) = loanStatus(s)
-        val c = if (s.closed) P.grey else sc
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(t("สัญญาที่ ${loanNo(l)} · เริ่ม ", "Loan ${loanNo(l)} · from ") + Fmt.date(l.startDay), 15, true, c, Modifier.weight(1f), maxLines = 1)
-            Txt(t("ต้น ฿ ", "฿ ") + money0(l.principal), 13, false, P.text2, maxLines = 1)
-        }
-        Gap(6)
-        val mine = all.filter { it.loanId == l.id }
-        if (mine.isEmpty()) Txt(t("ยังไม่มีหลักประกัน", "No collateral"), 13, false, P.text2, Modifier.padding(start = 6.dp, bottom = 6.dp))
-        mine.forEach { col -> CollateralRow(col) { Nav.push(Screen.CollateralForm(col.id, d.id)) }; Gap(6) }
-        if (!s.closed) PBtn(t("+ เพิ่มหลักประกันของสัญญานี้", "+ Add collateral to this loan"), { Nav.push(Screen.CollateralForm(null, d.id, l.id)) }, Modifier.fillMaxWidth(), outline = true)
-        Gap(14)
-    }
-    val loose = all.filter { it.loanId !in liveIds }
-    if (loose.isNotEmpty() || v.sums.isEmpty()) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(P.grey.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 11.dp)) {
-            Txt(t("ยังไม่ระบุสัญญา", "No loan linked"), 15, true, P.grey)
-        }
-        Gap(6)
-        if (loose.isEmpty()) Txt(t("ยังไม่มีหลักประกัน", "No collateral"), 13, false, P.text2, Modifier.padding(start = 6.dp, bottom = 6.dp))
-        loose.forEach { col -> CollateralRow(col) { Nav.push(Screen.CollateralForm(col.id, d.id)) }; Gap(6) }
-        if (loose.isNotEmpty() && v.sums.isNotEmpty()) Txt(t("แตะรายการแล้วเลือกสัญญาเพื่อย้ายเข้าสัญญา", "Tap an item and pick a loan to link it"), 12, false, P.text2)
-        if (v.sums.isEmpty()) PBtn(t("+ เพิ่มหลักประกัน", "+ Add collateral"), { Nav.push(Screen.CollateralForm(null, d.id)) }, Modifier.fillMaxWidth(), outline = true)
-    }
-}
 
 // ================================================================ ใบแจ้งหนี้ (ดูตัวอย่างก่อนบันทึก)
 @Composable

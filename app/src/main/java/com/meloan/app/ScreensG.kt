@@ -145,7 +145,7 @@ fun ExpensesScreen() {
             Column(Modifier.softCard()) {
                 items.forEachIndexed { k, e ->
                     if (k > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Divider))
-                    Row(Modifier.fillMaxWidth().clickable(enabled = !e.voided && Cloud.isOwner) { voidId = e.id }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !e.voided && Cloud.canManage) { voidId = e.id }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Txt(e.note.ifBlank { e.cat } + if (e.voided) t(" (ยกเลิก)", " (void)") else "", 16, true, if (e.voided) P.grey else P.text, maxLines = 1)
                             Txt(e.cat + " · " + (if (e.from == 0) t("หักจากกำไร", "from profit") else t("หักจากเงินทุน", "from capital")), 12, false, P.text2, maxLines = 1)
@@ -188,7 +188,7 @@ fun ExpenseFormScreen() {
                 val on = c == cat
                 Txt(c, 15, true, if (on) Color.White else P.text2,
                     Modifier.clip(RoundedCornerShape(20.dp)).background(if (on) P.green else Color.White).border(1.dp, if (on) P.green else Border, RoundedCornerShape(20.dp))
-                        .combinedClickable(onClick = { cat = c }, onLongClick = { if (c !in Store.DEFAULT_CATS && Cloud.isOwner) delCat = c })
+                        .combinedClickable(onClick = { cat = c }, onLongClick = { if (c !in Store.DEFAULT_CATS && Cloud.canManage) delCat = c })
                         .padding(horizontal = 16.dp, vertical = 9.dp), maxLines = 1)
             }
             Txt(t("+ เพิ่มหมวด", "+ Category"), 15, true, P.green,
