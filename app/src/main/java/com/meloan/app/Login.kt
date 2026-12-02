@@ -51,7 +51,10 @@ fun LoginField(label: String, value: String, onChange: (String) -> Unit, secret:
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text),
         trailingIcon = if (secret) ({ TextButton(onClick = { show = !show }) { Text(if (show) t("ซ่อน", "Hide") else t("แสดง", "Show")) } }) else null,
         shape = RoundedCornerShape(16.dp),
-        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, disabledContainerColor = Color(0xFFE9F2EC)),
+        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, disabledContainerColor = Color(0xFFE9F2EC),
+            focusedTextColor = P.text, unfocusedTextColor = P.text, disabledTextColor = P.text2, cursorColor = P.green,
+            focusedBorderColor = Color.White, unfocusedBorderColor = Color(0xFFCFD9D3),
+            focusedLabelColor = P.text, unfocusedLabelColor = P.text2, disabledLabelColor = P.text2),
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
 }
 
