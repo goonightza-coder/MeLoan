@@ -110,6 +110,7 @@ sealed class Screen {
     object StorageScreen : Screen()
     object AuditLog : Screen()
     class Member(val uid: String) : Screen()
+    class LoanDetail(val loanId: String) : Screen()
     object Trash : Screen()
     object Users : Screen()
     object SyncInfo : Screen()

@@ -258,7 +258,7 @@ fun ReturnPrincipalScreen(loanId: String) {
     var wallet by remember { mutableStateOf(walletForChannel(0, defaultWallet())) }
     var note by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
-    val channels = listOf(t("เงินสด", "Cash"), t("โอนเงิน", "Transfer"), t("พร้อมเพย์", "PromptPay"), t("อื่นๆ", "Other"))
+    val channels = payChannels()
     val amt = Calc.parseMoney(amountText)
     val after = if (amt != null) (left - amt).max(Calc.ZERO) else left
 
@@ -281,8 +281,9 @@ fun ReturnPrincipalScreen(loanId: String) {
             }, Modifier.fillMaxWidth(), enabled = !done)
         }
     }) {
+        BorrowerCard(debtor, t("สัญญาที่ ", "Loan ") + loanNo(loan)); Gap(10)
         Column(Modifier.card()) {
-            Txt(t("คืนต้น — ", "Return — ") + debtor.name, 16, true)
+            Txt(t("คืนต้น", "Return principal"), 16, true)
             KV(t("ต้นที่ปล่อย", "Principal lent"), Fmt.money(loan.principal))
             KV(t("ต้นคงเหลือ", "Principal left"), Fmt.money(left), P.dark)
             KV(t("ต้นคงเหลือหลังคืน", "Left after this"), Fmt.money(after), if (after.signum() == 0) P.green else P.text)
@@ -294,7 +295,7 @@ fun ReturnPrincipalScreen(loanId: String) {
         DateField(t("วันที่คืนต้น", "Date"), payDay, { payDay = it })
         Field(t("จำนวนต้นที่คืน (บาท)", "Principal returned (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
         Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
-        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet) { wallet = it }
+        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet, channel) { wallet = it }
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
     }
 }

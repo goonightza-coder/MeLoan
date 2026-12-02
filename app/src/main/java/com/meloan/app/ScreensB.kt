@@ -345,7 +345,7 @@ fun ReceiveScreen(loanId: String, instNo: Int) {
     var wallet by remember { mutableStateOf(walletForChannel(0, defaultWallet())) }
     var note by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
-    val channels = listOf(t("เงินสด", "Cash"), t("โอนเงิน", "Transfer"), t("พร้อมเพย์", "PromptPay"), t("อื่นๆ", "Other"))
+    val channels = payChannels()
 
     Page(t("รับเงิน", "Receive payment"), bottom = {
         Box(Modifier.padding(12.dp)) {
@@ -367,8 +367,9 @@ fun ReceiveScreen(loanId: String, instNo: Int) {
             }, Modifier.fillMaxWidth(), enabled = !done)
         }
     }) {
+        BorrowerCard(debtor, t("สัญญาที่ ", "Loan ") + loanNo(loan)); Gap(10)
         Column(Modifier.card()) {
-            Txt(t("งวดที่ $instNo — ", "Installment $instNo — ") + debtor.name, 16, true)
+            Txt(t("งวดที่ $instNo", "Installment $instNo"), 16, true)
             KV(t("ค่างวดคงค้าง", "Installment due"), Fmt.money(st.unpaid))
             KV(t("รวมที่ต้องชำระ", "Total due"), Fmt.money(dueNow), P.green)
         }
@@ -376,7 +377,7 @@ fun ReceiveScreen(loanId: String, instNo: Int) {
         DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it })
         Field(t("จำนวนเงินที่รับ (บาท)", "Amount received (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
         Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
-        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet) { wallet = it }
+        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet, channel) { wallet = it }
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
     }
 }

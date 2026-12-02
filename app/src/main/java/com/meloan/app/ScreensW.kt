@@ -25,21 +25,51 @@ private val walletColors = listOf(Color(0xFF2E7D32), Color(0xFF1565C0), Color(0x
 fun walletColor(w: Wallet): Color = walletColors[(Store.wallets.indexOfFirst { it.id == w.id }.coerceAtLeast(0)) % walletColors.size]
 fun walletTypeName(type: Int) = when (type) { 1 -> t("บัญชีธนาคาร", "Bank"); 2 -> t("อื่นๆ", "Other"); else -> t("เงินสด", "Cash") }
 
-/** กระเป๋าที่ควรเลือกตามช่องทาง: เงินสด -> กระเป๋าเงินสดตัวแรก, โอน/พร้อมเพย์ -> บัญชีธนาคารตัวแรก */
+/** ช่องทางรับเงิน: 0 เงินสด  1 โอนเงิน (รายการเก่าที่เป็นพร้อมเพย์/อื่นๆ นับเป็นโอน) */
+fun payChannels() = listOf(t("เงินสด", "Cash"), t("โอนเงิน", "Transfer"))
+fun isCashChannel(ch: String) = ch == "เงินสด" || ch == "Cash"
+
+/** กระเป๋าที่ใช้กับช่องทางนี้ได้: เงินสด -> กระเป๋าเงินสด  โอน -> บัญชีธนาคาร/อื่นๆ */
+fun walletFits(w: Wallet, channel: Int) = if (channel == 0) w.type == 0 else w.type != 0
+
+/** เลือกกระเป๋าให้ตรงช่องทาง: ถ้ากระเป๋าเดิมตรงอยู่แล้วใช้ต่อ ไม่งั้นใช้ตัวแรกที่ตรง */
 fun walletForChannel(channel: Int, current: String): String {
     val ws = Store.wallets
-    return when (channel) {
-        0 -> ws.firstOrNull { it.type == 0 }?.id ?: current
-        1, 2 -> ws.firstOrNull { it.type == 1 }?.id ?: ws.firstOrNull { it.type == 2 }?.id ?: current
-        else -> current
+    val cur = ws.firstOrNull { it.id == Calc.walletKey(ws, current) }
+    if (cur != null && walletFits(cur, channel)) return cur.id
+    return ws.firstOrNull { walletFits(it, channel) }?.id ?: current
+}
+
+/** ชื่อกระเป๋าพร้อมธนาคาร/เลขบัญชี เช่น "ภิรญา · กสิกร 123-4-5" */
+fun walletLabel(id: String): String {
+    val ws = Store.wallets
+    val w = ws.firstOrNull { it.id == Calc.walletKey(ws, id) } ?: return Store.walletName(id)
+    return w.name + listOf(w.bank, w.accNo).filter { it.isNotBlank() }.joinToString(" ").let { if (it.isBlank()) "" else " · $it" }
+}
+fun walletIsCash(id: String): Boolean { val ws = Store.wallets; return (ws.firstOrNull { it.id == Calc.walletKey(ws, id) }?.type ?: 0) == 0 }
+
+/** ป้าย เงินสด (ส้ม) / โอน (ฟ้า) */
+@Composable
+fun KindTag(cash: Boolean) {
+    Txt(if (cash) t("เงินสด", "Cash") else t("โอน", "Transfer"), 11, true, if (cash) Color(0xFFB26A00) else P.blue,
+        Modifier.clip(RoundedCornerShape(10.dp)).background(if (cash) Color(0xFFFFF1D6) else Color(0xFFE3EEFB)).padding(horizontal = 8.dp, vertical = 2.dp), maxLines = 1)
+}
+
+/** บรรทัด "รับด้วยอะไร เข้ากระเป๋าไหน" ของใบเสร็จ */
+@Composable
+fun PayVia(p: Payment) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        KindTag(isCashChannel(p.channel)); Spacer(Modifier.width(6.dp))
+        Txt(walletLabel(p.wallet), 12, false, P.text, maxLines = 1)
     }
 }
 
 fun defaultWallet(): String = Store.wallets.firstOrNull()?.id ?: Store.MAIN_WALLET
 
 @Composable
-fun WalletPicker(label: String, selected: String, onSelect: (String) -> Unit) {
-    val ws = Store.wallets.toList()
+fun WalletPicker(label: String, selected: String, channel: Int = -1, onSelect: (String) -> Unit) {
+    val all = Store.wallets.toList()
+    val ws = if (channel < 0) all else all.filter { walletFits(it, channel) }.ifEmpty { all }
     val bal = Store.walletBalances()
     Txt(label, 13, false, P.text2)
     Chips(ws.map { it.name + "  ฿" + Fmt.money(bal[it.id] ?: Calc.ZERO) }, ws.indexOfFirst { it.id == Calc.walletKey(ws, selected) }.coerceAtLeast(0)) { onSelect(ws[it].id) }
@@ -176,7 +206,7 @@ fun WalletTransferScreen() {
     }
 }
 
-private class WMove(val at: Long, val label: String, val sub: String, val amount: BigDecimal, val voided: Boolean, val transferId: String?)
+private class WMove(val at: Long, val label: String, val sub: String, val amount: BigDecimal, val voided: Boolean, val transferId: String?, val otherCash: Boolean? = null)
 
 @Composable
 fun WalletDetailScreen(id: String) {
@@ -194,8 +224,8 @@ fun WalletDetailScreen(id: String) {
     }
     Store.transfers.forEach { x ->
         val f = Calc.walletKey(ws, x.from); val to = Calc.walletKey(ws, x.to)
-        if (f == w.id) moves.add(WMove(x.at, t("โอนไป ", "To ") + Store.walletName(to), x.note, x.amount.negate(), x.voided, x.id))
-        if (to == w.id) moves.add(WMove(x.at, t("โอนจาก ", "From ") + Store.walletName(f), x.note, x.amount, x.voided, x.id))
+        if (f == w.id) moves.add(WMove(x.at, t("โอนไป ", "To ") + walletLabel(to), x.note, x.amount.negate(), x.voided, x.id, walletIsCash(to)))
+        if (to == w.id) moves.add(WMove(x.at, t("โอนจาก ", "From ") + walletLabel(f), x.note, x.amount, x.voided, x.id, walletIsCash(f)))
     }
     Page(w.name, right = if (Cloud.canManage) t("แก้", "Edit") else null, onRight = { Nav.push(Screen.WalletForm(w.id)) }) {
         Column(Modifier.card()) {
@@ -208,7 +238,10 @@ fun WalletDetailScreen(id: String) {
         moves.sortedByDescending { it.at }.forEach { m ->
             Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = m.transferId != null && !m.voided && Cloud.canManage) { voidId = m.transferId }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Txt(m.label + if (m.voided) t(" (ยกเลิก)", " (void)") else "", 15, true, if (m.voided) P.text2 else P.text, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (m.otherCash != null) { KindTag(m.otherCash); Spacer(Modifier.width(6.dp)) }
+                        Txt(m.label + if (m.voided) t(" (ยกเลิก)", " (void)") else "", 15, true, if (m.voided) P.text2 else P.text, maxLines = 1)
+                    }
                     Txt(Fmt.dateTime(m.at) + if (m.sub.isNotBlank()) " · " + m.sub else "", 12, false, P.text2, maxLines = 1)
                 }
                 Txt((if (m.amount.signum() >= 0) "+ ฿ " else "- ฿ ") + Fmt.money(m.amount.abs()), 15, true, if (m.voided) P.text2 else if (m.amount.signum() >= 0) P.green else P.red)
@@ -236,7 +269,7 @@ fun ReceiveDueScreen(loanId: String) {
     var wallet by remember { mutableStateOf(walletForChannel(0, defaultWallet())) }
     var note by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
-    val channels = listOf(t("เงินสด", "Cash"), t("โอนเงิน", "Transfer"), t("พร้อมเพย์", "PromptPay"), t("อื่นๆ", "Other"))
+    val channels = payChannels()
     val amt = Calc.parseMoney(amountText)
     // แบ่งเงินลงแต่ละงวด เรียงจากงวดที่ครบก่อน
     fun allocate(total: BigDecimal): List<Pair<Calc.InstState, BigDecimal>> {
@@ -266,8 +299,8 @@ fun ReceiveDueScreen(loanId: String) {
             }, Modifier.fillMaxWidth(), enabled = !done)
         }
     }) {
+        BorrowerCard(debtor, t("สัญญาที่ ", "Loan ") + loanNo(loan)); Gap(10)
         Column(Modifier.card()) {
-            Txt(shortName(debtor.name), 16, true, maxLines = 1); Gap(6)
             targets.forEach { s ->
                 val lab = t("งวด ${s.inst.no}", "Inst. ${s.inst.no}") + when (s.kind) { 3 -> t(" · เกิน ${s.daysOverdue} วัน", " · ${s.daysOverdue}d late"); 2 -> t(" · ครบวันนี้", " · today"); else -> t(" · ล่วงหน้า", " · early") }
                 DueLine(lab, Fmt.money(s.unpaid + s.penaltyDue), P.text, false)
@@ -289,7 +322,7 @@ fun ReceiveDueScreen(loanId: String) {
         }
         Gap(10)
         Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
-        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet) { wallet = it }
+        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet, channel) { wallet = it }
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
     }
 }
