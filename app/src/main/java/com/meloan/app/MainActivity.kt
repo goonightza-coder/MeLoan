@@ -70,10 +70,8 @@ fun Root() {
         val w = (ctx as? ComponentActivity)?.window
         if (secure) w?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE) else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
-    if (Security.locked) {
-        SimpleLoginScreen { Security.locked = false }
-        return
-    }
+    LaunchedEffect(Unit) { Cloud.start() }
+    if (Cloud.state != 2) { CloudGate(); return }
     BackHandler(enabled = Nav.stack.size > 1) { Nav.pop() }
     when (val s = Nav.current) {
         is Screen.Home -> HomeScreen()
@@ -112,6 +110,8 @@ fun Root() {
         is Screen.StorageScreen -> StorageScreen()
         is Screen.AuditLog -> AuditLogScreen()
         is Screen.Trash -> TrashScreen()
+        is Screen.Users -> if (Cloud.isOwner) UsersScreen() else SettingsScreen()
+        is Screen.SyncInfo -> SyncScreen()
         is Screen.Diagnostics -> DiagnosticsScreen()
     }
     CrashLog.lastCrash?.let { CrashDialog(it) }

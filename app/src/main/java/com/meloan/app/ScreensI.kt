@@ -112,7 +112,7 @@ private fun AuditCard(a: AuditEntry) {
             Spacer(Modifier.width(8.dp))
             SoftPill(auditActName(ac), actColor(ac))
         }
-        a.details.forEach { d ->
+        a.details.filter { Cloud.isOwner || !(it.value.startsWith("฿") || (it.after?.startsWith("฿") ?: false)) }.forEach { d ->
             Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.Top) {
                 Txt(d.label, 13, false, P.text2, Modifier.width(104.dp))
                 if (d.after == null) Txt(d.value, 13, false, P.text, Modifier.weight(1f))

@@ -295,8 +295,8 @@ private fun ManageSheet(s: Calc.LoanSummary, name: String, pays: List<Payment>, 
                 SheetItem(t("แก้ไขสัญญา", "Edit loan"), sub = if (locked) t("รับเงินแล้ว · แก้ได้เฉพาะหมายเหตุ", "Has payments · notes only") else t("แก้เงื่อนไข วันเริ่ม หมายเหตุ", "Terms, start date, notes")) { go(Screen.LoanEdit(l.id)) }
                 if (!l.isClosed) SheetItem(t("พักชำระ", "Pause payments"), P.orange, t("พักแบบคิดดอก หรือไม่คิดดอก", "With or without interest")) { go(Screen.LoanPause(l.id)) }
                 if (!s.closed) SheetItem(t("ปิดสัญญา", "Close loan"), P.green, t("ชำระครบ หรือปิดก่อนกำหนด", "Pay off or close early")) { go(Screen.LoanClose(l.id)) }
-                if (l.isClosed) SheetItem(t("เปิดสัญญาอีกครั้ง", "Reopen loan"), P.orange, t("ปิดผิด · ยกเลิกใบเสร็จที่ออกตอนปิด", "Closed by mistake · voids the closing receipts")) { onReopen() }
-                SheetItem(t("ยกเลิกสัญญา", "Void loan"), if (canVoid) P.red else P.grey,
+                if (l.isClosed && Cloud.isOwner) SheetItem(t("เปิดสัญญาอีกครั้ง", "Reopen loan"), P.orange, t("ปิดผิด · ยกเลิกใบเสร็จที่ออกตอนปิด", "Closed by mistake · voids the closing receipts")) { onReopen() }
+                if (Cloud.isOwner) SheetItem(t("ยกเลิกสัญญา", "Void loan"), if (canVoid) P.red else P.grey,
                     if (canVoid) t("บันทึกผิด · เงินกลับเข้ากระเป๋าเดิม", "Entered by mistake · money returns to its wallet") else t("ทำไม่ได้ · มีการรับเงินแล้ว", "Not possible · payments exist"), canVoid) { onVoid() }
             }
         }

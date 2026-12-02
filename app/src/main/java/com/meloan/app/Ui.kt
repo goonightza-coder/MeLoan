@@ -110,6 +110,8 @@ sealed class Screen {
     object StorageScreen : Screen()
     object AuditLog : Screen()
     object Trash : Screen()
+    object Users : Screen()
+    object SyncInfo : Screen()
     object Diagnostics : Screen()
 }
 
@@ -152,6 +154,7 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
             if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)
             if (bell) BellButton() else Spacer(Modifier.width(48.dp))
         }
+        SyncBanner()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (fab != null && fabSpace) 88.dp else 12.dp), content = content)
             if (fab != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp).size(56.dp).clip(CircleShape).background(P.green).clickable { fab() }, contentAlignment = Alignment.Center) { Txt("+", 30, true, Color.White) }
@@ -159,6 +162,18 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
         bottom?.invoke()
         if (nav != null) BottomNav(nav)
     }
+}
+
+/** แถบบอกสถานะเมื่อออฟไลน์หรือยังส่งข้อมูลไม่หมด */
+@Composable
+fun SyncBanner() {
+    if (!Sync.active) return
+    val msg = when {
+        !Sync.online -> t("ออฟไลน์ · บันทึกได้ตามปกติ", "Offline · saving locally") + if (Sync.pending > 0) t(" · รอซิงค์ ${Sync.pending}", " · ${Sync.pending} waiting") else ""
+        Sync.pending > 0 -> t("กำลังส่งข้อมูลขึ้นระบบ…", "Syncing…")
+        else -> return
+    }
+    Txt(msg, 12, true, Color.White, Modifier.fillMaxWidth().background(if (Sync.online) P.blue else P.orange).padding(vertical = 4.dp), TextAlign.Center)
 }
 
 @Composable

@@ -43,7 +43,7 @@ const val MIN_PASSWORD = 6
 
 /** ช่องกรอกบนพื้นเขียวเข้ม (หน้าเข้าสู่ระบบ/ตั้งรหัสผ่าน) */
 @Composable
-private fun LoginField(label: String, value: String, onChange: (String) -> Unit, secret: Boolean = false, enabled: Boolean = true) {
+fun LoginField(label: String, value: String, onChange: (String) -> Unit, secret: Boolean = false, enabled: Boolean = true) {
     var show by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, enabled = enabled,
@@ -56,7 +56,7 @@ private fun LoginField(label: String, value: String, onChange: (String) -> Unit,
 }
 
 @Composable
-private fun LoginBrand() {
+fun LoginBrand() {
     Box(Modifier.size(96.dp).clip(RoundedCornerShape(48.dp)).background(Color.White), contentAlignment = Alignment.Center) { Txt("ML", 34, true, P.green) }
     Gap(12); Txt("MeLoan", 30, true, Color.White); Gap(6)
 }

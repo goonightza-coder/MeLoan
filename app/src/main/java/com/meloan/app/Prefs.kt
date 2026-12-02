@@ -28,6 +28,10 @@ class Prefs(ctx: Context) {
         defaultPeriods.value = periods; defaultFreq.value = freq; defaultMethod.value = method; defaultUpfront.value = upfront
         sp.edit().putString("defPeriods", periods).putInt("defFreq", freq).putInt("defMethod", method).putBoolean("defUpfront", upfront).apply()
     }
+    /** บัญชีออนไลน์ที่เครื่องนี้ซิงค์ล่าสุด (เปลี่ยนบัญชี = สำรองข้อมูลแล้วรับจากระบบใหม่) */
+    var cloudUid: String
+        get() = sp.getString("cloudUid", "") ?: ""
+        set(v) { sp.edit().putString("cloudUid", v).apply() }
     var lastNotifiedDay: Long
         get() = sp.getLong("lastNotifiedDay", -1L)
         set(v) { sp.edit().putLong("lastNotifiedDay", v).apply() }

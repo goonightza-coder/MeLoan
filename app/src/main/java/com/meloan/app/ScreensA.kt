@@ -278,9 +278,10 @@ fun DebtorFormScreen(id: String?) {
         Field(t("รายได้ต่อเดือน (บาท)", "Monthly income (THB)"), income, { income = it }, KeyboardType.Number)
         Field(t("ผู้ติดต่อฉุกเฉิน / ผู้ค้ำประกัน", "Emergency contact / guarantor"), emergency, { emergency = it }, singleLine = false)
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
-        Txt(t("เก็บในเครื่องนี้เท่านั้น ไม่ส่งออกนอกเครื่อง", "Stored on this device only"), 12, false, P.text2)
+        Txt(t("ซิงค์กับระบบออนไลน์ เห็นได้เฉพาะผู้ใช้ที่ได้รับเชิญ", "Synced online, visible only to invited users"), 12, false, P.text2)
         if (old != null) {
-            Gap(12); PBtn(t("ลบลูกหนี้", "Delete debtor"), { askDelete = true }, Modifier.fillMaxWidth(), P.red, outline = true)
+            if (Cloud.isOwner) Gap(12)
+            if (Cloud.isOwner) PBtn(t("ลบลูกหนี้", "Delete debtor"), { askDelete = true }, Modifier.fillMaxWidth(), P.red, outline = true)
         }
     }
     if (askDelete && old != null) Confirm(t("ลบลูกหนี้?", "Delete debtor?"), t("ลบได้เฉพาะลูกหนี้ที่ไม่มีสัญญา รายชื่อจะย้ายไปถังขยะ เจ้าของกู้คืนได้", "Only debtors without loans. Moves to Trash; the owner can restore it."), t("ลบ", "Delete"),

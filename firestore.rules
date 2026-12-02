@@ -1,0 +1,49 @@
+rules_version = '2';
+// กฎความปลอดภัยของ MeLoan (รุ่น 3.0)  วางในหน้า Firebase Console › Firestore Database › Rules แล้วกด Publish
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner() { return signedIn() && request.auth.token.email == 'domebrnp@gmail.com'; }
+    function userDoc() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function isMember() { return isOwner() || (signedIn() && exists(userDoc()) && get(userDoc()).data.active == true); }
+    function oldVal(f, d) { return resource.data.get(f, d); }
+    function newVal(f, d) { return request.resource.data.get(f, d); }
+    function inviteBefore(code) { return get(/databases/$(database)/documents/invites/$(code)).data; }
+    function inviteAfter(code) { return getAfter(/databases/$(database)/documents/invites/$(code)).data; }
+
+    // ผู้ช่วยแก้ข้อมูลได้ ยกเว้น: ยกเลิกรายการ (voided), เปิดสัญญาที่ปิดแล้ว, เอาหมวดรายจ่ายออก
+    function helperUpdateOk(col) {
+      return !(oldVal('voided', false) == false && newVal('voided', false) == true)
+        && !(col == 'loans' && oldVal('closedDay', -1) >= 0 && newVal('closedDay', -1) < 0)
+        && !(col == 'meta' && ('list' in resource.data) && !newVal('list', []).hasAll(resource.data.list));
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid && (
+        (isOwner() && request.resource.data.role == 'owner') ||
+        (request.resource.data.role == 'helper' && request.resource.data.active == true
+          && inviteBefore(request.resource.data.invite).usedBy == ''
+          && inviteBefore(request.resource.data.invite).expiresAt > request.time
+          && inviteAfter(request.resource.data.invite).usedBy == uid));
+      allow update: if isOwner() || (signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'lastSeen']));
+      allow delete: if false;
+    }
+
+    match /invites/{code} {
+      allow get: if true;
+      allow list, create, delete: if isOwner();
+      allow update: if isOwner() || (signedIn() && resource.data.usedBy == '' && resource.data.expiresAt > request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy', 'usedAt'])
+          && request.resource.data.usedBy == request.auth.uid);
+    }
+
+    match /data/main/{col}/{id} {
+      allow read: if isOwner() || (isMember() && col != 'trash');
+      allow create: if isOwner() || (isMember() && col != 'trash');
+      allow update: if col != 'audit' && (isOwner() || (isMember() && col != 'trash' && helperUpdateOk(col)));
+      allow delete: if isOwner() && col != 'audit';
+    }
+  }
+}

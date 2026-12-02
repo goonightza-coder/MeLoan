@@ -206,7 +206,7 @@ fun WalletDetailScreen(id: String) {
         Txt(t("รายการเข้า-ออก", "Movements"), 16, true); Gap(6)
         if (moves.isEmpty()) Txt(t("ยังไม่มีรายการ", "Nothing yet"), 14, false, P.text2)
         moves.sortedByDescending { it.at }.forEach { m ->
-            Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = m.transferId != null && !m.voided) { voidId = m.transferId }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = m.transferId != null && !m.voided && Cloud.isOwner) { voidId = m.transferId }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Txt(m.label + if (m.voided) t(" (ยกเลิก)", " (void)") else "", 15, true, if (m.voided) P.text2 else P.text, maxLines = 1)
                     Txt(Fmt.dateTime(m.at) + if (m.sub.isNotBlank()) " · " + m.sub else "", 12, false, P.text2, maxLines = 1)

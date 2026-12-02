@@ -189,7 +189,9 @@ fun SettingsScreen() {
     val on = t("เปิด", "On"); val off = t("ปิด", "Off")
     Page(t("ตั้งค่า", "Settings"), back = false, nav = 4) {
         ListCard(t("บัญชีและความเป็นส่วนตัว", "Account & privacy")) {
-            ListRow(t("ชื่อผู้ใช้และบริษัท", "Username & company"), App.prefs.ownerName.value, first = true) { Nav.push(Screen.Profile) }
+            ListRow(t("บัญชีและการซิงค์", "Account & sync"), (if (Sync.online) t("ออนไลน์", "Online") else t("ออฟไลน์", "Offline")) + " · " + Cloud.email, first = true) { Nav.push(Screen.SyncInfo) }
+            if (Cloud.isOwner) ListRow(t("ผู้ใช้และสิทธิ์", "Users & access")) { Nav.push(Screen.Users) }
+            ListRow(t("ชื่อผู้ใช้และบริษัท", "Username & company"), App.prefs.ownerName.value) { Nav.push(Screen.Profile) }
             ListRow(t("ซ่อนหน้าจอ / กันจับภาพ", "Hide screen / block screenshots"), if (App.prefs.secure.value) on else off) {
                 val v = !App.prefs.secure.value; App.prefs.setSecure(v)
                 Store.logSetting("ตั้งค่า · ซ่อนหน้าจอ / กันจับภาพ", listOf(AuditDetail("ค่า", if (v) "ปิด" else "เปิด", if (v) "เปิด" else "ปิด")))
@@ -208,16 +210,16 @@ fun SettingsScreen() {
             ListRow(t("ประวัติเงินเข้า-ออก", "Cash history")) { Nav.push(Screen.History) }
         }
         ListCard(t("ข้อมูล", "Data")) {
-            ListRow(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), if (Store.hasDemo()) t("มีอยู่", "Present") else t("ไม่มี", "None"), first = true) { Nav.push(Screen.DemoData) }
-            ListRow(t("พื้นที่เก็บข้อมูล", "Storage")) { Nav.push(Screen.StorageScreen) }
+            if (Cloud.isOwner && Store.hasDemo()) ListRow(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), if (Store.hasDemo()) t("มีอยู่", "Present") else t("ไม่มี", "None"), first = true) { Nav.push(Screen.DemoData) }
+            ListRow(t("พื้นที่เก็บข้อมูล", "Storage"), first = !(Cloud.isOwner && Store.hasDemo())) { Nav.push(Screen.StorageScreen) }
             ListRow(t("ประวัติการแก้ไข", "Audit log"), "${Store.audit.size}") { Nav.push(Screen.AuditLog) }
-            ListRow(t("ถังขยะ", "Trash"), "${Store.trash.size}") { Nav.push(Screen.Trash) }
+            if (Cloud.isOwner) ListRow(t("ถังขยะ", "Trash"), "${Store.trash.size}") { Nav.push(Screen.Trash) }
         }
         ListCard(t("ทั่วไป", "General")) {
             ListRow(t("ภาษา", "Language"), if (App.prefs.lang.value == "en") "English" else "ไทย", first = true) { App.prefs.setLang(if (App.prefs.lang.value == "en") "th" else "en") }
             ListRow(t("วินิจฉัยปัญหา", "Diagnostics")) { Nav.push(Screen.Diagnostics) }
         }
-        Txt("MeLoan " + BuildConfig.VERSION_NAME + t(" · ข้อมูลเก็บในเครื่องนี้เท่านั้น ถอนแอปแล้วข้อมูลหาย", " · data stays on this device; uninstalling deletes it"), 12, false, P.text2, Modifier.fillMaxWidth().padding(top = 6.dp), TextAlign.Center)
+        Txt("MeLoan " + BuildConfig.VERSION_NAME + t(" · ข้อมูลซิงค์ขึ้นระบบออนไลน์ (ยกเว้นรูปถ่าย)", " · data synced online (except photos)"), 12, false, P.text2, Modifier.fillMaxWidth().padding(top = 6.dp), TextAlign.Center)
     }
 }
 
@@ -230,7 +232,7 @@ fun ProfileScreen() {
             PBtn(t("บันทึก", "Save"), {
                 val ch = Audit.diff(Triple("ชื่อผู้ใช้", App.prefs.ownerName.value, owner.trim().ifBlank { "เจ้าของ" }), Triple("ชื่อบริษัท", App.prefs.company.value, company.trim()))
                 Store.logSetting("ตั้งค่า · ชื่อผู้ใช้และบริษัท", ch)
-                App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); toast(t("บันทึกแล้ว", "Saved")); Nav.pop()
+                App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); Cloud.rename(owner.trim()); toast(t("บันทึกแล้ว", "Saved")); Nav.pop()
             }, Modifier.fillMaxWidth())
         }
     }) {
@@ -310,7 +312,7 @@ fun StorageScreen() {
         Column(Modifier.card()) {
             Txt(t("ตรวจไฟล์จริงเทียบรายการ", "Files vs records"), 15, true)
             Txt(t("รูปที่รายการอ้างถึง: ${Storage.referenced().size} · ไฟล์ที่หายไป: $missing · ไฟล์ที่ไม่มีรายการอ้างถึง: ${orphans.size}", "Referenced: ${Storage.referenced().size} · missing: $missing · unreferenced: ${orphans.size}"), 13, false, if (missing > 0) P.red else P.text2)
-            if (orphans.isNotEmpty()) { Gap(8); PBtn(t("ดูและลบไฟล์ที่ไม่ได้ใช้ (${orphans.size})", "Review unreferenced files (${orphans.size})"), { askOrphans = true }, Modifier.fillMaxWidth(), P.orange, outline = true) }
+            if (orphans.isNotEmpty() && Cloud.isOwner) { Gap(8); PBtn(t("ดูและลบไฟล์ที่ไม่ได้ใช้ (${orphans.size})", "Review unreferenced files (${orphans.size})"), { askOrphans = true }, Modifier.fillMaxWidth(), P.orange, outline = true) }
         }
         Gap(10)
         PBtn(t("ล้างแคช (ไม่แตะข้อมูลลูกหนี้)", "Clear cache (keeps debtor data)"), { val n = Storage.clearCache(ctx); toast(t("ล้างแล้ว ", "Cleared ") + Storage.fmtSize(n)); tick++ }, Modifier.fillMaxWidth(), outline = true)

@@ -9,7 +9,7 @@ import java.util.UUID
 
 /**
  * ที่เก็บข้อมูลในเครื่อง: ไฟล์ JSON ใน files/data/ บันทึกผ่าน SafeWrite เท่านั้น (ไฟล์ชั่วคราว .tmp แล้ว rename, สำรอง .bak)
- * ข้อมูลของแอปไม่ส่งออกนอกเครื่องเอง
+ * ข้อมูลเก็บในเครื่องและซิงค์ขึ้นระบบออนไลน์ผ่าน Sync (รุ่น 3.0)
  */
 object Store {
     val debtors = mutableStateListOf<Debtor>()
@@ -57,12 +57,33 @@ object Store {
 
     fun dataDir(): File = dir
 
-    private fun saveDebtors() { val c = debtors.toList(); SafeWrite.later(File(dir, "debtors.json"), true) { Json.arr(c, Json::debtor) } }
-    private fun saveLoans() { val c = loans.toList() + voidedLoans.toList(); SafeWrite.later(File(dir, "loans.json"), true) { Json.arr(c, Json::loan) } }
-    private fun savePayments() { val c = payments.toList(); SafeWrite.later(File(dir, "payments.json"), true) { Json.arr(c, Json::payment) } }
-    private fun saveCollaterals() { val c = collaterals.toList(); SafeWrite.later(File(dir, "collaterals.json"), true) { Json.arr(c, Json::collateral) } }
-    private fun saveContacts() { val c = contacts.toList(); SafeWrite.later(File(dir, "contacts.json"), true) { Json.arr(c, Json::contact) } }
-    private fun saveCapital() { val c = capital.toList(); SafeWrite.later(File(dir, "capital.json"), true) { Json.arr(c, Json::capital) } }
+    private fun <T> androidx.compose.runtime.snapshots.SnapshotStateList<T>.replaceWith(x: List<T>) { if (toList() != x) { clear(); addAll(x) } }
+
+    /** ใส่ข้อมูลที่ได้จากระบบออนไลน์ (Sync เรียก) แล้วเขียนไฟล์ในเครื่อง ไม่ส่งกลับขึ้นระบบ */
+    @Suppress("UNCHECKED_CAST")
+    fun setLocal(col: String, items: List<Any?>) {
+        when (col) {
+            "debtors" -> { debtors.replaceWith(items as List<Debtor>); saveDebtors() }
+            "loans" -> { val l = items as List<Loan>; loans.replaceWith(l.filter { !it.voided }); voidedLoans.replaceWith(l.filter { it.voided }); saveLoans() }
+            "payments" -> { payments.replaceWith(items as List<Payment>); savePayments() }
+            "collaterals" -> { collaterals.replaceWith(items as List<Collateral>); saveCollaterals() }
+            "contacts" -> { contacts.replaceWith(items as List<ContactLog>); saveContacts() }
+            "capital" -> { capital.replaceWith(items as List<CapitalEntry>); saveCapital() }
+            "wallets" -> { val w = items as List<Wallet>; wallets.replaceWith(w.ifEmpty { listOf(Wallet(MAIN_WALLET, "เงินสด", 0, "", "", 0L)) }); saveWallets() }
+            "transfers" -> { transfers.replaceWith(items as List<Transfer>); saveTransfers() }
+            "expenses" -> { expenses.replaceWith(items as List<Expense>); saveExpenses() }
+            "cats" -> { expenseCats.replaceWith((items as List<String>).ifEmpty { DEFAULT_CATS }); saveCats() }
+            "audit" -> { audit.replaceWith(items as List<AuditEntry>); saveAudit() }
+            "trash" -> { trash.replaceWith(items as List<TrashItem>); saveTrash() }
+        }
+    }
+
+    private fun saveDebtors() { val c = debtors.toList(); SafeWrite.later(File(dir, "debtors.json"), true) { Json.arr(c, Json::debtor) }; Sync.changed("debtors") }
+    private fun saveLoans() { val c = loans.toList() + voidedLoans.toList(); SafeWrite.later(File(dir, "loans.json"), true) { Json.arr(c, Json::loan) }; Sync.changed("loans") }
+    private fun savePayments() { val c = payments.toList(); SafeWrite.later(File(dir, "payments.json"), true) { Json.arr(c, Json::payment) }; Sync.changed("payments") }
+    private fun saveCollaterals() { val c = collaterals.toList(); SafeWrite.later(File(dir, "collaterals.json"), true) { Json.arr(c, Json::collateral) }; Sync.changed("collaterals") }
+    private fun saveContacts() { val c = contacts.toList(); SafeWrite.later(File(dir, "contacts.json"), true) { Json.arr(c, Json::contact) }; Sync.changed("contacts") }
+    private fun saveCapital() { val c = capital.toList(); SafeWrite.later(File(dir, "capital.json"), true) { Json.arr(c, Json::capital) }; Sync.changed("capital") }
     /** amount เป็นบวก = ใส่เพิ่ม, ลบ = ถอนออก */
     fun addCapital(amount: java.math.BigDecimal, note: String, kind: Int = 0, at: Long = System.currentTimeMillis(), wallet: String = "") {
         val c = CapitalEntry(id(), at, amount, note, kind, wallet)
@@ -71,8 +92,8 @@ object Store {
             listOf(AuditDetail("ยอด", m(amount.abs())), AuditDetail("กระเป๋า", wName(wallet))) + noteD(note) + backD(at), c.id)
     }
     const val MAIN_WALLET = "w-cash"
-    private fun saveWallets() { val c = wallets.toList(); SafeWrite.later(File(dir, "wallets.json"), true) { Json.arr(c, Json::wallet) } }
-    private fun saveTransfers() { val c = transfers.toList(); SafeWrite.later(File(dir, "transfers.json"), true) { Json.arr(c, Json::transfer) } }
+    private fun saveWallets() { val c = wallets.toList(); SafeWrite.later(File(dir, "wallets.json"), true) { Json.arr(c, Json::wallet) }; Sync.changed("wallets") }
+    private fun saveTransfers() { val c = transfers.toList(); SafeWrite.later(File(dir, "transfers.json"), true) { Json.arr(c, Json::transfer) }; Sync.changed("transfers") }
     fun wallet(id: String): Wallet? = wallets.firstOrNull { it.id == Calc.walletKey(wallets, id) }
     fun walletName(id: String): String = wallet(id)?.name ?: ""
     fun walletBalances(): Map<String, java.math.BigDecimal> =
@@ -98,8 +119,8 @@ object Store {
         val x = transfers[i]; transfers[i] = x.copy(voided = true, voidBy = who(), voidAt = System.currentTimeMillis(), voidReason = reason.trim()); saveTransfers()
         log("wallet", "void", "ยกเลิกการโอน · ${wName(x.from)} → ${wName(x.to)}", listOf(AuditDetail("ยอด", m(x.amount)), AuditDetail("วันที่โอน", Fmt.dateTime(x.at))) + reasonD(reason), id)
     }
-    private fun saveExpenses() { val c = expenses.toList(); SafeWrite.later(File(dir, "expenses.json"), true) { Json.arr(c, Json::expense) } }
-    private fun saveCats() { val c = expenseCats.toList(); SafeWrite.later(File(dir, "expense_cats.json"), true) { org.json.JSONArray(c).toString() } }
+    private fun saveExpenses() { val c = expenses.toList(); SafeWrite.later(File(dir, "expenses.json"), true) { Json.arr(c, Json::expense) }; Sync.changed("expenses") }
+    private fun saveCats() { val c = expenseCats.toList(); SafeWrite.later(File(dir, "expense_cats.json"), true) { org.json.JSONArray(c).toString() }; Sync.changed("cats") }
 
     fun addExpense(e: Expense) {
         expenses.add(e); saveExpenses()
@@ -129,8 +150,8 @@ object Store {
         log("exp", "del", "ลบหมวดรายจ่าย · $name", listOf(AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), tr.id)
     }
 
-    private fun saveAudit() { val c = audit.toList(); SafeWrite.later(File(dir, "audit.json"), true) { Json.arr(c, Json::audit) } }
-    private fun saveTrash() { val c = trash.toList(); SafeWrite.later(File(dir, "trash.json"), true) { Json.arr(c, Json::trash) } }
+    private fun saveAudit() { val c = audit.toList(); SafeWrite.later(File(dir, "audit.json"), true) { Json.arr(c, Json::audit) }; Sync.changed("audit") }
+    private fun saveTrash() { val c = trash.toList(); SafeWrite.later(File(dir, "trash.json"), true) { Json.arr(c, Json::trash) }; Sync.changed("trash") }
 
     /** ประวัติการแก้ไข: เก็บทุกรายการไม่จำกัด ไม่มีปุ่มลบ  ห้ามใส่เลขบัตรเต็ม */
     fun log(cat: String, act: String, title: String, details: List<AuditDetail> = emptyList(), ref: String = "") {
@@ -296,11 +317,7 @@ object Store {
             AuditDetail("ใบเสร็จที่ยกเลิก", voidedNos.joinToString(", ").ifEmpty { "-" })), id)
     }
 
-    fun nextReceiptNo(day: Long = LocalDate.now().toEpochDay()): String {
-        val year = LocalDate.ofEpochDay(day).year + 543
-        val n = payments.count { it.receiptNo.startsWith("RC-$year-") } + 1
-        return "RC-$year-" + n.toString().padStart(4, '0')
-    }
+    fun nextReceiptNo(day: Long = LocalDate.now().toEpochDay()): String = Codec.nextReceipt(payments.map { it.receiptNo }, LocalDate.ofEpochDay(day).year + 543)
 
     fun addPayment(p: Payment) {
         payments.add(p); savePayments()
