@@ -76,7 +76,7 @@ private fun LoginForm() {
         LoginField(t("ชื่อที่แสดง", "Display name"), display, { display = it.take(40); err = "" })
     }
     LoginField(t("อีเมล", "Email"), mail, { mail = it.trim().take(80); err = "" })
-    LoginField(if (signup) t("รหัสผ่าน (12 ตัวขึ้นไป)", "Password (12+ chars)") else t("รหัสผ่าน", "Password"), pw, { pw = it.take(64); err = "" }, secret = true)
+    LoginField(if (signup) t("รหัสผ่าน (8 ตัวขึ้นไป)", "Password (8+ chars)") else t("รหัสผ่าน", "Password"), pw, { pw = it.take(64); err = "" }, secret = true)
     if (err.isNotEmpty()) { Txt(err, 13, true, Color(0xFFFFB4A8), align = TextAlign.Center); Gap(6) }
     Gap(6)
     PBtn(when { busy -> t("กำลังดำเนินการ…", "Working…"); signup -> t("สมัครและเข้าใช้งาน", "Join"); else -> t("เข้าสู่ระบบ", "Sign in") }, {
@@ -85,7 +85,7 @@ private fun LoginForm() {
             mail.isBlank() || pw.isBlank() -> err = t("กรอกอีเมลและรหัสผ่าน", "Enter email and password")
             signup && Codec.normCode(code).length != 8 -> err = t("โค้ดเชิญมี 8 ตัว", "Invite code has 8 characters")
             signup && display.isBlank() -> err = t("ใส่ชื่อที่แสดง", "Enter a display name")
-            signup && pw.length < 12 -> err = t("รหัสผ่านต้องยาว 12 ตัวขึ้นไป", "Password must be 12+ characters")
+            signup && pw.length < 8 -> err = t("รหัสผ่านต้องยาว 8 ตัวขึ้นไป", "Password must be 8+ characters")
             signup -> { busy = true; Cloud.signUp(code, display, mail, pw, fail) }
             else -> { busy = true; Cloud.signIn(mail, pw, fail) }
         }
