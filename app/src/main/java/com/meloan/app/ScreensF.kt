@@ -158,8 +158,15 @@ fun ProgressBar(frac: Float, color: Color = P.green) {
 fun ListRow(label: String, value: String = "", first: Boolean = false, onClick: (() -> Unit)? = null) {
     if (!first) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE8EEEA)))
     Row(Modifier.fillMaxWidth().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-        Txt(label, 16, false, P.text, Modifier.weight(1f))
-        Txt(value + if (onClick != null && value.isEmpty()) "›" else if (onClick != null) "  ›" else "", 14, true, if (onClick != null) P.green else P.text2)
+        val vt = value + if (onClick != null && value.isEmpty()) "›" else if (onClick != null) "  ›" else ""
+        if (value.isEmpty()) {
+            Txt(label, 16, false, P.text, Modifier.weight(1f))
+            Txt(vt, 14, true, if (onClick != null) P.green else P.text2)
+        } else {
+            Txt(label, 16, false, P.text, maxLines = 1)
+            Gap(0); Spacer(Modifier.width(12.dp))
+            Txt(vt, 14, true, if (onClick != null) P.green else P.text2, Modifier.weight(1f), TextAlign.End, 1)
+        }
     }
 }
 
