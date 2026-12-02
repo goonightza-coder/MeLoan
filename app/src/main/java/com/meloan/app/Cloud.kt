@@ -352,7 +352,7 @@ object Sync {
     }
 
     private fun listen() {
-        cols.forEach { c -> regs.add(base().collection(c.name).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
+        cols.filter { it.name != "trash" && it.name != "audit" || Cloud.isOwner }.forEach { c -> regs.add(base().collection(c.name).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
             if (e != null) { lastError = Cloud.friendly(e); return@addSnapshotListener }
             if (s != null) { runCatching { apply(c, s) }.onFailure { CrashLog.record(it) }; if (!s.metadata.isFromCache) afterServer(c.name) }
         }) }

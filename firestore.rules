@@ -40,7 +40,7 @@ service cloud.firestore {
     }
 
     match /data/main/{col}/{id} {
-      allow read: if isOwner() || (isMember() && col != 'trash');
+      allow read: if isOwner() || (isMember() && col != 'trash' && col != 'audit');
       allow create: if isOwner() || (isMember() && col != 'trash');
       allow update: if col != 'audit' && (isOwner() || (isMember() && col != 'trash' && helperUpdateOk(col)));
       allow delete: if isOwner() && col != 'audit';

@@ -213,7 +213,7 @@ fun SettingsScreen() {
         ListCard(t("ข้อมูล", "Data")) {
             if (Cloud.isOwner && Store.hasDemo()) ListRow(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), if (Store.hasDemo()) t("มีอยู่", "Present") else t("ไม่มี", "None"), first = true) { Nav.push(Screen.DemoData) }
             ListRow(t("พื้นที่เก็บข้อมูล", "Storage"), first = !(Cloud.isOwner && Store.hasDemo())) { Nav.push(Screen.StorageScreen) }
-            ListRow(t("ประวัติการแก้ไข", "Audit log"), "${Store.audit.size}") { Nav.push(Screen.AuditLog) }
+            if (Cloud.isOwner) ListRow(t("ประวัติการแก้ไข", "Audit log"), "${Store.audit.size}") { Nav.push(Screen.AuditLog) }
             if (Cloud.isOwner) ListRow(t("ถังขยะ", "Trash"), "${Store.trash.size}") { Nav.push(Screen.Trash) }
         }
         ListCard(t("ทั่วไป", "General")) {

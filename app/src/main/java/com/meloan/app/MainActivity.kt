@@ -108,7 +108,7 @@ fun Root() {
         is Screen.DemoData -> DemoDataScreen()
         is Screen.Settings -> SettingsScreen()
         is Screen.StorageScreen -> StorageScreen()
-        is Screen.AuditLog -> AuditLogScreen()
+        is Screen.AuditLog -> if (Cloud.isOwner) AuditLogScreen() else Page(t("ประวัติการแก้ไข", "Audit log")) { Txt(t("เฉพาะเจ้าของ", "Owner only"), 16) }
         is Screen.Trash -> TrashScreen()
         is Screen.Users -> if (Cloud.isOwner) UsersScreen() else SettingsScreen()
         is Screen.SyncInfo -> SyncScreen()
