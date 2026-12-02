@@ -278,7 +278,6 @@ private fun ManageSheet(s: Calc.LoanSummary, name: String, pays: List<Payment>, 
         FixedFont {
             Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 28.dp)) {
                 Txt(t("สัญญาที่ ${loanNo(l)}", "Loan ${loanNo(l)}") + " · " + name, 17, true, maxLines = 1); Gap(8)
-                SheetItem(t("ดูสัญญา / PDF", "Contract / PDF")) { go(Screen.Contract(l.id)) }
                 if (l.openEnded && !s.closed) SheetItem(t("คืนต้น", "Return principal"), sub = t("คืนเงินต้นบางส่วนหรือทั้งหมด", "Partly or fully")) { go(Screen.ReturnPrincipal(l.id)) }
                 SheetItem(t("แก้ไขสัญญา", "Edit loan"), sub = if (locked) t("รับเงินแล้ว · แก้ได้เฉพาะหมายเหตุ", "Has payments · notes only") else t("แก้เงื่อนไข วันเริ่ม หมายเหตุ", "Terms, start date, notes")) { go(Screen.LoanEdit(l.id)) }
                 if (!l.isClosed) SheetItem(t("พักชำระ", "Pause payments"), P.orange, t("พักแบบคิดดอก หรือไม่คิดดอก", "With or without interest")) { go(Screen.LoanPause(l.id)) }
