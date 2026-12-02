@@ -440,7 +440,7 @@ fun InvoiceScreen(loanId: String) {
     val total = items.fold(Calc.ZERO) { a, s -> a + s.unpaid + s.penaltyDue }
     val label = t("สัญญาที่ ", "Loan ") + loanNo(loan) + " · " + t("เริ่ม ", "from ") + Fmt.date(loan.startDay)
     fun instLabel(n: Int) = Fmt.inst(n) + if (!loan.openEnded && n != Calc.CLOSE_NO) " / ${loan.periods}" else ""
-    fun bytes(): ByteArray? { if (items.isEmpty()) { toast(t("เลือกอย่างน้อย 1 งวด", "Pick at least one installment")); return null }; App.prefs.commitInvoiceNo(no); return Docs.invoice(no, today, d, label, items, bank, note.trim()) }
+    fun bytes(): ByteArray? { if (items.isEmpty()) { toast(t("เลือกอย่างน้อย 1 งวด", "Pick at least one installment")); return null }; App.prefs.commitInvoiceNo(no); Sync.invoiceUsed(no); return Docs.invoice(no, today, d, label, items, bank, note.trim()) }
     FixedFont {
         Page(t("ตัวอย่างใบแจ้งหนี้", "Invoice preview"), bell = false, bottom = {
             Column(Modifier.fillMaxWidth().background(P.bg).padding(12.dp)) {

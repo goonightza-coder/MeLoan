@@ -43,6 +43,10 @@ class Prefs(ctx: Context) {
         if (sp.getInt("inv$y", 0) < n) sp.edit().putInt("inv$y", n).apply()
     }
 
+    /** เครื่องอื่นใช้เลขใบแจ้งหนี้ถึง n แล้ว (ปี พ.ศ. y) */
+    fun invoiceCount(y: Int): Int = sp.getInt("inv$y", 0)
+    fun bumpInvoice(y: Int, n: Int) { if (sp.getInt("inv$y", 0) < n) sp.edit().putInt("inv$y", n).apply() }
+
     fun setLang(v: String) { lang.value = v; sp.edit().putString("lang", v).apply() }
     fun setNotifyHour(v: Int) { notifyHour.value = v; sp.edit().putInt("notifyHour", v).apply() }
     fun setShowNames(v: Boolean) { showNamesInNotice.value = v; sp.edit().putBoolean("showNames", v).apply() }

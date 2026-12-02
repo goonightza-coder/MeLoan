@@ -13,6 +13,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -124,7 +125,7 @@ object Cloud {
     }
 
     fun signOut() {
-        Sync.stop(); profileReg?.remove(); profileReg = null
+        Sync.stop(); PhotoSync.reset(); profileReg?.remove(); profileReg = null
         auth.signOut(); role = ""; name = ""; uid = ""; state = 0
     }
 
@@ -222,6 +223,8 @@ object Sync {
             Cloud.message = t("กำลังอัปโหลดข้อมูลในเครื่องขึ้นระบบ", "Uploading this device's data")
             pushed.clear(); pushedCats = null
             active = true
+            pushedSettings = null
+            settingsChanged()
             val tasks = cols.flatMap { push(it) } + listOfNotNull(pushCats())
             tasks.forEach { it.await() }
             stateRef.set(mapOf("initialized" to true, "at" to System.currentTimeMillis(), "by" to Cloud.email)).await()
@@ -233,7 +236,9 @@ object Sync {
             active = true
         }
         App.prefs.cloudUid = uid
+        track(Cloud.db.waitForPendingWrites())   // ข้อมูลที่ค้างส่งจากรอบก่อน (ปิดแอปตอนออฟไลน์) นับเป็นรอซิงค์
         listen()
+        PhotoSync.kick()
     }
 
     fun stop() {
@@ -264,6 +269,7 @@ object Sync {
     fun changed(name: String) {
         if (!active || applying) return
         runCatching { if (name == "cats") pushCats() else cols.firstOrNull { it.name == name }?.let { push(it) } }.onFailure { CrashLog.record(it) }
+        if (name == "debtors" || name == "collaterals" || name == "trash") PhotoSync.kick()
     }
 
     private fun <T> push(c: Col<T>): List<Task<Void>> {
@@ -278,6 +284,44 @@ object Sync {
             pushed[c.name] = cur
         }
         return commit(c.name, writes)
+    }
+
+    // ---------------------------------------------------------------- ค่าตั้งของกิจการ (ใช้ร่วมกันทุกเครื่อง) และเลขใบแจ้งหนี้
+    private var pushedSettings: String? = null
+
+    private fun settingsMap(): Map<String, Any> {
+        val p = App.prefs
+        return mapOf("company" to p.company.value, "defRate" to p.defaultRate.value, "defPen" to p.defaultPenalty.value,
+            "defPeriods" to p.defaultPeriods.value, "defFreq" to p.defaultFreq.value.toLong(), "defMethod" to p.defaultMethod.value.toLong(),
+            "defUpfront" to p.defaultUpfront.value)
+    }
+    private fun settingsKey(m: Map<String, Any?>): String = m.entries.sortedBy { it.key }.joinToString("|") { it.key + "=" + it.value }
+
+    /** เรียกหลังบันทึกชื่อบริษัทหรือค่าตั้งต้นสัญญา */
+    fun settingsChanged() {
+        if (!active) return
+        val m = settingsMap(); val k = settingsKey(m)
+        if (k == pushedSettings) return
+        pushedSettings = k
+        track(base().collection("meta").document("settings").set(m))
+    }
+
+    private fun applySettings(m: Map<String, Any?>) {
+        val p = App.prefs
+        fun str(k: String, d: String) = (m[k] as? String) ?: d
+        fun int(k: String, d: Int) = (m[k] as? Number)?.toInt() ?: d
+        p.setCompany(str("company", p.company.value), p.ownerName.value)
+        p.setDefaults(str("defRate", p.defaultRate.value), str("defPen", p.defaultPenalty.value))
+        p.setLoanDefaults(str("defPeriods", p.defaultPeriods.value), int("defFreq", p.defaultFreq.value), int("defMethod", p.defaultMethod.value),
+            (m["defUpfront"] as? Boolean) ?: p.defaultUpfront.value)
+        pushedSettings = settingsKey(settingsMap())
+    }
+
+    /** ใช้เลขใบแจ้งหนี้ไปแล้ว: แจ้งเครื่องอื่นให้นับต่อจากเลขนี้ */
+    fun invoiceUsed(no: String) {
+        if (!active) return
+        val y = no.split("-").getOrNull(1)?.toIntOrNull() ?: return; val n = no.substringAfterLast("-").toIntOrNull() ?: return
+        track(base().collection("meta").document("counters").set(mapOf("inv$y" to n.toLong()), SetOptions.merge()))
     }
 
     private fun pushCats(): Task<Void>? {
@@ -310,8 +354,26 @@ object Sync {
     private fun listen() {
         cols.forEach { c -> regs.add(base().collection(c.name).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
             if (e != null) { lastError = Cloud.friendly(e); return@addSnapshotListener }
-            if (s != null) runCatching { apply(c, s) }.onFailure { CrashLog.record(it) }
+            if (s != null) { runCatching { apply(c, s) }.onFailure { CrashLog.record(it) }; if (!s.metadata.isFromCache) afterServer(c.name) }
         }) }
+        regs.add(base().collection("meta").document("settings").addSnapshotListener { s, _ ->
+            if (s == null) return@addSnapshotListener
+            val m = s.data
+            if (m == null) { if (!s.metadata.isFromCache && Cloud.isOwner) { pushedSettings = null; settingsChanged() }; return@addSnapshotListener }
+            if (settingsKey(m.filterKeys { it in settingsMap().keys }) != pushedSettings)
+                runCatching { applySettings(m) }.onFailure { CrashLog.record(it) }
+        })
+        regs.add(base().collection("meta").document("counters").addSnapshotListener { s, _ ->
+            if (s == null) return@addSnapshotListener
+            val m = s.data ?: emptyMap()
+            m.forEach { (k, v) -> if (k.startsWith("inv")) { val y = k.removePrefix("inv").toIntOrNull(); val n = (v as? Number)?.toInt(); if (y != null && n != null) App.prefs.bumpInvoice(y, n) } }
+            // เลขที่เครื่องนี้ใช้ไปก่อนรุ่น 3.1 (ยังไม่เคยแจ้ง) ส่งขึ้นระบบ
+            if (!s.metadata.isFromCache) {
+                val y = java.time.LocalDate.now().year + 543
+                val loc = App.prefs.invoiceCount(y); val rem = (m["inv$y"] as? Number)?.toInt() ?: 0
+                if (loc > rem) track(base().collection("meta").document("counters").set(mapOf("inv$y" to loc.toLong()), SetOptions.merge()))
+            }
+        })
         regs.add(base().collection("meta").document("cats").addSnapshotListener { s, _ ->
             val list = (s?.get("list") as? List<*>)?.map { it.toString() } ?: return@addSnapshotListener
             val str = list.joinToString("\n")
@@ -322,7 +384,7 @@ object Sync {
     }
 
     private fun <T> apply(c: Col<T>, s: QuerySnapshot) {
-        if (c.name == "debtors") online = !s.metadata.isFromCache
+        if (c.name == "debtors") { val was = online; online = !s.metadata.isFromCache; if (online && !was) PhotoSync.kick() }
         if (!s.metadata.isFromCache) lastServer = System.currentTimeMillis()
         val local = c.items()
         if (s.metadata.isFromCache && s.isEmpty && local.isNotEmpty()) return
@@ -348,5 +410,11 @@ object Sync {
         dec.filterKeys { it !in seen }.values.sortedBy { c.key(it) }.forEach { out.add(it) }
         pushed[c.name] = strs
         applying = true; try { Store.setLocal(c.name, out) } finally { applying = false }
+        if (c.name == "debtors" || c.name == "collaterals" || c.name == "trash") PhotoSync.kick()
+    }
+
+    /** หลังได้ข้อมูลจากระบบ (ไม่ใช่แคช) */
+    private fun afterServer(name: String) {
+        if (name == "expenses") runCatching { ImportSept.runOnce() }.onFailure { CrashLog.record(it) }
     }
 }

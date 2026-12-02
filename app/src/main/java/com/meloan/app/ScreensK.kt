@@ -190,7 +190,32 @@ fun SyncScreen() {
             Gap(6)
             Txt(t("ออฟไลน์บันทึกได้ตามปกติ แอปส่งขึ้นระบบเองเมื่อมีเน็ต ถ้าสองเครื่องแก้รายการเดียวกัน ระบบใช้ฉบับที่บันทึกทีหลัง ทุกการแก้ยังอยู่ในประวัติการแก้ไข",
                 "Works offline and syncs when online. If two devices edit the same item, the later save wins; every change stays in the audit log."), 12, false, P.text2)
-            Txt(t("รูปถ่ายยังเก็บเฉพาะในเครื่องที่ถ่าย ไม่ซิงค์", "Photos stay on the device that took them"), 12, true, P.orange)
+        }
+        Gap(12)
+        Column(Modifier.card(14.dp)) {
+            val unsent = remember(PhotoSync.uploading, PhotoSync.rev, Store.debtors.size, Store.collaterals.size) { PhotoSync.unsent() }
+            val missing = remember(PhotoSync.downloading, PhotoSync.rev, Store.debtors.size, Store.collaterals.size) { PhotoSync.missing() }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(t("รูปถ่าย", "Photos"), 16, true, modifier = Modifier.weight(1f))
+                SoftPill(if (unsent + missing == 0) t("ครบ", "Complete") else t("กำลังซิงค์", "Syncing"), if (unsent + missing == 0) P.green else P.orange)
+            }
+            Gap(6)
+            Txt(t("รอส่งขึ้นระบบ $unsent รูป · รอรับจากระบบ $missing รูป", "$unsent to upload · $missing to download"), 13, false, P.text2)
+            if (PhotoSync.lastError.isNotBlank()) Txt(PhotoSync.lastError, 13, true, P.red)
+            if (missing > 0) Txt(t("รูปที่ถ่ายจากเครื่องอื่นจะขึ้นเมื่อเครื่องนั้นต่อเน็ต", "Photos from another device appear once it is online"), 12, false, P.text2)
+            Gap(8)
+            PBtn(t("ซิงค์รูปตอนนี้", "Sync photos now"), { PhotoSync.reset(); PhotoSync.kick(); toast(t("เริ่มซิงค์รูปแล้ว", "Photo sync started")) }, Modifier.fillMaxWidth(), outline = true)
+        }
+        val dups = remember(Store.payments.size) { Codec.duplicateReceipts(Store.payments.filter { !it.voided }.map { it.receiptNo }) }
+        if (dups.isNotEmpty()) {
+            Gap(12)
+            Column(Modifier.card(14.dp)) {
+                Txt(t("เลขใบเสร็จซ้ำ ${dups.size} เลข", "${dups.size} duplicate receipt numbers"), 16, true, P.red)
+                Gap(4)
+                Txt(dups.take(10).joinToString(", ") + if (dups.size > 10) " …" else "", 13, false, P.text)
+                Txt(t("เกิดจากสองเครื่องออกใบเสร็จตอนออฟไลน์พร้อมกัน ยอดเงินยังถูกต้อง ถ้าต้องการเลขไม่ซ้ำ ให้เจ้าของยกเลิกใบหนึ่งแล้วออกใหม่",
+                    "Two devices issued receipts offline at the same time. Amounts are still correct; to fix, the owner can void one and reissue."), 12, false, P.text2)
+            }
         }
         Gap(16)
         PBtn(t("ออกจากระบบ", "Sign out"), { askOut = true }, Modifier.fillMaxWidth(), P.red, outline = true)

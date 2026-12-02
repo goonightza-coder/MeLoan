@@ -220,15 +220,15 @@ fun DebtorsScreen(pick: Boolean) {
                 FixedFont {
                     Column {
                         val wd = listOf(2.7f, 1.25f, 1.7f, 1.6f, 2.05f)
-                        GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สัญญา", "Loans"), t("ต้น", "Principal"), t("คงค้าง", "Late"), t("กำไร", "Profit")), wd, 2, padH = 4)
+                        GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สัญญา", "Loans"), t("ต้นค้าง", "Prin. left"), t("ดอกค้าง", "Late int."), t("กำไร", "Profit")), wd, 2, padH = 4)
                         list.forEachIndexed { k, v ->
                             val late = lateInt[v.debtor.id] ?: Calc.ZERO
-                            val prin = v.sums.fold(Calc.ZERO) { a, s -> a + Calc.r2(s.loan.principal) }
+                            val prin = v.sums.fold(Calc.ZERO) { a, s -> a + s.principalOutstanding }   // เงินต้นที่ยังไม่ได้คืน
                             val pr = profits[v.debtor.id] ?: Calc.ZERO
                             GridRow(k % 2 == 1, wd, 2, listOf(
                                 { Txt(shortName(v.debtor.name), 12, true, maxLines = 2) },
                                 { Txt("${v.sums.size}", 12, false, modifier = Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1) },
-                                { FitTxt(money0(prin), 12) },
+                                { FitTxt(if (prin.signum() > 0) money0(prin) else "-", 12, color = if (prin.signum() > 0) P.text else P.text2) },
                                 { FitTxt(if (late.signum() > 0) money0(late) else "-", 12, true, if (late.signum() > 0) P.red else P.text2) },
                                 { FitTxt(if (!v.hasLoans) "-" else (if (pr.signum() < 0) "-" else "+") + money0(pr.abs()), 12, true, if (pr.signum() < 0) P.red else P.green) }
                             ), padH = 4) { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }

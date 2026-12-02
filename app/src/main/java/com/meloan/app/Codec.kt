@@ -47,6 +47,10 @@ object Codec {
     fun showCode(c: String): String = if (c.length == 8) c.take(4) + "-" + c.drop(4) else c
 
     /** เลขใบเสร็จถัดไป = เลขมากสุดของปีนั้น + 1 (ไม่ใช้การนับ เพราะหลายเครื่องอาจลบ/ยกเลิกต่างกัน) */
+    /** เลขใบเสร็จที่ซ้ำกัน (เกิดได้เมื่อสองเครื่องออกใบเสร็จตอนออฟไลน์พร้อมกัน) เรียงตามเลข */
+    fun duplicateReceipts(nos: List<String>): List<String> =
+        nos.filter { it.isNotBlank() }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys.sorted()
+
     fun nextReceipt(existing: List<String>, yearBE: Int): String {
         val pre = "RC-$yearBE-"
         val max = existing.filter { it.startsWith(pre) }.mapNotNull { it.removePrefix(pre).toIntOrNull() }.maxOrNull() ?: 0

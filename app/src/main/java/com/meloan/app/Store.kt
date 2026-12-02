@@ -391,6 +391,19 @@ object Store {
         log("set", "add", "นำเข้าข้อมูลจากไฟล์ Excel", listOf(AuditDetail("ลูกหนี้", "${d.size}"), AuditDetail("สัญญา", "${l.size}"), AuditDetail("ใบเสร็จ", "${p.size}"), AuditDetail("เงินทุน", "฿ " + Fmt.money(cap.fold(BigDecimal.ZERO) { a, c -> a + c.amount }))))
     }
 
+    /** นำเข้ารายจ่ายหลายรายการ (เพิ่มหมวดที่ยังไม่มีให้ด้วย) บันทึกประวัติรายการเดียว */
+    fun importExpenses(list: List<Expense>) {
+        if (list.isEmpty()) return
+        var catAdded = false
+        list.map { it.cat }.distinct().forEach { c ->
+            if (expenseCats.none { it.equals(c, true) }) { val other = expenseCats.indexOf("อื่นๆ"); if (other >= 0) expenseCats.add(other, c) else expenseCats.add(c); catAdded = true }
+        }
+        if (catAdded) saveCats()
+        expenses.addAll(list); saveExpenses()
+        log("exp", "add", "นำเข้ารายจ่าย ก.ย. 2569 จากไฟล์ Excel", listOf(AuditDetail("จำนวน", "${list.size} รายการ"),
+            AuditDetail("ยอดรวม", m(list.fold(BigDecimal.ZERO) { a, e -> a + e.amount })), AuditDetail("วันที่", "1 ก.ย. 2569"), AuditDetail("หักจาก", "กำไร")))
+    }
+
     /** ลบเฉพาะรายการรหัส demo- ไม่แตะข้อมูลจริง */
     fun removeDemo() {
         debtors.removeAll { it.id.startsWith("demo-") }

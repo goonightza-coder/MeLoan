@@ -74,13 +74,14 @@ fun ReportsScreen() {
     }
     val sumPrin = sums.fold(Calc.ZERO) { a, s -> a + Calc.r2(s.loan.principal) }
     val sumLeft = sums.fold(Calc.ZERO) { a, s -> a + s.outstanding }
+    val sumPrinLeft = sums.fold(Calc.ZERO) { a, s -> a + s.principalOutstanding }
     val sumOver = sums.fold(Calc.ZERO) { a, s -> a + s.overdueAmount }
     val openN = sums.count { it.loan.openEnded }
     val wts = listOf(2.6f, 2.3f, 1.8f, 1.1f, 1.5f)
     Page(t("รายงาน", "Reports"), back = false, nav = 2, bottom = {
         TotalBar(t("รวม ${rows.size} สัญญา · ${rows.map { it.debtor.id }.toSet().size} ราย", "${rows.size} loans · ${rows.map { it.debtor.id }.toSet().size} debtors"),
-            t("ต้น ", "Principal ") + Fmt.money(sumPrin) + if (openN > 0) t(" · ต่อเนื่อง $openN", " · open-ended $openN") else "",
-            t("คงค้างรวม", "Outstanding"), "฿ " + Fmt.money(sumLeft))
+            t("ต้นที่ปล่อย ", "Lent ") + Fmt.money(sumPrin) + if (openN > 0) t(" · ต่อเนื่อง $openN", " · open-ended $openN") else "",
+            t("ต้นคงเหลือ", "Principal left"), "฿ " + Fmt.money(sumPrinLeft))
     }) {
         Chips(listOf(t("วันนี้", "Today"), t("เดือนนี้", "This month"), t("ปีนี้", "This year"), t("ทั้งหมด", "All time"), t("เลือกช่วง", "Custom")), r) { if (it == 4) dlg = true else r = it }
         Txt(Fmt.date(from) + " – " + Fmt.date(to), 12, false, P.text2); Gap(6)
@@ -219,7 +220,7 @@ fun SettingsScreen() {
             ListRow(t("ภาษา", "Language"), if (App.prefs.lang.value == "en") "English" else "ไทย", first = true) { App.prefs.setLang(if (App.prefs.lang.value == "en") "th" else "en") }
             ListRow(t("วินิจฉัยปัญหา", "Diagnostics")) { Nav.push(Screen.Diagnostics) }
         }
-        Txt("MeLoan " + BuildConfig.VERSION_NAME + t(" · ข้อมูลซิงค์ขึ้นระบบออนไลน์ (ยกเว้นรูปถ่าย)", " · data synced online (except photos)"), 12, false, P.text2, Modifier.fillMaxWidth().padding(top = 6.dp), TextAlign.Center)
+        Txt("MeLoan " + BuildConfig.VERSION_NAME + t(" · ข้อมูลและรูปถ่ายซิงค์ขึ้นระบบออนไลน์", " · data and photos synced online"), 12, false, P.text2, Modifier.fillMaxWidth().padding(top = 6.dp), TextAlign.Center)
     }
 }
 
@@ -232,13 +233,13 @@ fun ProfileScreen() {
             PBtn(t("บันทึก", "Save"), {
                 val ch = Audit.diff(Triple("ชื่อผู้ใช้", App.prefs.ownerName.value, owner.trim().ifBlank { "เจ้าของ" }), Triple("ชื่อบริษัท", App.prefs.company.value, company.trim()))
                 Store.logSetting("ตั้งค่า · ชื่อผู้ใช้และบริษัท", ch)
-                App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); Cloud.rename(owner.trim()); toast(t("บันทึกแล้ว", "Saved")); Nav.pop()
+                App.prefs.setCompany(company.trim(), owner.trim().ifBlank { "เจ้าของ" }); Cloud.rename(owner.trim()); Sync.settingsChanged(); toast(t("บันทึกแล้ว", "Saved")); Nav.pop()
             }, Modifier.fillMaxWidth())
         }
     }) {
         Column(Modifier.card()) {
             Field(t("ชื่อผู้ใช้ (แสดงในใบเสร็จและประวัติการแก้ไข)", "Username (on receipts and audit log)"), owner, { owner = it })
-            Field(t("ชื่อบริษัท (แสดงบน PDF)", "Company name (on PDFs)"), company, { company = it })
+            Field(t("ชื่อบริษัท (แสดงบน PDF ใช้ร่วมกันทุกเครื่อง)", "Company name (on PDFs, shared by all devices)"), company, { company = it })
         }
     }
 }
@@ -260,7 +261,7 @@ fun LoanDefaultsScreen() {
                     Store.logSetting("ตั้งค่า · ค่าตั้งต้นสัญญา", Audit.diff(Triple("ดอกเบี้ย", pf.defaultRate.value + "%", rate.trim() + "%"), Triple("จำนวนงวด", pf.defaultPeriods.value, dPeriods),
                         Triple("ความถี่", fq(pf.defaultFreq.value), fq(dFreq)), Triple("รูปแบบ", Fmt.method(pf.defaultMethod.value), Fmt.method(dMethod)),
                         Triple("หักดอกงวดแรก", if (pf.defaultUpfront.value) "ใช่" else "ไม่", if (dUp) "ใช่" else "ไม่")))
-                    pf.setDefaults(rate.trim(), "0"); pf.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); toast(t("บันทึกแล้ว", "Saved")); Nav.pop()
+                    pf.setDefaults(rate.trim(), "0"); pf.setLoanDefaults(dPeriods, dFreq, dMethod, dUp); Sync.settingsChanged(); toast(t("บันทึกแล้ว", "Saved")); Nav.pop()
                 }
             }, Modifier.fillMaxWidth())
         }

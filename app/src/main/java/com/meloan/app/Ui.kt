@@ -147,14 +147,27 @@ fun Modifier.card(pad: Dp = 16.dp): Modifier = this.fillMaxWidth().clip(RoundedC
 fun Page(title: String, back: Boolean = true, right: String? = null, onRight: (() -> Unit)? = null, nav: Int? = null,
          bottom: (@Composable () -> Unit)? = null, fab: (() -> Unit)? = null, bell: Boolean = true, fabSpace: Boolean = true, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(P.bg)) {
-        Row(Modifier.fillMaxWidth().background(P.dark).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (back) Txt("‹", 30, true, Color.White, Modifier.width(44.dp).clickable { Nav.pop() }, TextAlign.Center)
-            else Spacer(Modifier.width(44.dp))
-            Txt(title, 20, true, Color.White, Modifier.weight(1f), TextAlign.Center, 1)
-            if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)
-            if (bell) BellButton() else Spacer(Modifier.width(48.dp))
+        val pill = !back && nav != null && Sync.active
+        if (pill) {
+            // หน้าหลักทั้ง 5 แท็บ: ป้ายสถานะซิงค์มุมซ้ายบน ชื่อหน้าอยู่กลางจอ
+            Box(Modifier.fillMaxWidth().background(P.dark).padding(horizontal = 12.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+                Txt(title, 20, true, Color.White, Modifier.fillMaxWidth().padding(horizontal = 112.dp), TextAlign.Center, 1)
+                Box(Modifier.align(Alignment.CenterStart)) { SyncPill() }
+                Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                    if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)
+                    if (bell) BellButton() else Spacer(Modifier.width(48.dp))
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().background(P.dark).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (back) Txt("‹", 30, true, Color.White, Modifier.width(44.dp).clickable { Nav.pop() }, TextAlign.Center)
+                else Spacer(Modifier.width(44.dp))
+                Txt(title, 20, true, Color.White, Modifier.weight(1f), TextAlign.Center, 1)
+                if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)
+                if (bell) BellButton() else Spacer(Modifier.width(48.dp))
+            }
+            SyncBanner()
         }
-        SyncBanner()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (fab != null && fabSpace) 88.dp else 12.dp), content = content)
             if (fab != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp).size(56.dp).clip(CircleShape).background(P.green).clickable { fab() }, contentAlignment = Alignment.Center) { Txt("+", 30, true, Color.White) }
@@ -164,7 +177,24 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
     }
 }
 
-/** แถบบอกสถานะเมื่อออฟไลน์หรือยังส่งข้อมูลไม่หมด */
+/** ป้ายสถานะซิงค์มุมซ้ายบน: เขียว ซิงค์แล้ว / ส้ม กำลังซิงค์ หรือ รอซิงค์ N / แดง ออฟไลน์  กดเพื่อดูรายละเอียด */
+@Composable
+fun SyncPill() {
+    val (txt, dot) = when {
+        Sync.pending > 0 && Sync.online -> t("กำลังซิงค์", "Syncing") to Color(0xFFFFC46B)
+        Sync.pending > 0 -> t("รอซิงค์ ${Sync.pending}", "${Sync.pending} waiting") to Color(0xFFFFC46B)
+        !Sync.online -> t("ออฟไลน์", "Offline") to Color(0xFFFF9C9C)
+        else -> t("ซิงค์แล้ว", "Synced") to Color(0xFF7FE3A8)
+    }
+    Row(Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.14f)).clickable { Nav.push(Screen.SyncInfo) }
+        .padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+        Spacer(Modifier.width(6.dp))
+        Txt(txt, 13, true, Color.White, maxLines = 1)
+    }
+}
+
+/** แถบบอกสถานะเมื่อออฟไลน์หรือยังส่งข้อมูลไม่หมด (หน้าย่อยที่ไม่มีป้ายมุมซ้ายบน) */
 @Composable
 fun SyncBanner() {
     if (!Sync.active) return
@@ -323,7 +353,7 @@ fun ConfirmReason(title: String, text: String, ok: String, onOk: (String) -> Uni
 
 @Composable
 fun Avatar(photo: String, name: String, size: Int = 48) {
-    val bmp = remember(photo) { if (photo.isBlank()) null else Storage.loadBitmap(photo, 200) }
+    val bmp = remember(photo, PhotoSync.rev) { if (photo.isBlank()) null else Storage.loadBitmap(photo, 200) }
     if (bmp != null) {
         Image(bitmap = bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size.dp).clip(CircleShape))
     } else {
@@ -335,7 +365,7 @@ fun Avatar(photo: String, name: String, size: Int = 48) {
 
 @Composable
 fun Thumb(photo: String, size: Int = 64) {
-    val bmp = remember(photo) { Storage.loadBitmap(photo, 240) }
+    val bmp = remember(photo, PhotoSync.rev) { Storage.loadBitmap(photo, 240) }
     if (bmp != null) Image(bitmap = bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)))
     else Box(Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFDFE6E1)), contentAlignment = Alignment.Center) { Txt("?", 18, true, P.grey) }
 }
