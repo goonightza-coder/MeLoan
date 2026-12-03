@@ -98,7 +98,7 @@ fun HistoryScreen() {
                         }
                         Txt((if (i.isIn) "+฿ " else "-฿ ") + Fmt.money(i.amount.abs()), 15, true, col)
                     }
-                    if (k < items.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE8EEEA)))
+                    if (k < items.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE3ECF8)))
                 }
             }
         }
@@ -148,7 +148,7 @@ fun SectionHead(title: String, link: String? = null, onLink: (() -> Unit)? = nul
 
 @Composable
 fun ProgressBar(frac: Float, color: Color = P.green) {
-    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE4EBE6))) {
+    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE3ECF8))) {
         Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(color))
     }
 }
@@ -156,16 +156,16 @@ fun ProgressBar(frac: Float, color: Color = P.green) {
 /** แถวรายการในการ์ด (หน้าตั้งค่า) */
 @Composable
 fun ListRow(label: String, value: String = "", first: Boolean = false, onClick: (() -> Unit)? = null) {
-    if (!first) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE8EEEA)))
+    if (!first) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE3ECF8)))
     Row(Modifier.fillMaxWidth().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
         val vt = value + if (onClick != null && value.isEmpty()) "›" else if (onClick != null) "  ›" else ""
         if (value.isEmpty()) {
             Txt(label, 16, false, P.text, Modifier.weight(1f))
-            Txt(vt, 14, true, if (onClick != null) P.green else P.text2)
+            Txt(vt, 14, true, if (onClick != null) P.primary else P.text2)
         } else {
             Txt(label, 16, false, P.text, maxLines = 1)
             Gap(0); Spacer(Modifier.width(12.dp))
-            Txt(vt, 14, true, if (onClick != null) P.green else P.text2, Modifier.weight(1f), TextAlign.End, 1)
+            Txt(vt, 14, true, if (onClick != null) P.primary else P.text2, Modifier.weight(1f), TextAlign.End, 1)
         }
     }
 }
@@ -173,7 +173,7 @@ fun ListRow(label: String, value: String = "", first: Boolean = false, onClick: 
 @Composable
 fun ListCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Txt(title, 14, true, P.text2, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White), content = content)
+    Column(Modifier.fillMaxWidth().soft(), content = content)
     Gap(8)
 }
 
@@ -194,7 +194,7 @@ fun TableHead(cols: List<Pair<String, Float>>) {
 /** แถวตาราง: คอลัมน์แรกเป็นชื่อ + ป้ายสถานะ ที่เหลือเป็นตัวเลขชิดขวา */
 @Composable
 fun TableRow(zebra: Boolean, accent: Color, name: String, status: String, weights: List<Float>, cells: List<@Composable () -> Unit>, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(if (zebra) Color(0xFFF7FAF8) else Color.White).clickable { onClick() }) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(if (zebra) Color(0xFFF4F8FE) else Color.White).clickable { onClick() }) {
         Box(Modifier.width(5.dp).fillMaxHeight().background(accent))
         Row(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(weights[0])) { Txt(shortName(name), 15, true, maxLines = 2); Gap(4); SoftPill(status, accent) }
@@ -219,7 +219,7 @@ fun FixedFont(content: @Composable () -> Unit) {
     CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 1f), content = content)
 }
 
-private val GridLine = Color(0xFFE1E9E4)
+private val GridLine = Color(0xFFE3ECF8)
 
 /** หัวตาราง: คอลัมน์ index < textCols ชิดซ้าย ที่เหลือชิดขวา */
 @Composable
@@ -237,7 +237,7 @@ fun GridHead(labels: List<String>, weights: List<Float>, textCols: Int, padH: In
 @Composable
 fun GridRow(zebra: Boolean, weights: List<Float>, textCols: Int, cells: List<@Composable () -> Unit>, padH: Int = 6, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(GridLine))
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(if (zebra) Color(0xFFF7FAF8) else Color.White).clickable { onClick() }) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(if (zebra) Color(0xFFF4F8FE) else Color.White).clickable { onClick() }) {
         cells.forEachIndexed { i, c ->
             if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(GridLine))
             Box(Modifier.weight(weights[i]).padding(horizontal = padH.dp, vertical = 11.dp), contentAlignment = if (i < textCols) Alignment.CenterStart else Alignment.CenterEnd) { c() }

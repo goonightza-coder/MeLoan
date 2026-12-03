@@ -21,7 +21,7 @@ class PdfBuilder(private val title: String) {
     private val bold = Paint(normal).apply { typeface = Typeface.DEFAULT_BOLD }
     private val big = Paint(bold).apply { textSize = 20f; color = 0xFF0B5E34.toInt() }
     private val grey = Paint(normal).apply { color = 0xFF5A6B60.toInt(); textSize = 10f }
-    private val rule = Paint().apply { color = 0xFFCFD9D3.toInt(); strokeWidth = 0.8f }
+    private val rule = Paint().apply { color = 0xFFD5DFEE.toInt(); strokeWidth = 0.8f }
 
     init { newPage() }
 

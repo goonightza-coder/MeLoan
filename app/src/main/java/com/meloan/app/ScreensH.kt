@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import java.math.BigDecimal
 
-private val Line = Color(0xFFE8EEEA)
+private val Line = Color(0xFFE3ECF8)
 private val Amber = Color(0xFF8A6D00)
 
 /** ลำดับสัญญาของลูกหนี้คนนั้น เรียงตามวันเริ่ม (สัญญาที่ 1, 2, ...) */
@@ -177,7 +177,7 @@ private fun LoanCard(s: Calc.LoanSummary, no: Int) {
     val bar = if (s.closed) P.grey else sc
     val paidN = s.states.count { it.isPaid && it.paidInst.signum() > 0 }
     val today = Calc.today()
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable { Nav.push(Screen.LoanDetail(l.id)) }) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).soft().clickable { Nav.push(Screen.LoanDetail(l.id)) }) {
         Box(Modifier.width(6.dp).fillMaxHeight().background(bar))
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -243,7 +243,7 @@ private fun ClosedCard(s: Calc.LoanSummary, pays: List<Payment>, onOpen: () -> U
     val (st, sc) = loanStatus(s)
     val endDay = if (l.isClosed) l.closedDay else pays.filter { it.loanId == l.id && !it.voided }.maxOfOrNull { Calc.dayOf(it.at) } ?: l.startDay
     val pr = Calc.profitOfLoan(l, pays)
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(18.dp)).background(Color(0xFFFAFBFA)).border(1.dp, Line, RoundedCornerShape(18.dp)).clickable { onOpen() }) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(18.dp)).background(Color(0xFFF7FAFF)).border(1.dp, Line, RoundedCornerShape(18.dp)).clickable { onOpen() }) {
         Box(Modifier.width(6.dp).fillMaxHeight().background(P.grey))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -321,48 +321,55 @@ fun LoanDetailScreen(loanId: String) {
         Page(t("สัญญาที่ ", "Loan ") + loanNo(l)) {
             BorrowerCard(d, "", openDebtor = true)
             Gap(10)
-            Column(Modifier.card(16.dp)) {
+            // การ์ดเด่นสีฟ้า: ต้นค้าง / ดอกค้าง
+            Column(Modifier.fillMaxWidth().soft(26.dp, Color.Transparent).background(P.hero).padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Txt(Fmt.methodOf(l) + " · " + Calc.monthlyRate(l.ratePct, l.freq).toPlainString() + t("%/เดือน", "%/mo"), 13, false, P.text2, Modifier.weight(1f), maxLines = 1)
-                    SoftPill(st, sc)
+                    Txt(Fmt.methodOf(l) + " · " + Calc.monthlyRate(l.ratePct, l.freq).toPlainString() + t("%/เดือน", "%/mo"), 13, false, P.soft, Modifier.weight(1f), maxLines = 1)
+                    Txt(st, 12, true, Color.White, Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 10.dp, vertical = 3.dp), maxLines = 1)
                 }
                 Gap(10)
                 Row {
-                    Column(Modifier.weight(1f)) { Txt(t("ต้นค้าง", "Principal left"), 12, false, P.text2); FitTxt("฿ " + money0(s.principalOutstanding), 22, true) }
-                    Column(Modifier.weight(1f)) { Txt(t("ดอกค้าง", "Late"), 12, false, P.text2); FitTxt("฿ " + money0(s.overdueAmount), 22, true, if (s.overdueAmount.signum() > 0) P.red else P.text2) }
+                    Column(Modifier.weight(1f)) { Txt(t("ต้นค้าง", "Principal left"), 12, false, P.soft); FitTxt("฿ " + money0(s.principalOutstanding), 26, true, Color.White) }
+                    Column(Modifier.weight(1f)) { Txt(t("ดอกค้าง", "Late"), 12, false, P.soft); FitTxt("฿ " + money0(s.overdueAmount), 26, true, if (s.overdueAmount.signum() > 0) Color(0xFFFFC2BD) else Color.White) }
                 }
-                Gap(8)
-                Txt(t("ต้นที่ปล่อย ฿", "Lent ฿") + money0(l.principal) + t(" · ดอก ", " · interest ") + Fmt.money(perInst) + t("/งวด · เริ่ม ", "/period · from ") + Fmt.date(l.startDay), 12, false, P.text2)
-                s.nextUnpaid?.let { nx -> Txt((if (nx.kind == 3) t("ค้างตั้งแต่ ", "Late since ") else t("งวดถัดไป ", "Next ")) + Fmt.date(nx.inst.due), 13, true, if (nx.kind == 3) P.red else P.text) }
-                if (!l.isClosed) l.activePauses.forEach { p -> Gap(6); PauseBand(l, p) }
+                Gap(10)
+                Txt(t("ต้นที่ปล่อย ฿", "Lent ฿") + money0(l.principal) + t(" · ดอก ", " · interest ") + Fmt.money(perInst) + t("/งวด · เริ่ม ", "/period · from ") + Fmt.date(l.startDay), 12, false, P.soft)
+                s.nextUnpaid?.let { nx -> Txt((if (nx.kind == 3) t("ค้างตั้งแต่ ", "Late since ") else t("งวดถัดไป ", "Next ")) + Fmt.date(nx.inst.due), 13, true, if (nx.kind == 3) Color(0xFFFFC2BD) else Color(0xFF7FFFD4)) }
             }
+            if (!l.isClosed) l.activePauses.forEach { p -> Gap(8); PauseBand(l, p) }
             if (!s.closed) { Gap(12); PBtn(t("รับเงิน", "Receive"), { Nav.push(Screen.ReceiveDue(l.id)) }, Modifier.fillMaxWidth()) }
-            Gap(12)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(horizontal = 16.dp)) {
-                var first = true
-                @Composable fun item(title: String, color: Color, sub: String, enabled: Boolean = true, onClick: () -> Unit) {
-                    if (!first) HLine(); first = false
-                    Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onClick() }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Txt(title, 16, true, color, maxLines = 1); Txt(sub, 12, false, P.text2, maxLines = 1) }
-                        if (enabled) Txt("›", 18, true, P.text2)
+            Gap(16)
+            SecHead(t("จัดการสัญญา", "Manage"))
+            class Opt(val title: String, val glyph: String, val a: Long, val b: Long, val go: () -> Unit)
+            val opts = listOfNotNull(
+                if (l.openEnded && !s.closed) Opt(t("คืนต้น", "Principal"), "฿", 0xFF9B6BFF, 0xFF6A3FE0) { Nav.push(Screen.ReturnPrincipal(l.id)) } else null,
+                if (!l.isClosed) Opt(t("พักชำระ", "Pause"), "pause", 0xFFFFB347, 0xFFF07C16) { Nav.push(Screen.LoanPause(l.id)) } else null,
+                Opt(t("แก้ไขสัญญา", "Edit"), "edit", 0xFF5FA2FF, 0xFF2B6BDB) { Nav.push(Screen.LoanEdit(l.id)) },
+                Opt(t("หลักประกัน (${colls.size})", "Collateral (${colls.size})"), "diamond", 0xFF19D3C5, 0xFF0E8FA6) { showColl = !showColl },
+                if (!s.closed && Cloud.canManage) Opt(t("ปิดสัญญา", "Close"), "check", 0xFF27D17E, 0xFF10A862) { Nav.push(Screen.LoanClose(l.id)) } else null,
+                if (l.isClosed && Cloud.canManage) Opt(t("เปิดอีกครั้ง", "Reopen"), "undo", 0xFFFFB347, 0xFFF07C16) { askReopen = true } else null,
+                if (Cloud.canManage) Opt(t("ลบสัญญา", "Delete"), "minus", 0xFFFF7B7B, 0xFFE23C3C) { askDel = true } else null)
+            opts.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { o ->
+                        Column(Modifier.weight(1f).soft(20.dp).clickable { o.go() }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconBubble(o.glyph, o.a, o.b, 40); Gap(6); Txt(o.title, 12, true, P.text, maxLines = 1)
+                        }
                     }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                if (l.openEnded && !s.closed) item(t("คืนต้น", "Return principal"), P.text, t("คืนเงินต้นบางส่วนหรือทั้งหมด", "Partly or fully")) { Nav.push(Screen.ReturnPrincipal(l.id)) }
-                if (!l.isClosed) item(t("พักชำระ", "Pause payments"), P.orange, t("พักแบบคิดดอก หรือไม่คิดดอก", "With or without interest")) { Nav.push(Screen.LoanPause(l.id)) }
-                item(t("แก้ไขสัญญา", "Edit loan"), P.text, if (locked && !Cloud.canManage) t("รับเงินแล้ว · แก้ได้เฉพาะหมายเหตุ", "Has payments · notes only") else t("แก้ได้ทุกอย่าง ต้น ดอก วันเริ่ม งวด", "Everything: principal, rate, start, periods")) { Nav.push(Screen.LoanEdit(l.id)) }
-                item(t("หลักประกัน (${colls.size})", "Collateral (${colls.size})"), P.text, if (showColl) t("แตะเพื่อซ่อน", "Tap to hide") else t("ดู เพิ่ม แก้ไข", "View, add, edit")) { showColl = !showColl }
-                if (showColl) {
+                Gap(10)
+            }
+            if (showColl) {
+                Column(Modifier.card(14.dp)) {
+                    Txt(t("หลักประกันของสัญญานี้", "Collateral on this loan"), 14, true); Gap(8)
                     if (colls.isEmpty()) Txt(t("ยังไม่มีหลักประกัน", "No collateral"), 13, false, P.text2, Modifier.padding(bottom = 6.dp))
                     colls.forEach { c -> CollateralRow(c) { Nav.push(Screen.CollateralForm(c.id, d.id)) }; Gap(6) }
                     if (!s.closed) PBtn(t("+ เพิ่มหลักประกัน", "+ Add collateral"), { Nav.push(Screen.CollateralForm(null, d.id, l.id)) }, Modifier.fillMaxWidth(), outline = true)
-                    Gap(8)
                 }
-                if (!s.closed && Cloud.canManage) item(t("ปิดสัญญา", "Close loan"), P.green, t("ชำระครบ หรือปิดก่อนกำหนด", "Pay off or close early")) { Nav.push(Screen.LoanClose(l.id)) }
-                if (l.isClosed && Cloud.canManage) item(t("เปิดสัญญาอีกครั้ง", "Reopen loan"), P.orange, t("ปิดผิด · ยกเลิกใบเสร็จที่ออกตอนปิด", "Closed by mistake · voids the closing receipts")) { askReopen = true }
-                if (Cloud.canManage) item(t("ลบสัญญา", "Delete loan"), P.red, t("ลบพร้อมใบเสร็จทั้งหมด · กู้คืนได้จากถังขยะ", "With all receipts · restorable from Trash")) { askDel = true }
             }
             Gap(12)
-            SecHead(t("รายการรับเงินของสัญญานี้", "Payments on this loan"), if (lp.size > 5 && !showAll) t("ดูทั้งหมด (${lp.size})", "All (${lp.size})") else null, P.green) { showAll = true }
+            SecHead(t("รายการรับเงินของสัญญานี้", "Payments on this loan"), if (lp.size > 5 && !showAll) t("ดูทั้งหมด (${lp.size})", "All (${lp.size})") else null, P.primary) { showAll = true }
             Column(Modifier.card(14.dp)) {
                 if (lp.isEmpty()) Txt(t("ยังไม่มีการรับเงิน", "No payments yet"), 14, false, P.text2)
                 (if (showAll) lp else lp.take(5)).forEachIndexed { i, p -> if (i > 0) HLine(); PayRow(p, false) }
@@ -449,7 +456,7 @@ fun InvoiceScreen(loanId: String) {
                         val on = s.inst.no in sel
                         Row(Modifier.fillMaxWidth().clickable { if (on) sel.remove(s.inst.no) else sel.add(s.inst.no) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(20.dp).clip(RoundedCornerShape(5.dp)).background(if (on) P.green else Color.White).border(1.5.dp, if (on) P.green else P.line, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
-                                if (on) Txt("✓", 13, true, Color.White)
+                                if (on) Txt("check", 13, true, Color.White)
                             }
                             Spacer(Modifier.width(10.dp))
                             Txt(t("งวด ", "#") + instLabel(s.inst.no) + " · " + Fmt.date(s.inst.due), 14, false, if (s.kind == 3) P.red else P.text, Modifier.weight(1f), maxLines = 1)
@@ -547,7 +554,7 @@ fun LoanEditScreen(loanId: String) {
 @Composable
 private fun LockedField(label: String, value: String) {
     Txt("$label  " + t("(ล็อก)", "(locked)"), 12, false, P.text2, Modifier.padding(start = 4.dp, bottom = 4.dp))
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFEDF1EE)).border(1.dp, P.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 13.dp)) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFEDF2FA)).border(1.dp, P.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 13.dp)) {
         Txt(value, 15, false, P.text2, maxLines = 1)
     }
     Gap(10)

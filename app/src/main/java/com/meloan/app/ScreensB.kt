@@ -209,7 +209,7 @@ fun FormStep(title: String, content: @Composable ColumnScope.() -> Unit) {
 /** แถบเลือกแบบแบ่งช่องเท่ากัน */
 @Composable
 fun SegBar(opts: List<String>, sel: Int, onSel: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(Color(0xFFE6ECE8)).padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(Color(0xFFE6EDF8)).padding(4.dp)) {
         opts.forEachIndexed { i, o ->
             Box(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(if (i == sel) P.green else Color.Transparent).clickable { onSel(i) }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center) { Txt(o, 14, true, if (i == sel) Color.White else P.text2, maxLines = 1) }

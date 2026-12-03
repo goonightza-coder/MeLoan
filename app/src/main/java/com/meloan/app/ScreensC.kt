@@ -119,7 +119,7 @@ fun FollowUpScreen() {
      Column {
         Row(Modifier.softCard().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(t("ค้างชำระ", "Overdue"), t("ครบวันนี้", "Today"), t("ยังไม่ถึงกำหนด", "Upcoming")).forEachIndexed { i, lab ->
-                if (i > 0) Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFE1E9E4)))
+                if (i > 0) Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFE3ECF8)))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Txt(lab, 12, false, P.text2, maxLines = 1)
                     Txt("${people(groups[i])} " + t("ราย", "ppl"), 18, true, cols[i], maxLines = 1)
@@ -159,7 +159,7 @@ private fun FollowCard(it: FollowItem, col: Color, bg: Color, ctx: android.conte
         else -> if (it.daysToNext <= 0) t("ครบวันนี้", "Today") else t("อีก ${it.daysToNext} วัน", "in ${it.daysToNext}d") }
     val paidN = s.states.count { st -> st.isPaid }
     val next = s.nextUnpaid
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).height(IntrinsicSize.Min)) {
+    Row(Modifier.fillMaxWidth().soft().height(IntrinsicSize.Min)) {
         Box(Modifier.width(5.dp).fillMaxHeight().background(col))
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,11 +176,11 @@ private fun FollowCard(it: FollowItem, col: Color, bg: Color, ctx: android.conte
             if (it.group == 0 && it.duePaid.signum() > 0 && it.dueTotal.signum() > 0) {
                 Gap(6)
                 val f = it.duePaid.toFloat() / it.dueTotal.toFloat()
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE4EBE6))) {
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE3ECF8))) {
                     Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).fillMaxHeight().background(P.green))
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(Color(0xFFE8EEEA)))
+            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(Color(0xFFE3ECF8)))
             Row {
                 listOf(t("ต้น", "Principal") to "฿ " + Fmt.money(Calc.r2(s.loan.principal)),
                     t("ดอกเบี้ย", "Rate") to Calc.monthlyRate(s.loan.ratePct, s.loan.freq).stripTrailingZeros().toPlainString() + t("%/เดือน", "%/mo"),

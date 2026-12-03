@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -60,16 +63,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
+/** โทนสีรุ่น 3.5: ฟ้า-เขียวอมน้ำเงิน ละมุน  เขียว = เงินเข้า/กำไร  แดง = ค้าง/รายจ่าย */
 object P {
-    val green = Color(0xFF12844A); val dark = Color(0xFF0B5E34); val light = Color(0xFFE3F4EA)
-    val orange = Color(0xFFEF6C00); val red = Color(0xFFD32F2F); val blue = Color(0xFF1565C0)
-    val bg = Color(0xFFF2F6F3); val text = Color(0xFF1D2B22); val text2 = Color(0xFF5A6B60); val line = Color(0xFFCFD9D3)
-    val grey = Color(0xFF7A8A80); val white = Color.White; val purple = Color(0xFF6D4C9F)
+    val green = Color(0xFF0E9A55); val dark = Color(0xFF0B3B8C); val light = Color(0xFFE6F0FF)
+    val orange = Color(0xFFF07C16); val red = Color(0xFFE23C3C); val blue = Color(0xFF1E6BE6)
+    val bg = Color(0xFFEEF5FD); val text = Color(0xFF12233F); val text2 = Color(0xFF6B7A93); val line = Color(0xFFD5DFEE)
+    val grey = Color(0xFF8A98B0); val white = Color.White; val purple = Color(0xFF6A3FE0)
+    val primary = Color(0xFF1E6BE6); val teal = Color(0xFF12C2B3); val soft = Color(0xFFD8EBFF)
+    /** หัวหน้าจอ และพื้นหลังหน้าเข้าสู่ระบบ */
+    val head = Brush.verticalGradient(listOf(Color(0xFF10C6B8), Color(0xFF1456D8)))
+    val headH = Brush.horizontalGradient(listOf(Color(0xFF10C6B8), Color(0xFF1456D8)))
+    /** การ์ดเด่น (ยอดเงินหลัก) */
+    val hero = Brush.linearGradient(listOf(Color(0xFF2A8CFF), Color(0xFF0F4FD0)))
+    /** ปุ่มหลัก */
+    val btn = Brush.horizontalGradient(listOf(Color(0xFF17C9C0), Color(0xFF1456D8)))
+    val shadow = Color(0xFF1E4FA0)
+    fun grad(a: Long, b: Long) = Brush.linearGradient(listOf(Color(a), Color(b)))
 }
 
 @Composable
 fun MeLoanTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = lightColorScheme(primary = P.green, onPrimary = Color.White, background = P.bg, surface = Color.White), content = content)
+    MaterialTheme(colorScheme = lightColorScheme(primary = P.primary, onPrimary = Color.White, background = P.bg, surface = Color.White), content = content)
 }
 
 // ---------------------------------------------------------------- การนำทาง
@@ -144,7 +158,12 @@ fun Txt(s: String, size: Int = 16, bold: Boolean = false, color: Color = P.text,
         modifier = modifier, textAlign = align, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
-fun Modifier.card(pad: Dp = 16.dp): Modifier = this.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(pad)
+fun Modifier.card(pad: Dp = 16.dp): Modifier = this.fillMaxWidth().soft().padding(pad)
+
+/** การ์ดขาวมุมโค้ง เงาฟ้านุ่มๆ */
+fun Modifier.soft(r: Dp = 22.dp, bg: Color = Color.White): Modifier =
+    this.shadow(6.dp, RoundedCornerShape(r), clip = false, ambientColor = P.shadow.copy(alpha = 0.10f), spotColor = P.shadow.copy(alpha = 0.18f))
+        .clip(RoundedCornerShape(r)).background(bg)
 
 @Composable fun Gap(h: Int = 10) { Spacer(Modifier.height(h.dp)) }
 
@@ -155,7 +174,7 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
         val pill = !back && nav != null && Sync.active
         if (pill) {
             // หน้าหลักทั้ง 5 แท็บ: ป้ายสถานะซิงค์มุมซ้ายบน ชื่อหน้าอยู่กลางจอ
-            Box(Modifier.fillMaxWidth().background(P.dark).padding(horizontal = 12.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().background(P.headH).padding(horizontal = 12.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
                 Txt(title, 20, true, Color.White, Modifier.fillMaxWidth().padding(horizontal = 112.dp), TextAlign.Center, 1)
                 Box(Modifier.align(Alignment.CenterStart)) { SyncPill() }
                 Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
@@ -164,7 +183,7 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
                 }
             }
         } else {
-            Row(Modifier.fillMaxWidth().background(P.dark).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(P.headH).padding(horizontal = 12.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (back) Txt("‹", 30, true, Color.White, Modifier.width(44.dp).clickable { Nav.pop() }, TextAlign.Center)
                 else Spacer(Modifier.width(44.dp))
                 Txt(title, 20, true, Color.White, Modifier.weight(1f), TextAlign.Center, 1)
@@ -175,7 +194,7 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (fab != null && fabSpace) 88.dp else 12.dp), content = content)
-            if (fab != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp).size(56.dp).clip(CircleShape).background(P.green).clickable { fab() }, contentAlignment = Alignment.Center) { Txt("+", 30, true, Color.White) }
+            if (fab != null) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp).shadow(10.dp, CircleShape, spotColor = P.shadow).size(58.dp).clip(CircleShape).background(P.btn).clickable { fab() }, contentAlignment = Alignment.Center) { Txt("+", 30, true, Color.White) }
         }
         bottom?.invoke()
         if (nav != null) BottomNav(nav)
@@ -258,7 +277,7 @@ private fun NavIcon(i: Int, col: Color) {
 }
 
 @Composable
-private fun BellButton() {
+fun BellButton() {
     val st = Calc.stats(Store.loans.toList(), Store.payments.toList())
     val n = st.dueTodayCount + st.overdueCount
     Box(Modifier.width(48.dp).clickable { if (Nav.current !is Screen.Notifications) Nav.push(Screen.Notifications) }, contentAlignment = Alignment.Center) {
@@ -269,31 +288,133 @@ private fun BellButton() {
     }
 }
 
+/** เมนูล่าง: หน้าหลัก ปฏิทิน [ + ] ลูกหนี้ ตั้งค่า  ปุ่ม + กลางเปิดแผงทำรายการ */
 @Composable
 fun BottomNav(active: Int) {
+    var quick by remember { mutableStateOf(false) }
     val items = listOf(Triple(t("หน้าหลัก", "Home"), Screen.Home as Screen, 0), Triple(t("ปฏิทิน", "Calendar"), Screen.Calendar as Screen, 5),
-        Triple(t("รายงาน", "Reports"), Screen.Reports as Screen, 3), Triple(t("ลูกหนี้", "Debtors"), Screen.Debtors() as Screen, 1),
-        Triple(t("ตั้งค่า", "Settings"), Screen.Settings as Screen, 4))
-    Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical = 6.dp)) {
-        items.forEachIndexed { i, (label, s, icon) ->
-            val on = i == active
-            Column(Modifier.weight(1f).clickable { if (!on) Nav.tab(s) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) P.light else Color.Transparent).padding(horizontal = 18.dp, vertical = 5.dp)) {
-                    NavIcon(icon, if (on) P.dark else P.grey)
+        null, Triple(t("ลูกหนี้", "Debtors"), Screen.Debtors() as Screen, 1), Triple(t("ตั้งค่า", "Settings"), Screen.Settings as Screen, 4))
+    Box(Modifier.fillMaxWidth().height(92.dp)) {
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(70.dp)
+            .shadow(16.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), spotColor = P.shadow.copy(alpha = 0.25f))
+            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(Color.White).padding(top = 6.dp)) {
+            items.forEachIndexed { i, it ->
+                if (it == null) { Spacer(Modifier.weight(1f)); return@forEachIndexed }
+                val (label, s, icon) = it
+                val on = i == active
+                Column(Modifier.weight(1f).clickable { if (!on) Nav.tab(s) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) P.light else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        NavIcon(icon, if (on) P.primary else P.grey)
+                    }
+                    Txt(label, 12, on, if (on) P.primary else P.grey, maxLines = 1)
                 }
-                Txt(label, 12, on, if (on) P.dark else P.grey)
+            }
+        }
+        Box(Modifier.align(Alignment.TopCenter).size(74.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+            Box(Modifier.shadow(12.dp, CircleShape, spotColor = P.shadow).size(62.dp).clip(CircleShape)
+                .background(if (quick) P.grad(0xFFFF6B6B, 0xFFE23C3C) else P.head).clickable { quick = !quick }, contentAlignment = Alignment.Center) {
+                PlusIcon(if (quick) 45f else 0f)
+            }
+        }
+    }
+    if (quick) QuickSheet { quick = false }
+}
+
+@Composable
+fun PlusIcon(rot: Float = 0f, color: Color = Color.White, sizeDp: Int = 26) {
+    androidx.compose.foundation.Canvas(Modifier.size(sizeDp.dp)) {
+        val w = size.width; val c = androidx.compose.ui.geometry.Offset(w / 2, w / 2)
+        rotate(rot, c) {
+            drawRoundRect(color, androidx.compose.ui.geometry.Offset(w * .42f, 0f), androidx.compose.ui.geometry.Size(w * .16f, w), androidx.compose.ui.geometry.CornerRadius(w * .08f))
+            drawRoundRect(color, androidx.compose.ui.geometry.Offset(0f, w * .42f), androidx.compose.ui.geometry.Size(w, w * .16f), androidx.compose.ui.geometry.CornerRadius(w * .08f))
+        }
+    }
+}
+
+/** วงกลมไล่สีพร้อมสัญลักษณ์ (ปุ่มลัด) */
+@Composable
+fun IconBubble(glyph: String, a: Long, b: Long, size: Int = 50) {
+    Box(Modifier.shadow(6.dp, CircleShape, spotColor = Color(b).copy(alpha = 0.5f)).size(size.dp).clip(CircleShape).background(P.grad(a, b)), contentAlignment = Alignment.Center) {
+        when (glyph) {
+            "+" -> PlusIcon(0f, Color.White, size * 2 / 5)
+            "check", "pause", "edit", "swap", "list", "diamond", "undo", "minus" -> GlyphIcon(glyph, (size * 2 / 5))
+            else -> Txt(glyph, size * 9 / 20, true, Color.White)
+        }
+    }
+}
+
+/** ไอคอนวาดเอง (ไม่พึ่งฟอนต์สัญลักษณ์ของเครื่อง) */
+@Composable
+fun GlyphIcon(kind: String, sizeDp: Int, color: Color = Color.White) {
+    androidx.compose.foundation.Canvas(Modifier.size(sizeDp.dp)) {
+        val w = size.width; val sw = w * 0.14f
+        val st = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        fun o(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(w * x, w * y)
+        when (kind) {
+            "check" -> drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * .12f, w * .52f); lineTo(w * .40f, w * .80f); lineTo(w * .90f, w * .22f) }, color, style = st)
+            "pause" -> { drawLine(color, o(.32f, .14f), o(.32f, .86f), sw * 1.3f, androidx.compose.ui.graphics.StrokeCap.Round); drawLine(color, o(.68f, .14f), o(.68f, .86f), sw * 1.3f, androidx.compose.ui.graphics.StrokeCap.Round) }
+            "edit" -> { drawLine(color, o(.18f, .82f), o(.80f, .20f), sw * 1.5f, androidx.compose.ui.graphics.StrokeCap.Round); drawLine(color, o(.10f, .92f), o(.26f, .92f), sw, androidx.compose.ui.graphics.StrokeCap.Round) }
+            "swap" -> {
+                drawLine(color, o(.10f, .32f), o(.86f, .32f), sw, androidx.compose.ui.graphics.StrokeCap.Round); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * .66f, w * .14f); lineTo(w * .88f, w * .32f); lineTo(w * .66f, w * .50f) }, color, style = st)
+                drawLine(color, o(.14f, .70f), o(.90f, .70f), sw, androidx.compose.ui.graphics.StrokeCap.Round); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * .34f, w * .52f); lineTo(w * .12f, w * .70f); lineTo(w * .34f, w * .88f) }, color, style = st)
+            }
+            "list" -> for (k in 0 until 3) drawLine(color, o(.12f, .22f + k * .28f), o(.88f, .22f + k * .28f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+            "diamond" -> drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * .5f, w * .06f); lineTo(w * .94f, w * .5f); lineTo(w * .5f, w * .94f); lineTo(w * .06f, w * .5f); close() }, color)
+            "undo" -> { drawArc(color, 200f, 280f, false, o(.14f, .14f), androidx.compose.ui.geometry.Size(w * .72f, w * .72f), style = st); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * .06f, w * .22f); lineTo(w * .20f, w * .48f); lineTo(w * .44f, w * .34f) }, color, style = st) }
+            "minus" -> drawLine(color, o(.10f, .5f), o(.90f, .5f), sw * 1.3f, androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+}
+
+class QuickItem(val title: String, val sub: String, val glyph: String, val a: Long, val b: Long, val go: () -> Unit)
+
+fun quickItems(): List<QuickItem> = listOfNotNull(
+    QuickItem(t("รับเงิน", "Receive"), t("รับชำระจากลูกหนี้", "Collect a payment"), "+", 0xFF27D17E, 0xFF10A862) { Nav.push(Screen.FollowUp) },
+    QuickItem(t("ปล่อยกู้ใหม่", "New loan"), t("สร้างสัญญาให้ลูกหนี้", "Create a contract"), "฿", 0xFF9B6BFF, 0xFF6A3FE0) { Nav.push(Screen.Debtors(true)) },
+    QuickItem(t("บันทึกรายจ่าย", "Expense"), t("ค่าใช้จ่ายต่างๆ", "Any cost"), "minus", 0xFFFF7B7B, 0xFFE23C3C) { Nav.push(Screen.ExpenseForm()) },
+    if (Cloud.canManage) QuickItem(t("เงินทุน / กำไร", "Capital"), t("ใส่ทุน ถอนทุน ถอนกำไร", "Add or withdraw"), "%", 0xFFFFB347, 0xFFF07C16) { Nav.push(Screen.Capital) } else null,
+    QuickItem(t("โอนระหว่างกระเป๋า", "Transfer"), t("ย้ายเงินสด-ธนาคาร", "Cash and bank"), "swap", 0xFF19D3C5, 0xFF0E8FA6) { Nav.push(Screen.WalletTransfer) },
+    QuickItem(t("เพิ่มลูกหนี้", "New debtor"), t("ลูกหนี้รายใหม่", "Add a person"), "+", 0xFF5FA2FF, 0xFF2B6BDB) { Nav.push(Screen.DebtorForm(null)) },
+    QuickItem(t("รายงาน", "Reports"), t("สรุปตามช่วงเวลา", "By period"), "list", 0xFF4FC3F7, 0xFF1E88E5) { Nav.push(Screen.Reports) },
+    QuickItem(t("ติดตามหนี้", "Follow up"), t("รายการค้างทั้งหมด", "All overdue"), "!", 0xFFFFA26B, 0xFFE8590C) { Nav.push(Screen.FollowUp) },
+)
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun QuickSheet(onClose: () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
+            Txt(t("ทำรายการอะไร", "What would you like to do?"), 20, true, P.text, Modifier.padding(start = 4.dp, bottom = 14.dp))
+            quickItems().chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { q ->
+                        Row(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(Color(0xFFF2F7FF)).clickable { onClose(); q.go() }.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            IconBubble(q.glyph, q.a, q.b, 44); Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) { Txt(q.title, 15, true, maxLines = 1); Txt(q.sub, 11, false, P.text2, maxLines = 1) }
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Gap(12)
             }
         }
     }
 }
 
 @Composable
-fun PBtn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = P.green, outline: Boolean = false, enabled: Boolean = true) {
-    val bg = if (!enabled) P.line else if (outline) Color.White else color
+fun PBtn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = P.primary, outline: Boolean = false, enabled: Boolean = true) {
     val fg = if (outline) color else Color.White
-    Box(modifier.clip(RoundedCornerShape(28.dp)).background(bg).clickable(enabled = enabled) { onClick() }
-        .let { if (outline) it.padding(2.dp) else it }.padding(vertical = 14.dp, horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        Txt(text, 16, true, fg, align = TextAlign.Center)
+    val shape = RoundedCornerShape(28.dp)
+    val m = when {
+        !enabled -> modifier.clip(shape).background(P.line)
+        outline -> modifier.clip(shape).background(Color.White).border(1.5.dp, color, shape)
+        color == P.primary -> modifier.shadow(8.dp, shape, spotColor = P.shadow.copy(alpha = 0.35f)).clip(shape).background(P.btn)
+        else -> modifier.shadow(6.dp, shape, spotColor = color.copy(alpha = 0.35f)).clip(shape).background(color)
+    }
+    Box(m.clickable(enabled = enabled) { onClick() }.padding(vertical = 15.dp, horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Txt(text, 16, true, if (!enabled) Color.White else fg, align = TextAlign.Center)
     }
 }
 
@@ -307,23 +428,30 @@ fun Pill(text: String, color: Color, solid: Boolean = true, modifier: Modifier =
 fun Chips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, o ->
-            Txt(o, 14, true, if (i == selected) Color.White else P.text2,
-                Modifier.clip(RoundedCornerShape(20.dp)).background(if (i == selected) P.green else Color.White).clickable { onSelect(i) }.padding(horizontal = 14.dp, vertical = 8.dp), maxLines = 1)
+            val on = i == selected
+            Txt(o, 14, true, if (on) Color.White else P.text2,
+                Modifier.padding(vertical = 3.dp).shadow(if (on) 6.dp else 2.dp, RoundedCornerShape(20.dp), spotColor = P.shadow.copy(alpha = if (on) 0.3f else 0.12f))
+                    .clip(RoundedCornerShape(20.dp)).then(if (on) Modifier.background(P.headH) else Modifier.background(Color.White)).clickable { onSelect(i) }.padding(horizontal = 16.dp, vertical = 9.dp), maxLines = 1)
         }
     }
 }
 
 @Composable
 fun Field(label: String, value: String, onChange: (String) -> Unit, keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true, modifier: Modifier = Modifier) {
-    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, singleLine = singleLine,
+    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, singleLine = singleLine, shape = RoundedCornerShape(16.dp), colors = fieldColors(),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard), modifier = modifier.fillMaxWidth().padding(bottom = 10.dp))
 }
+
+@Composable
+fun fieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, focusedBorderColor = P.primary, unfocusedBorderColor = P.line,
+    focusedLabelColor = P.primary, unfocusedLabelColor = P.text2, cursorColor = P.primary)
 
 @Composable
 fun DateField(label: String, day: Long, onChange: (Long) -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     Box(modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-        OutlinedTextField(value = Fmt.date(day), onValueChange = {}, readOnly = true, label = { Text(label) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = Fmt.date(day), onValueChange = {}, readOnly = true, label = { Text(label) }, shape = RoundedCornerShape(16.dp), colors = fieldColors(), modifier = Modifier.fillMaxWidth())
         Box(Modifier.matchParentSize().clickable {
             val d = LocalDate.ofEpochDay(day)
             DatePickerDialog(ctx, { _, y, m, dd -> onChange(LocalDate.of(y, m + 1, dd).toEpochDay()) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
@@ -362,7 +490,7 @@ fun Avatar(photo: String, name: String, size: Int = 48) {
     if (bmp != null) {
         Image(bitmap = bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size.dp).clip(CircleShape))
     } else {
-        Box(Modifier.size(size.dp).clip(CircleShape).background(Color(0xFF8FC7A8)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size.dp).clip(CircleShape).background(P.grad(0xFF7FD8E8, 0xFF4C9CF0)), contentAlignment = Alignment.Center) {
             Txt(name.trim().take(1).ifBlank { "?" }, (size / 2).coerceAtLeast(14), true, Color.White)
         }
     }
@@ -372,13 +500,13 @@ fun Avatar(photo: String, name: String, size: Int = 48) {
 fun Thumb(photo: String, size: Int = 64) {
     val bmp = remember(photo, PhotoSync.rev) { Storage.loadBitmap(photo, 240) }
     if (bmp != null) Image(bitmap = bmp.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)))
-    else Box(Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFDFE6E1)), contentAlignment = Alignment.Center) { Txt("?", 18, true, P.grey) }
+    else Box(Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFDCE5F3)), contentAlignment = Alignment.Center) { Txt("?", 18, true, P.grey) }
 }
 
 @Composable
 fun Fab(onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(end = 16.dp, bottom = 8.dp), contentAlignment = Alignment.CenterEnd) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(P.green).clickable { onClick() }, contentAlignment = Alignment.Center) { Txt("+", 30, true, Color.White) }
+        Box(Modifier.shadow(10.dp, CircleShape, spotColor = P.shadow).size(58.dp).clip(CircleShape).background(P.btn).clickable { onClick() }, contentAlignment = Alignment.Center) { Txt("+", 30, true, Color.White) }
     }
 }
 

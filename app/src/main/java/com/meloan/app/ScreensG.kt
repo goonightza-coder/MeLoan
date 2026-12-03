@@ -36,8 +36,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 // ================================================================ รายจ่ายของกิจการ
-private val Border = Color(0xFFE3EAE5)
-private val Divider = Color(0xFFE8EEEA)
+private val Border = Color(0xFFE3ECF8)
+private val Divider = Color(0xFFE3ECF8)
 
 @Composable
 fun MonthSwitcher(ym: YearMonth, onChange: (YearMonth) -> Unit) {
@@ -100,7 +100,7 @@ fun monthFull(m: Int): String = if (App.prefs.lang.value == "en") java.time.Mont
 else listOf("มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม")[m - 1]
 
 /** การ์ดขาวขอบบาง มุมโค้ง ใช้ทั้งหน้าหลักและหน้ารายจ่าย */
-fun Modifier.softCard(): Modifier = this.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, Border, RoundedCornerShape(18.dp))
+fun Modifier.softCard(): Modifier = this.fillMaxWidth().soft().border(1.dp, Border, RoundedCornerShape(18.dp))
 
 @Composable
 fun SplitRow(l1: String, v1: String, c1: Color, l2: String, v2: String, c2: Color, labelColor: Color = P.text2, line: Color = Divider, compact: Boolean = false) {
@@ -196,7 +196,7 @@ fun ExpenseFormScreen(id: String? = null) {
                         .padding(horizontal = 16.dp, vertical = 9.dp), maxLines = 1)
             }
             Txt(t("+ เพิ่มหมวด", "+ Category"), 15, true, P.green,
-                Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White).border(1.dp, P.green, RoundedCornerShape(20.dp)).clickable { addDlg = true }
+                Modifier.soft().border(1.dp, P.green, RoundedCornerShape(20.dp)).clickable { addDlg = true }
                     .padding(horizontal = 16.dp, vertical = 9.dp), maxLines = 1)
         }
         Gap(14)

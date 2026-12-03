@@ -34,28 +34,28 @@ import androidx.compose.ui.unit.dp
 // ================================================================ ก่อนเข้าแอป (รุ่น 3.0)
 @Composable
 fun CloudGate() {
-    Column(Modifier.fillMaxSize().background(P.dark).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(P.head).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Gap(48); LoginBrand()
         when (Cloud.state) {
             0 -> LoginForm()
             1 -> {
                 Gap(24); CircularProgressIndicator(color = Color.White); Gap(16)
                 Txt(Cloud.message.ifBlank { t("กำลังเข้าสู่ระบบ", "Signing in") }, 15, true, Color.White, align = TextAlign.Center)
-                Txt(t("ครั้งแรกต้องต่ออินเทอร์เน็ต", "Internet is needed the first time"), 12, false, Color(0xFFA9DCC0), align = TextAlign.Center)
+                Txt(t("ครั้งแรกต้องต่ออินเทอร์เน็ต", "Internet is needed the first time"), 12, false, Color(0xFFBCD8FF), align = TextAlign.Center)
             }
             3 -> GateMsg(t("บัญชีนี้ถูกปิดใช้งาน", "This account is disabled"), t("ติดต่อเจ้าของเพื่อเปิดใช้งานอีกครั้ง", "Ask the owner to enable it again"), false)
             4 -> GateMsg(t("บัญชีนี้ยังไม่ได้รับเชิญ", "This account has no access"), t("ขอโค้ดเชิญจากเจ้าของ แล้วสมัครด้วยอีเมลอื่น", "Ask the owner for an invite code"), false)
             else -> GateMsg(t("เข้าสู่ระบบไม่สำเร็จ", "Could not sign in"), Cloud.message, true)
         }
         Gap(28)
-        Txt(t("ข้อมูลซิงค์ทุกเครื่องผ่านระบบออนไลน์ ใช้งานออฟไลน์ได้", "Data syncs across devices and works offline"), 12, false, Color(0xFFA9DCC0), align = TextAlign.Center)
+        Txt(t("ข้อมูลซิงค์ทุกเครื่องผ่านระบบออนไลน์ ใช้งานออฟไลน์ได้", "Data syncs across devices and works offline"), 12, false, Color(0xFFBCD8FF), align = TextAlign.Center)
     }
 }
 
 @Composable
 private fun GateMsg(title: String, sub: String, canRetry: Boolean) {
     Gap(24); Txt(title, 18, true, Color.White, align = TextAlign.Center); Gap(6)
-    Txt(sub, 14, false, Color(0xFFCDEEDD), align = TextAlign.Center); Gap(20)
+    Txt(sub, 14, false, Color(0xFFD8EBFF), align = TextAlign.Center); Gap(20)
     if (canRetry) { PBtn(t("ลองใหม่", "Retry"), { Cloud.retry() }, Modifier.fillMaxWidth()); Gap(10) }
     PBtn(t("ออกจากระบบ", "Sign out"), { Cloud.signOut() }, Modifier.fillMaxWidth(), outline = true)
 }
@@ -70,7 +70,7 @@ private fun LoginForm() {
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
     val fail: (String) -> Unit = { busy = false; err = it }
-    Txt(if (signup) t("สมัครด้วยโค้ดเชิญ", "Join with invite code") else t("เข้าสู่ระบบ", "Sign in"), 16, false, Color(0xFFCDEEDD)); Gap(20)
+    Txt(if (signup) t("สมัครด้วยโค้ดเชิญ", "Join with invite code") else t("เข้าสู่ระบบ", "Sign in"), 16, false, Color(0xFFD8EBFF)); Gap(20)
     if (signup) {
         LoginField(t("โค้ดเชิญ", "Invite code"), code, { code = it.take(12); err = "" })
         LoginField(t("ชื่อที่แสดง", "Display name"), display, { display = it.take(40); err = "" })
@@ -96,7 +96,7 @@ private fun LoginForm() {
     }.padding(8.dp))
     Gap(18)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0x22FFFFFF)).clickable { signup = !signup; err = "" }.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Txt(if (signup) t("มีบัญชีแล้ว?", "Have an account?") else t("ได้รับโค้ดเชิญจากเจ้าของ?", "Got an invite code?"), 13, false, Color(0xFFCDEEDD))
+        Txt(if (signup) t("มีบัญชีแล้ว?", "Have an account?") else t("ได้รับโค้ดเชิญจากเจ้าของ?", "Got an invite code?"), 13, false, Color(0xFFD8EBFF))
         Txt(if (signup) t("เข้าสู่ระบบ ›", "Sign in ›") else t("สมัครด้วยโค้ดเชิญ ›", "Join with code ›"), 15, true, Color.White)
     }
 }

@@ -51,9 +51,9 @@ fun LoginField(label: String, value: String, onChange: (String) -> Unit, secret:
         keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text),
         trailingIcon = if (secret) ({ TextButton(onClick = { show = !show }) { Text(if (show) t("ซ่อน", "Hide") else t("แสดง", "Show")) } }) else null,
         shape = RoundedCornerShape(16.dp),
-        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, disabledContainerColor = Color(0xFFE9F2EC),
+        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, disabledContainerColor = Color(0xFFEAF2FD),
             focusedTextColor = P.text, unfocusedTextColor = P.text, disabledTextColor = P.text2, cursorColor = P.green,
-            focusedBorderColor = Color.White, unfocusedBorderColor = Color(0xFFCFD9D3),
+            focusedBorderColor = Color.White, unfocusedBorderColor = Color(0xFFD5DFEE),
             focusedLabelColor = P.text, unfocusedLabelColor = P.text2, disabledLabelColor = P.text2),
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
 }
@@ -79,9 +79,9 @@ private fun FingerIcon(color: Color) {
 @Composable
 fun SimpleLoginScreen(onEnter: () -> Unit) {
     var user by remember { mutableStateOf(App.prefs.ownerName.value) }
-    Column(Modifier.fillMaxSize().background(P.dark).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(P.head).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Gap(56); LoginBrand()
-        Txt(t("ระบบปล่อยกู้ภายในบริษัท", "Internal lending app"), 15, false, Color(0xFFCDEEDD)); Gap(28)
+        Txt(t("ระบบปล่อยกู้ภายในบริษัท", "Internal lending app"), 15, false, Color(0xFFD8EBFF)); Gap(28)
         LoginField(t("ชื่อผู้ใช้", "Username"), user, { user = it.take(40) })
         Gap(8)
         PBtn(t("เข้าใช้งาน", "Enter"), {
@@ -90,7 +90,7 @@ fun SimpleLoginScreen(onEnter: () -> Unit) {
             Diag.count("login.enter"); onEnter()
         }, Modifier.fillMaxWidth())
         Gap(20)
-        Txt(t("ช่วงทดลองยังไม่ต้องใช้รหัสผ่าน", "No password needed during the trial"), 12, false, Color(0xFFA9DCC0), align = TextAlign.Center)
+        Txt(t("ช่วงทดลองยังไม่ต้องใช้รหัสผ่าน", "No password needed during the trial"), 12, false, Color(0xFFBCD8FF), align = TextAlign.Center)
     }
 }
 
@@ -100,9 +100,9 @@ fun SetupScreen(onDone: () -> Unit) {
     var user by remember { mutableStateOf("") }
     var p1 by remember { mutableStateOf("") }
     var p2 by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(P.dark).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(P.head).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Gap(32); LoginBrand()
-        Txt(t("เริ่มใช้งาน: ตั้งชื่อผู้ใช้และรหัสผ่าน", "Get started: choose a username and password"), 15, false, Color(0xFFCDEEDD)); Gap(18)
+        Txt(t("เริ่มใช้งาน: ตั้งชื่อผู้ใช้และรหัสผ่าน", "Get started: choose a username and password"), 15, false, Color(0xFFD8EBFF)); Gap(18)
         LoginField(t("ชื่อผู้ใช้", "Username"), user, { user = it.take(40) })
         LoginField(t("รหัสผ่าน (อย่างน้อย $MIN_PASSWORD ตัว)", "Password (at least $MIN_PASSWORD characters)"), p1, { p1 = it.take(64) }, secret = true)
         LoginField(t("ยืนยันรหัสผ่าน", "Confirm password"), p2, { p2 = it.take(64) }, secret = true)
@@ -145,7 +145,7 @@ fun LockScreen(onUnlock: () -> Unit) {
         Diag.count("lock.wrong_password"); pw = ""; fails++; wrong = true
         if (fails >= 3) { fails = 0; until = System.currentTimeMillis() + 30_000; now = System.currentTimeMillis() }
     }
-    Column(Modifier.fillMaxSize().background(P.dark).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(P.head).verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Gap(32); LoginBrand()
         Txt(t("สวัสดี ", "Hello ") + App.prefs.ownerName.value, 17, true, Color.White); Gap(18)
         LoginField(t("รหัสผ่าน", "Password"), pw, { pw = it.take(64); wrong = false }, secret = true)
@@ -154,12 +154,12 @@ fun LockScreen(onUnlock: () -> Unit) {
         Gap(8)
         PBtn(if (blocked) t("เข้าสู่ระบบ ($secs)", "Sign in ($secs)") else t("เข้าสู่ระบบ", "Sign in"), { submit() }, Modifier.fillMaxWidth(), enabled = !blocked)
         if (canBio) {
-            Gap(16); Txt(t("หรือ", "or"), 14, false, Color(0xFFCDEEDD)); Gap(6)
+            Gap(16); Txt(t("หรือ", "or"), 14, false, Color(0xFFD8EBFF)); Gap(6)
             Box(Modifier.clip(RoundedCornerShape(40.dp)).androidClick { (ctx as? androidx.fragment.app.FragmentActivity)?.let { Security.prompt(it, onUnlock) } }.padding(10.dp)) { FingerIcon(Color.White) }
             Txt(t("สแกนลายนิ้วมือ / ใบหน้า", "Fingerprint / face"), 14, true, Color.White)
         }
         Gap(28)
-        Txt(t("ข้อมูลทั้งหมดเก็บในเครื่องนี้", "All data stays on this device"), 12, false, Color(0xFFA9DCC0), align = TextAlign.Center)
+        Txt(t("ข้อมูลทั้งหมดเก็บในเครื่องนี้", "All data stays on this device"), 12, false, Color(0xFFBCD8FF), align = TextAlign.Center)
     }
 }
 

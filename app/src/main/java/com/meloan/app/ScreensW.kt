@@ -21,7 +21,7 @@ import java.time.ZoneId
 
 // ================================================================ กระเป๋าเงิน / บัญชี
 
-private val walletColors = listOf(Color(0xFF2E7D32), Color(0xFF1565C0), Color(0xFF6A1B9A), Color(0xFFEF6C00), Color(0xFF00838F), Color(0xFFAD1457))
+private val walletColors = listOf(Color(0xFF2E7D32), Color(0xFF1E6BE6), Color(0xFF6A1B9A), Color(0xFFF07C16), Color(0xFF00838F), Color(0xFFAD1457))
 fun walletColor(w: Wallet): Color = walletColors[(Store.wallets.indexOfFirst { it.id == w.id }.coerceAtLeast(0)) % walletColors.size]
 fun walletTypeName(type: Int) = when (type) { 1 -> t("บัญชีธนาคาร", "Bank"); 2 -> t("อื่นๆ", "Other"); else -> t("เงินสด", "Cash") }
 
@@ -95,14 +95,14 @@ fun WalletsScreen() {
     val bal = Store.walletBalances()
     val total = bal.values.fold(Calc.ZERO) { a, b -> a + b }
     Page(t("กระเป๋าเงิน", "Wallets")) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(P.dark).padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Txt(t("เงินรวมทุกกระเป๋า", "All wallets"), 13, false, Color(0xFFBFE8D0))
+        Column(Modifier.fillMaxWidth().soft(24.dp, Color.Transparent).background(P.hero).padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Txt(t("เงินรวมทุกกระเป๋า", "All wallets"), 13, false, Color(0xFFBCD8FF))
             Txt("฿ " + Fmt.money(total), 28, true, Color.White, maxLines = 1)
         }
         Gap(12)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
+        Column(Modifier.fillMaxWidth().soft()) {
             Store.wallets.forEachIndexed { k, w ->
-                if (k > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE8EEEA)))
+                if (k > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE3ECF8)))
                 Row(Modifier.fillMaxWidth().clickable { Nav.push(Screen.WalletDetail(w.id)) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).clip(CircleShape).background(walletColor(w)), contentAlignment = Alignment.Center) {
                         Txt(if (w.type == 0) "฿" else w.name.take(1), 15, true, Color.White)
@@ -308,28 +308,36 @@ fun ReceiveDueScreen(loanId: String) {
             }, Modifier.fillMaxWidth(), enabled = !done)
         }
     }) {
-        BorrowerCard(debtor, t("สัญญาที่ ", "Loan ") + loanNo(loan)); Gap(10)
-        Column(Modifier.card()) {
+        // พอดีจอเดียว: ชื่อ + ยอดค้างในการ์ดเดียว วันที่กับยอดรับอยู่แถวเดียวกัน
+        Column(Modifier.card(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(debtor.photo, debtor.name, 42); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Txt(shortName(debtor.name), 16, true, maxLines = 1)
+                    Txt((debtor.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }) + t(" · สัญญาที่ ", " · loan ") + loanNo(loan), 12, false, P.text2, maxLines = 1)
+                }
+            }
+            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0xFFE3ECF8)))
             val over = targets.filter { it.kind == 3 }
             val head = when {
                 over.isNotEmpty() -> t("ค้างรวม ${targets.size} งวด · เกินนานสุด ${over.maxOf { it.daysOverdue }} วัน", "${targets.size} due · up to ${over.maxOf { it.daysOverdue }}d late")
                 targets.firstOrNull()?.kind == 2 -> t("ครบกำหนดวันนี้ · งวด ${targets.first().inst.no}", "Due today · #${targets.first().inst.no}")
                 else -> t("จ่ายล่วงหน้า · งวด ${targets.firstOrNull()?.inst?.no ?: ""}", "Early · #${targets.firstOrNull()?.inst?.no ?: ""}")
             }
-            Txt(head, 14, false, P.text2, maxLines = 1); Gap(4)
+            Txt(head, 13, false, P.text2, maxLines = 1)
             DueLine(t("ยอดค้าง", "Amount due"), Fmt.money(dueNow), if (over.isNotEmpty()) P.red else P.green, true)
         }
-        Gap(12)
-        DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it })
-        Field(t("จำนวนเงินที่รับ (บาท)", "Amount received (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
-        Txt(t("จ่ายทีละส่วนได้ ระบบตัดงวดที่ค้างนานสุดก่อน", "Partial payments OK; oldest installment is paid first"), 12, false, P.text2)
-        if (amt != null && amt.signum() > 0 && amt < dueNow) {
-            Gap(4); Txt(t("ค้างต่อ ฿ ", "Still due ฿ ") + Fmt.money(dueNow - amt), 14, true, P.red, maxLines = 1)
-        }
         Gap(10)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it }, Modifier.weight(1f))
+            Field(t("ยอดรับ (บาท)", "Amount (THB)"), amountText, { amountText = it }, KeyboardType.Decimal, modifier = Modifier.weight(1f))
+        }
+        if (amt != null && amt.signum() > 0 && amt < dueNow) Txt(t("ค้างต่อ ฿ ", "Still due ฿ ") + Fmt.money(dueNow - amt), 13, true, P.red, maxLines = 1)
+        else Txt(t("จ่ายทีละส่วนได้ ระบบตัดงวดที่ค้างนานสุดก่อน", "Partial payments OK; oldest installment is paid first"), 12, false, P.text2, maxLines = 1)
+        Gap(8)
         Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
         WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet, channel) { wallet = it }
-        Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
+        Field(t("หมายเหตุ", "Notes"), note, { note = it })
     }
 }
 

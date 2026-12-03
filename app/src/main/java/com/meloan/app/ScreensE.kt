@@ -52,7 +52,7 @@ fun CalendarScreen() {
     val upcoming = items.filter { !it.st.isPaid && it.st.inst.due >= todayD }.fold(Calc.ZERO) { a, i -> a + i.st.unpaid }
     val late = items.filter { !it.st.isPaid && it.st.inst.due < todayD }.fold(Calc.ZERO) { a, i -> a + i.st.unpaid }
     val yearShown = if (App.prefs.lang.value == "en") ym.year else ym.year + 543
-    val green = Color(0xFF12844A)
+    val green = Color(0xFF0E9A55)
 
     fun dayColor(list: List<CalItem>): Color = when {
         list.any { it.st.kind == 3 } -> P.red
@@ -65,7 +65,7 @@ fun CalendarScreen() {
         MonthSwitcher(ym) { ym = it }
         Row(Modifier.softCard().padding(vertical = 14.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
             listOf(Triple(t("เก็บแล้ว", "Collected"), collected, green), Triple(t("รอเก็บ", "Upcoming"), upcoming, P.orange), Triple(t("ค้าง", "Overdue"), late, P.red)).forEachIndexed { k, (lab, v, c) ->
-                if (k > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFFE1E9E4)))
+                if (k > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFFE3ECF8)))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Txt(lab, 12, true, c, maxLines = 1); Gap(4); Txt("฿ " + Fmt.money(v), 14, true, maxLines = 1)
                 }
@@ -126,7 +126,7 @@ fun CalendarScreen() {
                 2 -> t("ครบวันนี้", "Due today") to P.blue
                 else -> t("รอเก็บ", "Upcoming") to P.orange
             }
-            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable { Nav.push(Screen.DebtorDetail(i.debtor.id, 0)) }) {
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).soft().clickable { Nav.push(Screen.DebtorDetail(i.debtor.id, 0)) }) {
                 Box(Modifier.width(5.dp).fillMaxHeight().background(lc))
                 Row(Modifier.weight(1f).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
