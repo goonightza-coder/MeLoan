@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -384,20 +386,20 @@ fun quickItems(): List<QuickItem> = listOfNotNull(
 fun QuickSheet(onClose: () -> Unit) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Color.White,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)) {
-        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
             Txt(t("ทำรายการอะไร", "What would you like to do?"), 20, true, P.text, Modifier.padding(start = 4.dp, bottom = 14.dp))
             quickItems().chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { q ->
-                        Row(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(Color(0xFFF2F7FF)).clickable { onClose(); q.go() }.padding(12.dp),
+                        Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(Color(0xFFF2F7FF)).clickable { onClose(); q.go() }.padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            IconBubble(q.glyph, q.a, q.b, 44); Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) { Txt(q.title, 15, true, maxLines = 1); Txt(q.sub, 11, false, P.text2, maxLines = 1) }
+                            IconBubble(q.glyph, q.a, q.b, 36); Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) { Txt(q.title, 13, true); Txt(q.sub, 10, false, P.text2) }
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
-                Gap(12)
+                Gap(10)
             }
         }
     }
