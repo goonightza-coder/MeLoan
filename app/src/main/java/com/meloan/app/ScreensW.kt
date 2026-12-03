@@ -135,6 +135,7 @@ fun WalletFormScreen(id: String?) {
     var opening by remember { mutableStateOf("") }
     var from by remember { mutableStateOf(defaultWallet()) }
     var done by remember { mutableStateOf(false) }
+    var askDel by remember { mutableStateOf(false) }
     val bal = Store.walletBalances()
     Page(if (old == null) t("เพิ่มบัญชี", "Add wallet") else t("แก้บัญชี", "Edit wallet"), bottom = {
         Box(Modifier.padding(12.dp)) {
@@ -166,6 +167,14 @@ fun WalletFormScreen(id: String?) {
             Txt(t("เงินรวมไม่เปลี่ยน แค่แบ่งไปอยู่บัญชีนี้ ถ้าเป็นเงินใหม่ให้บันทึกเป็น \"ใส่เงินทุน\"", "Total does not change; money is moved here. New money = add capital."), 12, false, P.orange)
             Txt(t("คงเหลือใน ", "Left in ") + Store.walletName(from) + ": ฿" + Fmt.money((bal[Calc.walletKey(Store.wallets, from)] ?: Calc.ZERO) - (Calc.parseMoney(opening) ?: Calc.ZERO)), 12, false, P.text2)
         }
+        if (old != null && old.id != Store.MAIN_WALLET && Cloud.canManage) DeleteBtn(t("ลบกระเป๋านี้", "Delete this wallet")) { askDel = true }
+    }
+    if (old != null && askDel) {
+        val used = Store.walletInUse(old.id)
+        if (used > 0) Confirm(t("ลบกระเป๋าไม่ได้", "Cannot delete"), t("มี $used รายการใช้กระเป๋านี้อยู่ แก้รายการเหล่านั้นให้ไปกระเป๋าอื่นก่อน", "$used record(s) use this wallet. Move them to another wallet first."),
+            t("ตกลง", "OK"), { askDel = false }, { askDel = false })
+        else Confirm(t("ลบกระเป๋า ${old.name}?", "Delete ${old.name}?"), t("ย้ายไปถังขยะ กู้คืนได้", "Moves to Trash and can be restored."), t("ลบ", "Delete"),
+            { askDel = false; if (Store.deleteWallet(old.id)) { toast(t("ลบแล้ว", "Deleted")); Nav.pop(); if (Nav.stack.lastOrNull() is Screen.WalletDetail) Nav.pop() } }, { askDel = false })
     }
 }
 
@@ -236,7 +245,7 @@ fun WalletDetailScreen(id: String) {
         Txt(t("รายการเข้า-ออก", "Movements"), 16, true); Gap(6)
         if (moves.isEmpty()) Txt(t("ยังไม่มีรายการ", "Nothing yet"), 14, false, P.text2)
         moves.sortedByDescending { it.at }.forEach { m ->
-            Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = m.transferId != null && !m.voided && Cloud.canManage) { voidId = m.transferId }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = m.transferId != null && canEditRec(m.at)) { m.transferId?.let { Nav.push(Screen.TransferEdit(it)) } }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (m.otherCash != null) { KindTag(m.otherCash); Spacer(Modifier.width(6.dp)) }
@@ -248,7 +257,7 @@ fun WalletDetailScreen(id: String) {
             }
             Gap(6)
         }
-        Txt(t("แตะรายการโอนเพื่อยกเลิก", "Tap a transfer to void it"), 12, false, P.text2)
+        Txt(t("แตะรายการโอนเพื่อแก้ไขหรือลบ", "Tap a transfer to edit or delete"), 12, false, P.text2)
     }
     voidId?.let { vid -> ConfirmReason(t("ยกเลิกการโอนนี้?", "Void this transfer?"), t("ยอดในกระเป๋าจะกลับเป็นเหมือนก่อนโอน", "Balances go back to before the transfer."),
         t("ยกเลิกการโอน", "Void"), { r -> Store.voidTransfer(vid, r); voidId = null }, { voidId = null }) }

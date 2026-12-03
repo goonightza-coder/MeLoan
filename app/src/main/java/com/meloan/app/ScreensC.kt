@@ -231,6 +231,7 @@ fun CollateralFormScreen(id: String?, presetDebtor: String?, presetLoan: String?
     val photos = remember { mutableStateListOf<String>().also { l -> old?.let { l.addAll(it.photos) } } }
     val removed = remember { mutableStateListOf<String>() }
     var pickDebtor by remember { mutableStateOf(false) }
+    var askDel by remember { mutableStateOf(false) }
     val pickImage = rememberImagePicker { if (photos.size < 6) photos.add(it) }
     val loans = Store.loansOf(debtorId)
     fun save() {
@@ -263,7 +264,11 @@ fun CollateralFormScreen(id: String?, presetDebtor: String?, presetLoan: String?
         }
         Gap(8)
         if (photos.size < 6) PBtn(t("+ เพิ่มรูป", "+ Add photo"), { pickImage() }, outline = true)
+        if (old != null && Cloud.canManage) DeleteBtn(t("ลบหลักประกันนี้", "Delete this collateral")) { askDel = true }
+        Gap(20)
     }
+    if (old != null && askDel) Confirm(t("ลบหลักประกันนี้?", "Delete this collateral?"), t("ย้ายไปถังขยะ กู้คืนได้", "Moves to Trash and can be restored."), t("ลบ", "Delete"),
+        { askDel = false; Store.deleteCollateral(old.id); toast(t("ลบแล้ว", "Deleted")); Nav.pop() }, { askDel = false })
     if (pickDebtor) AlertDialog(onDismissRequest = { pickDebtor = false }, title = { Text(t("เลือกลูกหนี้", "Pick a debtor")) },
         text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { Store.debtors.forEach { d -> Txt(d.name, 16, false, modifier = Modifier.fillMaxWidth().clickable { debtorId = d.id; loanId = ""; pickDebtor = false }.padding(vertical = 10.dp)) } } },
         confirmButton = {}, dismissButton = { TextButton(onClick = { pickDebtor = false }) { Text(t("ปิด", "Close")) } })

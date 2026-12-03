@@ -128,7 +128,7 @@ fun ExpensesScreen() {
     val catSel = if (cat in chips.indices) cat else 0
     val shown = all.filter { catSel == 0 || it.cat == chips[catSel] }.sortedByDescending { it.at }
 
-    Page(t("รายจ่าย", "Expenses"), fab = { Nav.push(Screen.ExpenseForm) }) {
+    Page(t("รายจ่าย", "Expenses"), fab = { Nav.push(Screen.ExpenseForm()) }) {
         MonthSwitcher(ym) { ym = it; cat = 0 }
         Column(Modifier.softCard().padding(18.dp)) {
             Txt(t("รายจ่ายเดือนนี้", "Spent this month"), 14, false, P.text2)
@@ -145,7 +145,7 @@ fun ExpensesScreen() {
             Column(Modifier.softCard()) {
                 items.forEachIndexed { k, e ->
                     if (k > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Divider))
-                    Row(Modifier.fillMaxWidth().clickable(enabled = !e.voided && Cloud.canManage) { voidId = e.id }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable(enabled = canEditRec(e.at)) { Nav.push(Screen.ExpenseForm(e.id)) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Txt(e.note.ifBlank { e.cat } + if (e.voided) t(" (ยกเลิก)", " (void)") else "", 16, true, if (e.voided) P.grey else P.text, maxLines = 1)
                             Txt(e.cat + " · " + (if (e.from == 0) t("หักจากกำไร", "from profit") else t("หักจากเงินทุน", "from capital")), 12, false, P.text2, maxLines = 1)
@@ -157,7 +157,7 @@ fun ExpensesScreen() {
             Gap(6)
         }
         Gap(6)
-        Txt(t("กดรายการเพื่อยกเลิกถ้าบันทึกผิด · กำไรนับเฉพาะดอกเบี้ยที่เก็บได้ในเดือนนั้น", "Tap an item to void it · profit counts interest collected in that month"), 11, false, P.text2)
+        Txt(t("แตะรายการเพื่อแก้ไขหรือลบ · กำไรนับเฉพาะดอกเบี้ยที่เก็บได้ในเดือนนั้น", "Tap an item to edit or delete · profit counts interest collected in that month"), 11, false, P.text2)
     }
     voidId?.let { id ->
         ConfirmReason(t("ยกเลิกรายจ่ายนี้?", "Void this expense?"), t("รายการจะถูกทำเครื่องหมายยกเลิกและไม่นับยอด (ไม่ลบทิ้ง)", "It will be marked void and not counted."), t("ยกเลิกรายการ", "Void"),
@@ -167,20 +167,24 @@ fun ExpensesScreen() {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun ExpenseFormScreen() {
-    var wallet by remember { mutableStateOf(defaultWallet()) }
-    var amt by remember { mutableStateOf("") }
-    var cat by remember { mutableStateOf(Store.expenseCats.firstOrNull() ?: "อื่นๆ") }
-    var day by remember { mutableStateOf(Calc.today()) }
-    var note by remember { mutableStateOf("") }
-    var from by remember { mutableStateOf(0) }
+fun ExpenseFormScreen(id: String? = null) {
+    val old = remember(id) { id?.let { i -> Store.expenses.firstOrNull { it.id == i } } }
+    var wallet by remember { mutableStateOf(old?.wallet ?: defaultWallet()) }
+    var amt by remember { mutableStateOf(old?.amount?.toPlainString() ?: "") }
+    var cat by remember { mutableStateOf(old?.cat ?: Store.expenseCats.firstOrNull() ?: "อื่นๆ") }
+    var day by remember { mutableStateOf(old?.let { Calc.dayOf(it.at) } ?: Calc.today()) }
+    var note by remember { mutableStateOf(old?.note ?: "") }
+    var from by remember { mutableStateOf(old?.from ?: 0) }
+    var ask by remember { mutableStateOf<Expense?>(null) }
+    var askDel by remember { mutableStateOf(false) }
     var addDlg by remember { mutableStateOf(false) }
     var delCat by remember { mutableStateOf<String?>(null) }
     val loans = Store.loans.toList(); val pays = Store.payments.toList(); val caps = Store.capital.toList(); val exps = Store.expenses.toList()
     val profLeft = Calc.profitRemaining(loans, pays, caps, exps)
     val capLeft = Calc.available(Calc.capitalTotal(caps, exps), Calc.stats(loans, pays).principalLeft)
 
-    Page(t("เพิ่มรายจ่าย", "Add expense"), bell = false) {
+    Page(if (old != null) t("แก้ไขรายจ่าย", "Edit expense") else t("เพิ่มรายจ่าย", "Add expense"), bell = false) {
+        if (old?.voided == true) WarnBox(t("รายการนี้ถูกยกเลิกไว้แล้ว ไม่นับในยอด", "This expense is voided and not counted."))
         DateField(t("วันที่", "Date"), day, { day = it })
         Txt(t("หมวด", "Category"), 14, false, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -211,10 +215,11 @@ fun ExpenseFormScreen() {
             }
         }
         Gap(18)
-        PBtn(t("บันทึกรายจ่าย", "Save expense"), {
+        PBtn(if (old != null) t("บันทึกการแก้ไข", "Save changes") else t("บันทึกรายจ่าย", "Save expense"), {
             val v = Calc.parseMoney(amt)
             if (v == null || v.signum() <= 0) toast(t("จำนวนเงินไม่ถูกต้อง", "Invalid amount"))
             else if (day > Calc.today()) toast(t("วันที่อยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
+            else if (old != null) ask = old.copy(amount = v, cat = cat, note = note.trim(), from = from, wallet = wallet, at = if (day == Calc.dayOf(old.at)) old.at else atOnDay(day, old.at))
             else {
                 val atMs = LocalDate.ofEpochDay(day).atTime(java.time.LocalTime.now()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                 Store.addExpense(Expense(Store.id(), atMs, v, cat, note.trim(), from, wallet = wallet))
@@ -224,9 +229,16 @@ fun ExpenseFormScreen() {
                 Nav.pop()
             }
         }, Modifier.fillMaxWidth())
+        if (old != null && Cloud.canManage) DeleteBtn(t("ลบรายจ่ายนี้", "Delete this expense")) { askDel = true }
         Gap(8)
         Txt(t("กดค้างที่หมวดที่เพิ่มเองเพื่อลบหมวด", "Long-press a custom category to remove it"), 11, false, P.text2)
     }
+    if (old != null) ask?.let { upd ->
+        val rows = Store.diffOf(Store.expFields(old), Store.expFields(upd))
+        DiffConfirm(t("ยืนยันการแก้ไข", "Confirm changes"), rows, onOk = { ask = null; if (rows.isNotEmpty()) { Store.updateExpense(upd); toast(t("แก้ไขแล้ว", "Updated")) }; Nav.pop() }, onCancel = { ask = null })
+    }
+    if (old != null && askDel) Confirm(t("ลบรายจ่ายนี้?", "Delete this expense?"), t("ยอด ฿", "Amount ฿") + Fmt.money(old.amount) + t(" ย้ายไปถังขยะ กู้คืนได้", " moves to Trash and can be restored."),
+        t("ลบ", "Delete"), { askDel = false; Store.deleteExpense(old.id); toast(t("ลบแล้ว", "Deleted")); Nav.pop() }, { askDel = false })
     if (addDlg) {
         var name by remember { mutableStateOf("") }
         AlertDialog(onDismissRequest = { addDlg = false }, title = { Text(t("เพิ่มหมวดใหม่", "New category")) },

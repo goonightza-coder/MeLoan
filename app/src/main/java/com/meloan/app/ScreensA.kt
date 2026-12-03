@@ -114,7 +114,7 @@ fun HomeScreen() {
             text = {
                 Column {
                     PBtn(t("ปล่อยเงิน", "New loan"), { menu = false; Nav.push(Screen.Debtors(true)) }, Modifier.fillMaxWidth()); Gap(8)
-                    PBtn(t("บันทึกรายจ่าย", "Add expense"), { menu = false; Nav.push(Screen.ExpenseForm) }, Modifier.fillMaxWidth(), P.red, outline = true)
+                    PBtn(t("บันทึกรายจ่าย", "Add expense"), { menu = false; Nav.push(Screen.ExpenseForm()) }, Modifier.fillMaxWidth(), P.red, outline = true)
                 }
             },
             confirmButton = {})
@@ -284,8 +284,12 @@ fun DebtorFormScreen(id: String?) {
             if (Cloud.canManage) PBtn(t("ลบลูกหนี้", "Delete debtor"), { askDelete = true }, Modifier.fillMaxWidth(), P.red, outline = true)
         }
     }
-    if (askDelete && old != null) Confirm(t("ลบลูกหนี้?", "Delete debtor?"), t("ลบได้เฉพาะลูกหนี้ที่ไม่มีสัญญา รายชื่อจะย้ายไปถังขยะ เจ้าของกู้คืนได้", "Only debtors without loans. Moves to Trash; the owner can restore it."), t("ลบ", "Delete"),
-        { askDelete = false; if (Store.deleteDebtor(old.id)) { Nav.pop(); Nav.pop() } else toast(t("ลบไม่ได้ ลูกหนี้นี้มีสัญญาอยู่", "Cannot delete: has loans")) }, { askDelete = false })
+    if (askDelete && old != null) {
+        val nl = (Store.loans + Store.voidedLoans).count { it.debtorId == old.id }
+        Confirm(t("ลบลูกหนี้?", "Delete debtor?"), (if (nl > 0) t("สัญญา $nl สัญญา พร้อมใบเสร็จและหลักประกันจะถูกลบไปด้วย ", "$nl loan(s) with their receipts and collateral are deleted too. ") else "") +
+            t("ทั้งหมดย้ายไปถังขยะ กู้คืนได้ทั้งชุด", "Everything moves to Trash and can be restored together."), t("ลบ", "Delete"),
+            { askDelete = false; if (Store.deleteDebtor(old.id)) { toast(t("ลบแล้ว", "Deleted")); Nav.pop(); if (Nav.stack.lastOrNull() is Screen.DebtorDetail) Nav.pop() } }, { askDelete = false })
+    }
 }
 
 @Composable

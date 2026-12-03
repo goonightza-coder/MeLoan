@@ -173,7 +173,7 @@ object Store {
     private fun backD(at: Long) = if (Calc.dayOf(at) < Calc.today()) listOf(AuditDetail("ลงวันที่ย้อนหลัง", Fmt.dateTime(at))) else emptyList()
     private fun yn(b: Boolean) = if (b) "ใช่" else "ไม่"
     private fun rateTxt(l: Loan) = l.ratePct.stripTrailingZeros().toPlainString() + "% " + Fmt.perPeriod(l.freq)
-    private fun loanFields(l: Loan) = listOf(
+    fun loanFields(l: Loan) = listOf(
         "เงินต้น" to m(l.principal), "ดอกเบี้ย" to rateTxt(l), "รูปแบบ" to Fmt.methodOf(l),
         "จำนวนงวด" to (if (l.openEnded) "ไม่กำหนด" else "${l.periods}"), "วันเริ่ม" to Fmt.date(l.startDay),
         "ค่าธรรมเนียม" to m(l.fee), "ค่าปรับ" to (l.penaltyPct.stripTrailingZeros().toPlainString() + "%"),
@@ -182,11 +182,20 @@ object Store {
         "อาชีพ" to d.job, "รายได้" to d.income, "ผู้ติดต่อฉุกเฉิน" to d.emergency, "หมายเหตุ" to d.note, "รูป" to (if (d.photo.isBlank()) "ไม่มี" else "มีรูป (" + d.photo.takeLast(6) + ")"))
     private fun collFields(c: Collateral) = listOf("ประเภท" to Fmt.collType(c.type), "รายละเอียด" to c.desc, "เลขทะเบียน" to c.regNo, "มูลค่า" to m(c.value),
         "สถานะ" to Fmt.collStatus(c.status), "สัญญา" to (anyLoan(c.loanId)?.let { "สัญญาที่ ${loanNo(it)}" } ?: "ไม่ระบุ"), "รูป" to "${c.photos.size} รูป")
-    private fun diffOf(a: List<Pair<String, String>>, b: List<Pair<String, String>>) = Audit.diff(*a.zip(b).map { (x, y) -> Triple(x.first, x.second, y.second) }.toTypedArray())
+    fun diffOf(a: List<Pair<String, String>>, b: List<Pair<String, String>>) = Audit.diff(*a.zip(b).map { (x, y) -> Triple(x.first, x.second, y.second) }.toTypedArray())
 
     // ---------------------------------------------------------------- ถังขยะ
     /** รูปของลูกหนี้ในถังขยะ (ห้ามนับเป็นไฟล์ที่ไม่ได้ใช้) */
-    fun trashPhotos(): List<String> = trash.filter { it.kind == "debtor" }.mapNotNull { runCatching { Json.debtorOf(org.json.JSONObject(it.data)).photo }.getOrNull() }.filter { it.isNotBlank() }
+    fun trashPhotos(): List<String> = trash.flatMap { x ->
+        runCatching {
+            val o = org.json.JSONObject(x.data)
+            when (x.kind) {
+                "debtor" -> listOf(Json.debtorOf(o).photo) + jlist(o, "_colls", Json::collateralOf).flatMap { it.photos }
+                "coll" -> Json.collateralOf(o).photos
+                else -> emptyList()
+            }
+        }.getOrDefault(emptyList())
+    }.filter { it.isNotBlank() }
 
     /** กู้คืนรายการจากถังขยะ  คืนค่า false ถ้ากู้ไม่ได้ (เช่น มีชื่อซ้ำอยู่แล้ว) */
     fun restore(itemId: String): Boolean {
@@ -195,7 +204,38 @@ object Store {
             "debtor" -> {
                 val d = runCatching { Json.debtorOf(org.json.JSONObject(x.data)) }.getOrNull() ?: return false
                 if (debtors.none { it.id == d.id }) { debtors.add(d); saveDebtors() }
+                val o = org.json.JSONObject(x.data)
+                val ls = jlist(o, "_loans", Json::loanOf).filter { anyLoan(it.id) == null }
+                if (ls.isNotEmpty()) { loans.addAll(ls.filter { !it.voided }); voidedLoans.addAll(ls.filter { it.voided }); saveLoans() }
+                val ps = jlist(o, "_payments", Json::paymentOf).filter { p -> payments.none { it.id == p.id } }
+                if (ps.isNotEmpty()) { payments.addAll(ps); savePayments() }
+                val cs = jlist(o, "_colls", Json::collateralOf).filter { c -> collaterals.none { it.id == c.id } }
+                if (cs.isNotEmpty()) { collaterals.addAll(cs); saveCollaterals() }
                 trash.remove(x); saveTrash(); log("debtor", "restore", "กู้คืนลูกหนี้ · ${shortName(d.name)}", listOf(AuditDetail("ลบเมื่อ", Fmt.dateTime(x.at) + " โดย " + x.who)), d.id)
+            }
+            "loan" -> {
+                val o = runCatching { org.json.JSONObject(x.data) }.getOrNull() ?: return false
+                val l = runCatching { Json.loanOf(o) }.getOrNull() ?: return false
+                if (debtor(l.debtorId) == null) return false
+                if (anyLoan(l.id) == null) { if (l.voided) voidedLoans.add(l) else loans.add(l) }
+                val ps = jlist(o, "_payments", Json::paymentOf).filter { p -> payments.none { it.id == p.id } }
+                payments.addAll(ps); saveLoans(); savePayments()
+                trash.remove(x); saveTrash(); log("loan", "restore", "กู้คืน" + x.title, listOf(AuditDetail("ใบเสร็จ", "${ps.size}"), AuditDetail("ลบเมื่อ", Fmt.dateTime(x.at) + " โดย " + x.who)), l.id)
+            }
+            "payment", "expense", "capital", "transfer", "coll", "wallet" -> {
+                val o = runCatching { org.json.JSONObject(x.data) }.getOrNull() ?: return false
+                val ok = runCatching {
+                    when (x.kind) {
+                        "payment" -> { val p = Json.paymentOf(o); if (anyLoan(p.loanId) == null) false else { if (payments.none { it.id == p.id }) payments.add(p); savePayments(); true } }
+                        "expense" -> { val e = Json.expenseOf(o); if (expenses.none { it.id == e.id }) expenses.add(e); saveExpenses(); true }
+                        "capital" -> { val c = Json.capitalOf(o); if (capital.none { it.id == c.id }) capital.add(c); saveCapital(); true }
+                        "transfer" -> { val tr = Json.transferOf(o); if (transfers.none { it.id == tr.id }) transfers.add(tr); saveTransfers(); true }
+                        "coll" -> { val c = Json.collateralOf(o); if (debtor(c.debtorId) == null) false else { if (collaterals.none { it.id == c.id }) collaterals.add(if (c.loanId.isNotEmpty() && anyLoan(c.loanId) == null) c.copy(loanId = "") else c); saveCollaterals(); true } }
+                        else -> { val w = Json.walletOf(o); if (wallets.none { it.id == w.id }) wallets.add(w); saveWallets(); true }
+                    }
+                }.getOrDefault(false)
+                if (!ok) return false
+                trash.remove(x); saveTrash(); log("set", "restore", "กู้คืน" + x.title, listOf(AuditDetail("ลบเมื่อ", Fmt.dateTime(x.at) + " โดย " + x.who)), x.id)
             }
             "cat" -> {
                 if (expenseCats.none { it.equals(x.data, true) }) { val other = expenseCats.indexOf("อื่นๆ"); if (other >= 0) expenseCats.add(other, x.data) else expenseCats.add(x.data); saveCats() }
@@ -219,16 +259,28 @@ object Store {
         else { val ch = diffOf(debtorFields(old!!), debtorFields(d)); if (ch.isNotEmpty()) log("debtor", "edit", "แก้ข้อมูลลูกหนี้ · ${shortName(d.name)}", ch, d.id) }
     }
 
-    /** ลบลูกหนี้ได้เฉพาะที่ไม่มีสัญญา (กันข้อมูลการเงินหาย)  ย้ายไปถังขยะ เก็บไว้ตลอด กู้คืนได้ รูปไม่ถูกลบ */
+    /** ลบลูกหนี้ (รุ่น 3.4: ลบได้แม้มีสัญญา สัญญา ใบเสร็จ หลักประกันย้ายไปถังขยะด้วยกัน กู้คืนได้ทั้งชุด) */
     fun deleteDebtor(id: String): Boolean {
-        if (loans.any { it.debtorId == id }) return false
         val d = debtor(id) ?: return false
-        val tr = TrashItem(id(), "debtor", System.currentTimeMillis(), who(), "ลูกหนี้ · ${shortName(d.name)}",
-            (if (voidedLoans.any { it.debtorId == id }) "มีสัญญาที่ยกเลิกแล้ว" else "ไม่มีสัญญา") + if (d.phone.isBlank()) "" else " · เบอร์ ${d.phone}", Json.debtor(d).toString())
+        val ls = (loans + voidedLoans).filter { it.debtorId == id }; val ids = ls.map { it.id }.toSet()
+        val ps = payments.filter { it.loanId in ids }; val cs = collaterals.filter { it.debtorId == id }
+        val data = Json.debtor(d).put("_loans", jarr(ls, Json::loan)).put("_payments", jarr(ps, Json::payment)).put("_colls", jarr(cs, Json::collateral))
+        val sub = (if (ls.isEmpty()) "ไม่มีสัญญา" else "สัญญา ${ls.size} · ใบเสร็จ ${ps.size}") + if (d.phone.isBlank()) "" else " · เบอร์ ${d.phone}"
+        val tr = TrashItem(id(), "debtor", System.currentTimeMillis(), who(), "ลูกหนี้ · ${shortName(d.name)}", sub, data.toString())
         trash.add(tr); saveTrash()
-        debtors.remove(d); saveDebtors()
-        log("debtor", "del", "ลบลูกหนี้ · ${shortName(d.name)}", listOf(AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), d.id)
+        loans.removeAll { it.id in ids }; voidedLoans.removeAll { it.id in ids }; payments.removeAll { it.loanId in ids }; collaterals.removeAll { it.debtorId == id }
+        debtors.remove(d); saveDebtors(); saveLoans(); savePayments(); saveCollaterals()
+        log("debtor", "del", "ลบลูกหนี้ · ${shortName(d.name)}", listOf(AuditDetail("สัญญา", "${ls.size}"), AuditDetail("ใบเสร็จ", "${ps.size}"),
+            AuditDetail("หลักประกัน", "${cs.size}"), AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), d.id)
         return true
+    }
+
+    private fun <T> jarr(list: List<T>, enc: (T) -> org.json.JSONObject) = org.json.JSONArray().apply { list.forEach { put(enc(it)) } }
+    private fun <T> jlist(o: org.json.JSONObject, k: String, dec: (org.json.JSONObject) -> T): List<T> {
+        val a = o.optJSONArray(k) ?: return emptyList(); return (0 until a.length()).mapNotNull { runCatching { dec(a.getJSONObject(it)) }.getOrNull() }
+    }
+    private fun toTrash(kind: String, title: String, sub: String, data: org.json.JSONObject): TrashItem {
+        val tr = TrashItem(id(), kind, System.currentTimeMillis(), who(), title, sub, data.toString()); trash.add(tr); saveTrash(); return tr
     }
 
     fun addLoan(l: Loan) {
@@ -236,14 +288,33 @@ object Store {
         log("loan", "add", "สร้างสัญญา · ${dName(l.debtorId)}", loanFields(l).filter { it.second.isNotBlank() }.map { AuditDetail(it.first, it.second) }, l.id)
     }
 
-    /** แก้สัญญา: ถ้ารับเงินไปแล้ว แก้ได้เฉพาะหมายเหตุ (กันยอดที่รับแล้วเพี้ยน) */
-    fun updateLoan(l: Loan): Boolean {
+    /** แก้สัญญา  force = true (ผู้ดูแล/เจ้าของ): แก้ได้ทุกอย่างแม้รับเงินแล้ว ระบบคำนวณงวดใหม่จากใบเสร็จเดิม
+     *  force = false: ถ้ารับเงินไปแล้ว แก้ได้เฉพาะหมายเหตุ */
+    fun updateLoan(l: Loan, force: Boolean = false): Boolean {
         val i = loans.indexOfFirst { it.id == l.id }; if (i < 0) return false
         val old = loans[i]
         val moneyChanged = old.copy(note = l.note) != l
-        if (moneyChanged && (old.isClosed || Calc.hasLivePayments(old, payments))) return false
+        if (!force && moneyChanged && (old.isClosed || Calc.hasLivePayments(old, payments))) return false
         loans[i] = l; saveLoans()
-        log("loan", "edit", "แก้เงื่อนไขสัญญา · ${dName(l.debtorId)} · สัญญาที่ ${loanNo(l)}", diffOf(loanFields(old), loanFields(l)), l.id); return true
+        val ch = diffOf(loanFields(old), loanFields(l))
+        val extra = if (moneyChanged && Calc.hasLivePayments(old, payments)) listOf(AuditDetail("หมายเหตุระบบ", "แก้หลังรับเงินแล้ว คำนวณงวดใหม่")) else emptyList()
+        if (ch.isNotEmpty()) log("loan", "edit", "แก้สัญญา · ${dName(l.debtorId)} · สัญญาที่ ${loanNo(l)}", ch + extra, l.id); return true
+    }
+
+    /** ลบสัญญา (แม้รับเงินแล้ว): สัญญาและใบเสร็จทั้งหมดย้ายไปถังขยะ หลักประกันยังอยู่กับลูกหนี้ (ไม่ระบุสัญญา) */
+    fun deleteLoan(id: String): Boolean {
+        val l = anyLoan(id) ?: return false
+        val no = if (l.voided) 0 else loanNo(l)
+        val ps = payments.filter { it.loanId == id }
+        toTrash("loan", "สัญญา · ${dName(l.debtorId)}" + (if (no > 0) " · สัญญาที่ $no" else ""), "ต้น ${m(l.principal)} · เริ่ม ${Fmt.date(l.startDay)} · ใบเสร็จ ${ps.size}",
+            Json.loan(l).put("_payments", jarr(ps, Json::payment)))
+        loans.removeAll { it.id == id }; voidedLoans.removeAll { it.id == id }; payments.removeAll { it.loanId == id }
+        var cc = false
+        for (k in collaterals.indices) if (collaterals[k].loanId == id) { collaterals[k] = collaterals[k].copy(loanId = ""); cc = true }
+        saveLoans(); savePayments(); if (cc) saveCollaterals()
+        log("loan", "del", "ลบสัญญา · ${dName(l.debtorId)}" + (if (no > 0) " · สัญญาที่ $no" else ""), listOf(AuditDetail("เงินต้น", m(l.principal)),
+            AuditDetail("วันเริ่ม", Fmt.date(l.startDay)), AuditDetail("ใบเสร็จที่ลบด้วย", "${ps.size}"), AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), id)
+        return true
     }
 
     /** ยกเลิกสัญญาที่บันทึกผิด ทำได้เมื่อยังไม่มีการรับเงิน เงินที่ปล่อยกลับเข้ากระเป๋าเดิม */
@@ -332,6 +403,78 @@ object Store {
         payments[i] = p.copy(voided = true, voidBy = who(), voidAt = System.currentTimeMillis(), voidReason = reason.trim()); savePayments()
         log("pay", "void", "ยกเลิกใบเสร็จ ${p.receiptNo} · ${lName(p.loanId)}", listOf(AuditDetail("ยอด", m(p.amount + p.penaltyPart)), AuditDetail("วันที่รับ", Fmt.dateTime(p.at)),
             AuditDetail("ผู้รับเงินเดิม", p.by.ifBlank { "-" })) + reasonD(reason), id)
+    }
+
+    fun payFields(p: Payment) = listOf("ยอด" to m(p.amount), "ค่าปรับ" to m(p.penaltyPart), "งวดที่" to (if (p.principalPay) "คืนต้น" else Fmt.inst(p.instNo)),
+        "วันที่รับ" to Fmt.dateTime(p.at), "ช่องทาง" to p.channel, "กระเป๋า" to wName(p.wallet), "หมายเหตุ" to p.note)
+    fun updatePayment(p: Payment): Boolean {
+        val i = payments.indexOfFirst { it.id == p.id }; if (i < 0) return false
+        val o = payments[i]; payments[i] = p; savePayments()
+        val ch = diffOf(payFields(o), payFields(p))
+        if (ch.isNotEmpty()) log("pay", "edit", "แก้ใบเสร็จ ${p.receiptNo} · ${lName(p.loanId)}", ch, p.id); return true
+    }
+    fun deletePayment(id: String): Boolean {
+        val p = payments.firstOrNull { it.id == id } ?: return false
+        toTrash("payment", "ใบเสร็จ ${p.receiptNo} · ${lName(p.loanId)}", "${m(p.amount)} · ${Fmt.dateTime(p.at)}", Json.payment(p))
+        payments.remove(p); savePayments()
+        log("pay", "del", "ลบใบเสร็จ ${p.receiptNo} · ${lName(p.loanId)}", listOf(AuditDetail("ยอด", m(p.amount)), AuditDetail("วันที่รับ", Fmt.dateTime(p.at)), AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), id)
+        return true
+    }
+
+    // ---------------------------------------------------------------- แก้ / ลบ รายจ่าย เงินทุน การโอน หลักประกัน กระเป๋า (รุ่น 3.4)
+    fun expFields(e: Expense) = listOf("ยอด" to m(e.amount), "หมวด" to e.cat, "วันที่" to Fmt.dateTime(e.at), "กระเป๋า" to wName(e.wallet),
+        "หักจาก" to (if (e.from == 1) "เงินทุน" else "กำไร"), "หมายเหตุ" to e.note)
+    fun updateExpense(e: Expense) {
+        val i = expenses.indexOfFirst { it.id == e.id }; if (i < 0) return
+        val o = expenses[i]; expenses[i] = e; saveExpenses()
+        val ch = diffOf(expFields(o), expFields(e)); if (ch.isNotEmpty()) log("exp", "edit", "แก้รายจ่าย · ${e.cat}", ch, e.id)
+    }
+    fun deleteExpense(id: String) {
+        val e = expenses.firstOrNull { it.id == id } ?: return
+        toTrash("expense", "รายจ่าย · ${e.cat}", "${m(e.amount)} · ${Fmt.dateTime(e.at)}", Json.expense(e))
+        expenses.remove(e); saveExpenses()
+        log("exp", "del", "ลบรายจ่าย · ${e.cat}", listOf(AuditDetail("ยอด", m(e.amount)), AuditDetail("วันที่", Fmt.dateTime(e.at)), AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), id)
+    }
+    private fun capName(c: CapitalEntry) = if (c.kind == 1) "ถอนกำไร" else if (c.amount.signum() >= 0) "ใส่เงินทุน" else "ถอนเงินทุน"
+    fun capFields(c: CapitalEntry) = listOf("รายการ" to capName(c), "ยอด" to m(c.amount.abs()), "วันที่" to Fmt.dateTime(c.at), "กระเป๋า" to wName(c.wallet), "หมายเหตุ" to c.note)
+    fun updateCapital(c: CapitalEntry) {
+        val i = capital.indexOfFirst { it.id == c.id }; if (i < 0) return
+        val o = capital[i]; capital[i] = c; saveCapital()
+        val ch = diffOf(capFields(o), capFields(c)); if (ch.isNotEmpty()) log("cap", "edit", "แก้รายการเงินทุน · ${capName(c)}", ch, c.id)
+    }
+    fun deleteCapital(id: String) {
+        val c = capital.firstOrNull { it.id == id } ?: return
+        toTrash("capital", "เงินทุน · ${capName(c)}", "${m(c.amount.abs())} · ${Fmt.dateTime(c.at)}", Json.capital(c))
+        capital.remove(c); saveCapital()
+        log("cap", "del", "ลบรายการเงินทุน · ${capName(c)}", listOf(AuditDetail("ยอด", m(c.amount.abs())), AuditDetail("วันที่", Fmt.dateTime(c.at)), AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), id)
+    }
+    fun trFields(x: Transfer) = listOf("จาก" to wName(x.from), "ไป" to wName(x.to), "ยอด" to m(x.amount), "วันที่" to Fmt.dateTime(x.at), "หมายเหตุ" to x.note)
+    fun updateTransfer(x: Transfer) {
+        val i = transfers.indexOfFirst { it.id == x.id }; if (i < 0) return
+        val o = transfers[i]; transfers[i] = x; saveTransfers()
+        val ch = diffOf(trFields(o), trFields(x)); if (ch.isNotEmpty()) log("wallet", "edit", "แก้การโอน · ${wName(x.from)} → ${wName(x.to)}", ch, x.id)
+    }
+    fun deleteTransfer(id: String) {
+        val x = transfers.firstOrNull { it.id == id } ?: return
+        toTrash("transfer", "โอน · ${wName(x.from)} → ${wName(x.to)}", "${m(x.amount)} · ${Fmt.dateTime(x.at)}", Json.transfer(x))
+        transfers.remove(x); saveTransfers()
+        log("wallet", "del", "ลบการโอน · ${wName(x.from)} → ${wName(x.to)}", listOf(AuditDetail("ยอด", m(x.amount)), AuditDetail("วันที่", Fmt.dateTime(x.at)), AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), id)
+    }
+    fun deleteCollateral(id: String) {
+        val c = collaterals.firstOrNull { it.id == id } ?: return
+        toTrash("coll", "หลักประกัน · ${dName(c.debtorId)} · ${Fmt.collType(c.type)}", c.desc.ifBlank { "-" }, Json.collateral(c))
+        collaterals.remove(c); saveCollaterals()
+        log("coll", "del", "ลบหลักประกัน · ${dName(c.debtorId)} · ${Fmt.collType(c.type)}", listOf(AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), id)
+    }
+    /** กระเป๋าที่มีรายการอ้างถึงลบไม่ได้ (ยอดจะเพี้ยน) ต้องแก้รายการให้ไปกระเป๋าอื่นก่อน */
+    fun walletInUse(id: String): Int = loans.count { it.wallet == id } + payments.count { it.wallet == id } + capital.count { it.wallet == id } +
+        expenses.count { it.wallet == id } + transfers.count { it.from == id || it.to == id }
+    fun deleteWallet(id: String): Boolean {
+        if (id == MAIN_WALLET || walletInUse(id) > 0) return false
+        val w = wallets.firstOrNull { it.id == id } ?: return false
+        toTrash("wallet", "กระเป๋า · ${w.name}", wType(w.type), Json.wallet(w))
+        wallets.remove(w); saveWallets()
+        log("wallet", "del", "ลบกระเป๋า · ${w.name}", listOf(AuditDetail("สถานะ", "อยู่ในถังขยะ กู้คืนได้")), id); return true
     }
 
     fun saveCollateral(c: Collateral, isNew: Boolean) {

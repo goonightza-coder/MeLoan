@@ -52,6 +52,7 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
     var note by remember { mutableStateOf(old?.note ?: "") }
     var saved by remember { mutableStateOf(false) }
     var wallet by remember { mutableStateOf(old?.wallet?.ifBlank { null } ?: defaultWallet()) }
+    var askUpd by remember { mutableStateOf<Loan?>(null) }
 
     val p = Calc.parseMoney(principal)
     val r = rate.toBigDecimalOrNull()
@@ -69,7 +70,8 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
                 if (old != null) {
                     val upd = old.copy(principal = draft.principal, ratePct = draft.ratePct, method = draft.method, periods = draft.periods, freq = draft.freq,
                         startDay = draft.startDay, fee = draft.fee, note = draft.note, upfront = draft.upfront, openEnded = draft.openEnded, wallet = wallet)
-                    if (Store.updateLoan(upd)) { saved = true; toast(t("แก้ไขสัญญาแล้ว", "Loan updated")); Nav.pop() }
+                    if (Calc.hasLivePayments(old, Store.payments) || old.isClosed) { askUpd = upd; return@PBtn }
+                    if (Store.updateLoan(upd, Cloud.canManage)) { saved = true; toast(t("แก้ไขสัญญาแล้ว", "Loan updated")); Nav.pop() }
                     else toast(t("แก้ไม่ได้ สัญญานี้มีการรับเงินแล้ว", "Cannot edit: payments exist"))
                     return@PBtn
                 }
@@ -171,7 +173,29 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
                 12, false, P.orange, Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Color(0xFFFFF3E0)).padding(12.dp))
             Gap(10)
         }
+        if (old != null && (Calc.hasLivePayments(old, Store.payments) || old.isClosed)) {
+            WarnBox(if (Cloud.canManage) t("สัญญานี้รับเงินแล้ว แก้ได้ทุกช่อง ระบบจะคำนวณงวดและยอดค้างใหม่จากใบเสร็จเดิม", "This loan has payments. All fields can be changed; installments and balance are recalculated from existing receipts.")
+                else t("สัญญานี้รับเงินแล้ว ผู้ช่วยทั่วไปแก้ได้เฉพาะหมายเหตุ ให้ผู้ดูแลแก้ส่วนอื่น", "This loan has payments. Helpers can change notes only."))
+        }
         } }
+    }
+    val pend = askUpd
+    if (old != null && pend != null) {
+        val pays = Store.payments.toList()
+        val a = Calc.summary(old, pays); val b = Calc.summary(pend, pays)
+        val rows = Store.diffOf(Store.loanFields(old), Store.loanFields(pend)).toMutableList()
+        listOf(Triple(t("ยอดค้างรวม", "Outstanding"), a.outstanding, b.outstanding), Triple(t("ต้นค้าง", "Principal left"), a.principalOutstanding, b.principalOutstanding),
+            Triple(t("ค้างเลยกำหนด", "Overdue"), a.overdueAmount, b.overdueAmount), Triple(t("กำไรที่ได้", "Profit"), Calc.profitOfLoan(old, pays), Calc.profitOfLoan(pend, pays))).forEach { (l, x, y) ->
+            if (x.compareTo(y) != 0) rows.add(AuditDetail(l, "฿ " + Fmt.money(x), "฿ " + Fmt.money(y)))
+        }
+        val orphan = if (pend.openEnded) 0 else pays.count { it.loanId == old.id && !it.voided && !it.principalPay && it.instNo != Calc.CLOSE_NO && it.instNo > pend.periods }
+        DiffConfirm(t("ยืนยันแก้สัญญา", "Confirm loan changes"), rows,
+            if (orphan > 0) t("มีใบเสร็จ $orphan ใบลงงวดเกินจำนวนงวดใหม่ ใบเหล่านี้จะไม่ถูกนับ ควรแก้เลขงวดในใบเสร็จด้วย", "$orphan receipt(s) are on installments beyond the new count and will not be counted.") else null,
+            onOk = {
+                askUpd = null
+                if (Store.updateLoan(pend, Cloud.canManage)) { saved = true; toast(t("แก้ไขสัญญาแล้ว", "Loan updated")); Nav.pop() }
+                else toast(t("แก้ไม่ได้ สัญญานี้มีการรับเงินแล้ว", "Cannot edit: payments exist"))
+            }, onCancel = { askUpd = null })
     }
 }
 
@@ -416,7 +440,7 @@ fun ReceiptScreen(paymentId: String) {
                 if (p.voidReason.isNotBlank()) KV(t("เหตุผลที่ยกเลิก", "Void reason"), p.voidReason, P.red, bold = false)
             }
         }
-        if (!p.voided && Cloud.canManage) { Gap(12); PBtn(t("ยกเลิกรายการนี้ (บันทึกผิด)", "Void this payment (entered by mistake)"), { askVoid = true }, Modifier.fillMaxWidth(), P.red, outline = true) }
+        if (canEditRec(p.at, p.by)) { Gap(12); PBtn(t("แก้ไข / ลบ รายการนี้", "Edit / delete this payment"), { Nav.push(Screen.PaymentEdit(p.id)) }, Modifier.fillMaxWidth(), outline = true) }
     }
     if (askVoid) ConfirmReason(t("ยกเลิกรายการรับเงิน?", "Void this payment?"), t("รายการจะไม่นับในยอด แต่ยังเก็บไว้ในประวัติการแก้ไข", "It will no longer count, but stays in the audit log."),
         t("ยกเลิกรายการ", "Void"), { r -> askVoid = false; Store.voidPayment(p.id, r) }, { askVoid = false })

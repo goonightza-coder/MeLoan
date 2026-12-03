@@ -411,7 +411,7 @@ fun CapitalScreen() {
         if (list.isEmpty()) Txt(t("ยังไม่มีรายการ", "Nothing yet"), 14, false, P.text2)
         list.sortedBy { it.at }.asReversed().forEach { c ->
             val label = when { c.kind == 1 -> t("ถอนกำไร", "Profit withdrawn"); c.amount.signum() >= 0 -> t("ใส่เงินทุน", "Capital added"); else -> t("ถอนเงินทุน", "Capital withdrawn") }
-            Row(Modifier.fillMaxWidth().card(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = Cloud.canManage) { Nav.push(Screen.CapitalEdit(c.id)) }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Txt(label, 15, true)
                     Txt(Fmt.dateTime(c.at) + if (c.note.isNotBlank()) " · " + c.note else "", 12, false, P.text2)
@@ -420,7 +420,7 @@ fun CapitalScreen() {
             }
             Gap(8)
         }
-        Txt(t("รายการบันทึกแล้วแก้ไม่ได้ ถ้าใส่ผิดให้บันทึกรายการกลับ", "Entries cannot be edited; add a reversing entry to correct a mistake."), 12, false, P.text2)
+        Txt(t("แตะรายการเพื่อแก้ไขหรือลบ", "Tap an entry to edit or delete"), 12, false, P.text2)
     }
     dlg?.let { mode ->
         var amt by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }; var day by remember { mutableStateOf(Calc.today()) }

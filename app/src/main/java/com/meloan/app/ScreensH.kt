@@ -314,6 +314,7 @@ fun LoanDetailScreen(loanId: String) {
     var showAll by remember { mutableStateOf(false) }
     var askVoid by remember { mutableStateOf(false) }
     var askReopen by remember { mutableStateOf(false) }
+    var askDel by remember { mutableStateOf(false) }
     val perInst = if (l.openEnded) Calc.periodInterest(l) else Calc.schedule(l).firstOrNull { it.interest.signum() > 0 }?.interest ?: Calc.ZERO
     val lp = pays.filter { it.loanId == l.id }.sortedByDescending { it.at }
     FixedFont {
@@ -348,7 +349,7 @@ fun LoanDetailScreen(loanId: String) {
                 }
                 if (l.openEnded && !s.closed) item(t("คืนต้น", "Return principal"), P.text, t("คืนเงินต้นบางส่วนหรือทั้งหมด", "Partly or fully")) { Nav.push(Screen.ReturnPrincipal(l.id)) }
                 if (!l.isClosed) item(t("พักชำระ", "Pause payments"), P.orange, t("พักแบบคิดดอก หรือไม่คิดดอก", "With or without interest")) { Nav.push(Screen.LoanPause(l.id)) }
-                item(t("แก้ไขสัญญา", "Edit loan"), P.text, if (locked) t("รับเงินแล้ว · แก้ได้เฉพาะหมายเหตุ", "Has payments · notes only") else t("แก้เงื่อนไข วันเริ่ม หมายเหตุ", "Terms, start date, notes")) { Nav.push(Screen.LoanEdit(l.id)) }
+                item(t("แก้ไขสัญญา", "Edit loan"), P.text, if (locked && !Cloud.canManage) t("รับเงินแล้ว · แก้ได้เฉพาะหมายเหตุ", "Has payments · notes only") else t("แก้ได้ทุกอย่าง ต้น ดอก วันเริ่ม งวด", "Everything: principal, rate, start, periods")) { Nav.push(Screen.LoanEdit(l.id)) }
                 item(t("หลักประกัน (${colls.size})", "Collateral (${colls.size})"), P.text, if (showColl) t("แตะเพื่อซ่อน", "Tap to hide") else t("ดู เพิ่ม แก้ไข", "View, add, edit")) { showColl = !showColl }
                 if (showColl) {
                     if (colls.isEmpty()) Txt(t("ยังไม่มีหลักประกัน", "No collateral"), 13, false, P.text2, Modifier.padding(bottom = 6.dp))
@@ -358,8 +359,7 @@ fun LoanDetailScreen(loanId: String) {
                 }
                 if (!s.closed && Cloud.canManage) item(t("ปิดสัญญา", "Close loan"), P.green, t("ชำระครบ หรือปิดก่อนกำหนด", "Pay off or close early")) { Nav.push(Screen.LoanClose(l.id)) }
                 if (l.isClosed && Cloud.canManage) item(t("เปิดสัญญาอีกครั้ง", "Reopen loan"), P.orange, t("ปิดผิด · ยกเลิกใบเสร็จที่ออกตอนปิด", "Closed by mistake · voids the closing receipts")) { askReopen = true }
-                if (Cloud.canManage) item(t("ยกเลิกสัญญา", "Void loan"), if (canVoid) P.red else P.grey,
-                    if (canVoid) t("บันทึกผิด · เงินกลับเข้ากระเป๋าเดิม", "Entered by mistake · money returns to its wallet") else t("ทำไม่ได้ · มีการรับเงินแล้ว", "Not possible · payments exist"), canVoid) { askVoid = true }
+                if (Cloud.canManage) item(t("ลบสัญญา", "Delete loan"), P.red, t("ลบพร้อมใบเสร็จทั้งหมด · กู้คืนได้จากถังขยะ", "With all receipts · restorable from Trash")) { askDel = true }
             }
             Gap(12)
             SecHead(t("รายการรับเงินของสัญญานี้", "Payments on this loan"), if (lp.size > 5 && !showAll) t("ดูทั้งหมด (${lp.size})", "All (${lp.size})") else null, P.green) { showAll = true }
@@ -372,6 +372,8 @@ fun LoanDetailScreen(loanId: String) {
     }
     if (askVoid) ConfirmReason(t("ยกเลิกสัญญานี้?", "Void this loan?"), t("ใช้กับสัญญาที่บันทึกผิด สัญญาจะไม่นับในยอดใดๆ และเงินที่ปล่อยจะกลับเข้ากระเป๋าเดิม", "For loans entered by mistake. It no longer counts anywhere and the money goes back to its wallet."),
         t("ยกเลิกสัญญา", "Void loan"), { r -> askVoid = false; if (Store.voidLoan(l.id, r)) { toast(t("ยกเลิกสัญญาแล้ว", "Loan voided")); Nav.pop() } else toast(t("ยกเลิกไม่ได้ มีการรับเงินแล้ว", "Cannot void: payments exist")) }, { askVoid = false })
+    if (askDel) Confirm(t("ลบสัญญานี้?", "Delete this loan?"), t("สัญญาและใบเสร็จ ${lp.size} ใบจะไม่นับในยอดใดๆ หลักประกันยังอยู่กับลูกหนี้ ทั้งหมดย้ายไปถังขยะ กู้คืนได้", "The loan and its ${lp.size} receipt(s) stop counting. Collateral stays with the debtor. Restorable from Trash."),
+        t("ลบสัญญา", "Delete"), { askDel = false; if (Store.deleteLoan(l.id)) { toast(t("ลบสัญญาแล้ว", "Loan deleted")); Nav.pop() } }, { askDel = false })
     if (askReopen) Confirm(t("เปิดสัญญาอีกครั้ง?", "Reopen this loan?"), t("ใบเสร็จที่ออกตอนปิดสัญญาจะถูกยกเลิก และงวดที่เหลือกลับมาเหมือนเดิม", "Receipts issued at closing are voided and the remaining installments come back."),
         t("เปิดอีกครั้ง", "Reopen"), { askReopen = false; Store.reopenLoan(l.id); toast(t("เปิดสัญญาแล้ว", "Loan reopened")) }, { askReopen = false })
 }
@@ -519,7 +521,7 @@ fun LoanEditScreen(loanId: String) {
     if (loan == null) { Page(t("แก้ไขสัญญา", "Edit loan")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
     val pays = Store.payments.toList()
     val locked = remember { loan.isClosed || Calc.hasLivePayments(loan, pays) }
-    if (!locked) { LoanFormScreen(loan.debtorId, loan.id); return }
+    if (!locked || Cloud.canManage) { LoanFormScreen(loan.debtorId, loan.id); return }
     var note by remember { mutableStateOf(loan.note) }
     val nPay = pays.count { it.loanId == loan.id && !it.voided }
     fun save() { if (Store.updateLoan(loan.copy(note = note.trim()))) { toast(t("บันทึกแล้ว", "Saved")); Nav.pop() } else toast(t("บันทึกไม่สำเร็จ", "Could not save")) }
