@@ -310,24 +310,21 @@ fun ReceiveDueScreen(loanId: String) {
     }) {
         BorrowerCard(debtor, t("สัญญาที่ ", "Loan ") + loanNo(loan)); Gap(10)
         Column(Modifier.card()) {
-            targets.forEach { s ->
-                val lab = t("งวด ${s.inst.no}", "Inst. ${s.inst.no}") + when (s.kind) { 3 -> t(" · เกิน ${s.daysOverdue} วัน", " · ${s.daysOverdue}d late"); 2 -> t(" · ครบวันนี้", " · today"); else -> t(" · ล่วงหน้า", " · early") }
-                DueLine(lab, Fmt.money(s.unpaid + s.penaltyDue), P.text, false)
+            val over = targets.filter { it.kind == 3 }
+            val head = when {
+                over.isNotEmpty() -> t("ค้างรวม ${targets.size} งวด · เกินนานสุด ${over.maxOf { it.daysOverdue }} วัน", "${targets.size} due · up to ${over.maxOf { it.daysOverdue }}d late")
+                targets.firstOrNull()?.kind == 2 -> t("ครบกำหนดวันนี้ · งวด ${targets.first().inst.no}", "Due today · #${targets.first().inst.no}")
+                else -> t("จ่ายล่วงหน้า · งวด ${targets.firstOrNull()?.inst?.no ?: ""}", "Early · #${targets.firstOrNull()?.inst?.no ?: ""}")
             }
-            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(Color(0xFFE8EEEA)))
-            DueLine(t("ยอดชำระรวม", "Total due"), Fmt.money(dueNow), if (targets.any { it.kind == 3 }) P.red else P.green, true)
+            Txt(head, 14, false, P.text2, maxLines = 1); Gap(4)
+            DueLine(t("ยอดค้าง", "Amount due"), Fmt.money(dueNow), if (over.isNotEmpty()) P.red else P.green, true)
         }
         Gap(12)
         DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it })
         Field(t("จำนวนเงินที่รับ (บาท)", "Amount received (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
         Txt(t("จ่ายทีละส่วนได้ ระบบตัดงวดที่ค้างนานสุดก่อน", "Partial payments OK; oldest installment is paid first"), 12, false, P.text2)
-        if (amt != null && amt.signum() > 0 && amt <= dueNow) {
-            Gap(8)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(P.light).padding(14.dp)) {
-                Txt(t("หลังรับครั้งนี้", "After this payment"), 12, false, P.text2)
-                Txt(t("ค้างเหลือ ฿ ", "Left ฿ ") + Fmt.money(dueNow - amt), 18, true, P.dark, maxLines = 1)
-                Txt(allocate(amt).joinToString("  ·  ") { (s, p) -> t("งวด ${s.inst.no}", "#${s.inst.no}") + ": ฿" + Fmt.money(p) }, 12, false, P.text2, maxLines = 2)
-            }
+        if (amt != null && amt.signum() > 0 && amt < dueNow) {
+            Gap(4); Txt(t("ค้างต่อ ฿ ", "Still due ฿ ") + Fmt.money(dueNow - amt), 14, true, P.red, maxLines = 1)
         }
         Gap(10)
         Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
