@@ -66,14 +66,6 @@ fun HomeScreen() {
                     }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Gap(16)
-                        // ---------- ปุ่มลัด
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            QuickTile(t("รับเงิน", "Receive"), "+", 0xFF27D17E, 0xFF10A862) { Nav.push(Screen.FollowUp) }
-                            QuickTile(t("รายจ่าย", "Expense"), "minus", 0xFFFF7B7B, 0xFFE23C3C) { Nav.push(Screen.ExpenseForm()) }
-                            QuickTile(t("ปล่อยกู้", "New loan"), "฿", 0xFF9B6BFF, 0xFF6A3FE0) { Nav.push(Screen.Debtors(true)) }
-                            QuickTile(t("กระเป๋า", "Wallets"), "swap", 0xFFFFB347, 0xFFF07C16) { Nav.push(Screen.Wallets) }
-                        }
-                        Gap(16)
                         // ---------- รับเงิน / รายจ่าย เดือนนี้
                         val months = (5 downTo 0).map { ym.minusMonths(it.toLong()) }
                         val got = months.map { sumPaid(pays, it) }
