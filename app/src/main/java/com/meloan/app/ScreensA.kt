@@ -114,7 +114,6 @@ fun statusOf(v: Store.DebtorView): Pair<String, Color> {
 @Composable
 fun DebtorsScreen(pick: Boolean) {
     var q by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(0) }
     var sort by remember { mutableStateOf(0) }   // 0 กำไรมากสุด 1 คงค้างมากสุด 2 ชื่อ
     val all = Store.views()
     val filtered = all.filter { v -> q.isBlank() || v.debtor.name.contains(q, true) || v.debtor.phone.contains(q) }
@@ -151,44 +150,37 @@ fun DebtorsScreen(pick: Boolean) {
                 Gap(8)
             }
         } else if (list.isNotEmpty()) {
-            val today = Calc.today()
-            fun grp(v: Store.DebtorView) = when {
-                v.overdue.signum() > 0 -> 1
-                v.hasLoans && !v.allPaid && ((v.nextDue ?: Long.MAX_VALUE) - today) <= 3 -> 2
-                else -> 3
-            }
-            val counts = (1..3).map { g -> list.count { grp(it) == g } }
-            Chips(listOf(t("ทั้งหมด ${list.size}", "All ${list.size}"), t("ค้างชำระ ${counts[0]}", "Overdue ${counts[0]}"), t("ใกล้ครบ ${counts[1]}", "Due soon ${counts[1]}"),
-                t("ปกติ ${counts[2]}", "Normal ${counts[2]}")), filter) { filter = it }
-            FixedFont {
-                Column {
-                    list.filter { filter == 0 || grp(it) == filter }.forEach { v ->
-                        val (txt, col) = statusOf(v)
-                        val pr = profits[v.debtor.id] ?: Calc.ZERO
-                        Row(Modifier.fillMaxWidth().soft(22.dp).clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(v.debtor.photo, v.debtor.name, 50); Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Txt(shortName(v.debtor.name), 16, true, maxLines = 1)
-                                Txt(when {
-                                    !v.hasLoans -> t("ยังไม่มีสัญญา", "No loan yet")
-                                    v.overdue.signum() > 0 -> t("ค้าง ฿", "Overdue ฿") + money0(v.overdue) + t(" · คงค้าง ฿", " · owes ฿") + money0(v.outstanding)
-                                    v.outstanding.signum() > 0 -> t("คงค้าง ฿", "Owes ฿") + money0(v.outstanding) + (v.nextDue?.let { t(" · ครบ ", " · due ") + Fmt.date(it) } ?: "")
-                                    else -> t("ไม่มียอดค้าง", "Nothing owed")
-                                }, 12, false, P.text2, maxLines = 1)
-                                Gap(5)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    SoftPill(txt, col)
-                                    if (v.hasLoans && pr.signum() != 0) { Spacer(Modifier.width(8.dp)); Txt(t("กำไร ", "Profit ") + (if (pr.signum() < 0) "-" else "+") + money0(pr.abs()), 11, true, if (pr.signum() < 0) P.red else P.green, maxLines = 1) }
-                                }
-                            }
-                            Txt("›", 22, true, P.grey)
+            Column(Modifier.fillMaxWidth().soft(20.dp).clip(RoundedCornerShape(20.dp))) {
+                FixedFont {
+                    Column {
+                        val wd = listOf(2.7f, 1.25f, 1.7f, 1.6f, 2.05f)
+                        GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สัญญา", "Loans"), t("ต้นค้าง", "Prin. left"), t("ดอกค้าง", "Late int."), t("กำไร", "Profit")), wd, 2, padH = 4)
+                        list.forEachIndexed { k, v ->
+                            val late = lateInt[v.debtor.id] ?: Calc.ZERO
+                            val prin = v.sums.fold(Calc.ZERO) { a, s -> a + s.principalOutstanding }   // เงินต้นที่ยังไม่ได้คืน
+                            val pr = profits[v.debtor.id] ?: Calc.ZERO
+                            val sc = statusOf(v).second
+                            GridRow(k % 2 == 1, wd, 2, listOf(
+                                { Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(sc)); Spacer(Modifier.width(6.dp))
+                                    Txt(shortName(v.debtor.name), 12, true, maxLines = 2)
+                                } },
+                                { Txt("${v.sums.size}", 12, false, modifier = Modifier.fillMaxWidth(), align = TextAlign.Center, maxLines = 1) },
+                                { FitTxt(if (prin.signum() > 0) money0(prin) else "-", 12, color = if (prin.signum() > 0) P.text else P.text2) },
+                                { FitTxt(if (late.signum() > 0) money0(late) else "-", 12, true, if (late.signum() > 0) P.red else P.text2) },
+                                { FitTxt(if (!v.hasLoans) "-" else (if (pr.signum() < 0) "-" else "+") + money0(pr.abs()), 12, true, if (pr.signum() < 0) P.red else P.green) }
+                            ), padH = 4) { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }
                         }
-                        Gap(10)
                     }
                 }
             }
-            Gap(12)
+            Gap(8)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf(t("ค้าง", "Late") to P.red, t("ใกล้ครบ", "Soon") to P.orange, t("ปกติ", "Normal") to P.green, t("จ่ายครบ", "Paid") to P.blue).forEach { (l, c) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(4.dp)); Txt(l, 11, false, P.text2) }
+                }
+            }
+            Gap(16)
         }
     }
 }
