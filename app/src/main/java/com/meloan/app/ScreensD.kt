@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -77,7 +80,6 @@ fun ReportsScreen() {
     val sumPrinLeft = sums.fold(Calc.ZERO) { a, s -> a + s.principalOutstanding }
     val sumOver = sums.fold(Calc.ZERO) { a, s -> a + s.overdueAmount }
     val openN = sums.count { it.loan.openEnded }
-    val wts = listOf(2.6f, 2.3f, 1.8f, 1.1f, 1.5f)
     Page(t("รายงาน", "Reports"), back = false, nav = 2, bottom = {
         TotalBar(t("รวม ${rows.size} สัญญา · ${rows.map { it.debtor.id }.toSet().size} ราย", "${rows.size} loans · ${rows.map { it.debtor.id }.toSet().size} debtors"),
             t("ต้นที่ปล่อย ", "Lent ") + Fmt.money(sumPrin) + if (openN > 0) t(" · ต่อเนื่อง $openN", " · open-ended $openN") else "",
@@ -85,34 +87,32 @@ fun ReportsScreen() {
     }) {
         Chips(listOf(t("วันนี้", "Today"), t("เดือนนี้", "This month"), t("ปีนี้", "This year"), t("ทั้งหมด", "All time"), t("เลือกช่วง", "Custom")), r) { if (it == 4) dlg = true else r = it }
         Txt(Fmt.date(from) + " – " + Fmt.date(to), 12, false, P.text2); Gap(6)
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            SumCol(t("รับเงินช่วงนี้", "Received"), Fmt.money(gotRange), P.green, Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFE1E9E4)))
-            SumCol(t("คงค้าง", "Outstanding"), Fmt.money(sumLeft), P.text, Modifier.weight(1f))
-            Box(Modifier.width(1.dp).height(36.dp).background(Color(0xFFE1E9E4)))
-            SumCol(t("เกินกำหนด", "Overdue"), Fmt.money(sumOver), P.red, Modifier.weight(1f))
+        // สรุป: รับเงินช่วงนี้ตัวใหญ่ แถวล่างคงค้าง / เกินกำหนด
+        val overN = sums.count { it.maxDaysOverdue > 0 && !it.closed }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(16.dp)) {
+            Txt(t("รับเงินช่วงนี้", "Received in range"), 13, false, P.text2, maxLines = 1)
+            FitTxt("฿ " + Fmt.money(gotRange), 30, true, P.green)
+            Gap(10); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE1E9E4))); Gap(10)
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                Column(Modifier.weight(1f)) { Txt(t("คงค้างทั้งหมด", "Outstanding"), 12, false, P.text2, maxLines = 1); FitTxt("฿ " + Fmt.money(sumLeft), 18, true) }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFFE1E9E4))); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) { Txt(t("เกินกำหนด · $overN สัญญา", "Overdue · $overN"), 12, false, P.red, maxLines = 1); FitTxt("฿ " + Fmt.money(sumOver), 18, true, P.red) }
+            }
         }
-        Gap(12)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White)) {
-            FixedFont {
-                Column {
-                    GridHead(listOf(t("ลูกหนี้", "Debtor"), t("สถานะ", "Status"), t("ต้น", "Prin."), t("ดอก", "Rate"), t("จ่ายแล้ว", "Paid")), wts, 2)
-                    if (rows.isEmpty()) Txt(t("ไม่มีสัญญาในช่วงนี้", "No loans in this range"), 14, false, P.text2, Modifier.padding(16.dp))
-                    rows.forEachIndexed { k, row ->
-                        val s = row.sum
-                        val paidN = s.states.count { it.isPaid }
-                        val late = s.states.count { it.kind == 3 }
-                        val (status, col) = when { s.closed -> t("จ่ายครบ", "Paid off") to P.grey; s.maxDaysOverdue > 0 -> t("เกิน ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") to P.red
-                            s.states.any { it.kind == 2 } -> t("ครบวันนี้", "Due today") to P.blue; else -> t("ปกติ", "On track") to P.green }
-                        GridRow(k % 2 == 1, wts, 2, listOf(
-                            { Txt(row.name, 12, true, maxLines = 2) },
-                            { GridPill(status, col) },
-                            { FitTxt(money0(s.loan.principal), 12) },
-                            { FitTxt(Calc.monthlyRate(s.loan.ratePct, s.loan.freq).stripTrailingZeros().toPlainString() + "%", 12, true) },
-                            { FitTxt("$paidN/${s.states.size}", 12, true, if (late > 0) P.red else P.green) }
-                        )) { Nav.push(Screen.DebtorDetail(row.debtor.id, 0)) }
-                    }
-                }
+        Gap(14)
+        // รายการสัญญา เรียงตามเกินกำหนดนานสุดก่อน
+        val sorted = rows.sortedWith(compareBy<ContractRow> { if (it.sum.closed) 1 else 0 }.thenByDescending { it.sum.maxDaysOverdue }
+            .thenBy { if (it.sum.states.any { s -> s.kind == 2 }) 0 else 1 }.thenByDescending { it.sum.outstanding })
+        var all by remember { mutableStateOf(false) }
+        val shown = if (all) sorted else sorted.take(4)
+        SecHead(if (overN > 0) t("ต้องตามก่อน (เรียงตามเกินนานสุด)", "Follow up first (most overdue)") else t("สัญญาในช่วงนี้", "Loans in range"))
+        FixedFont {
+            Column {
+                if (rows.isEmpty()) Txt(t("ไม่มีสัญญาในช่วงนี้", "No loans in this range"), 14, false, P.text2, Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(16.dp))
+                shown.forEach { row -> ReportLoanRow(row); Gap(8) }
+                if (sorted.size > 4) Txt(if (all) t("ย่อรายการ", "Show less") else t("ดูทั้งหมด ${sorted.size} สัญญา", "Show all ${sorted.size}"), 15, true, P.green,
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { all = !all }.padding(12.dp), TextAlign.Center)
+                Gap(12)
             }
         }
     }
@@ -129,6 +129,26 @@ fun ReportsScreen() {
             },
             confirmButton = { TextButton(onClick = { if (dTo >= dFrom) { cFrom = dFrom; cTo = dTo; r = 4; dlg = false } else toast(t("ช่วงวันที่ไม่ถูกต้อง", "Invalid range")) }) { Text(t("ตกลง", "OK")) } },
             dismissButton = { TextButton(onClick = { dlg = false }) { Text(t("ยกเลิก", "Cancel")) } })
+    }
+}
+
+@Composable
+private fun ReportLoanRow(row: ContractRow) {
+    val s = row.sum
+    val paidN = s.states.count { it.isPaid }
+    val late = s.states.count { it.kind == 3 }
+    val (status, col) = when { s.closed -> t("จ่ายครบ", "Paid off") to P.grey; s.maxDaysOverdue > 0 -> t("เกิน ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") to P.red
+        s.states.any { it.kind == 2 } -> t("ครบวันนี้", "Due today") to P.blue; else -> t("ปกติ", "On track") to P.green }
+    val rate = Calc.monthlyRate(s.loan.ratePct, s.loan.freq).stripTrailingZeros().toPlainString() + "%"
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(18.dp)).background(Color.White).clickable { Nav.push(Screen.LoanDetail(s.loan.id)) }) {
+        Box(Modifier.width(6.dp).fillMaxHeight().background(col))
+        Column(Modifier.weight(1f).padding(start = 14.dp, top = 12.dp, bottom = 12.dp)) {
+            Txt(row.name, 16, true, maxLines = 1); Gap(4)
+            Txt(t("ต้น ", "Prin. ") + money0(s.loan.principal) + " · " + rate + t(" · จ่าย ", " · paid ") + "$paidN/${s.states.size}", 13, false, if (late > 0) P.text2 else P.text2, maxLines = 1)
+        }
+        Column(Modifier.padding(horizontal = 12.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.End) {
+            SoftPill(status, col); Gap(4); Txt("›", 18, true, P.text2)
+        }
     }
 }
 
