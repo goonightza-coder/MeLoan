@@ -66,18 +66,19 @@ fun HomeScreen() {
                             FundsCard(capList.isEmpty() && profLeft.signum() == 0, capLeft, profLeft, Modifier.weight(1f))
                         }
                     }
-                    Column(Modifier.weight(3f).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 8.dp)) {
+                    Column(Modifier.weight(3.2f).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 8.dp)) {
                         HomeHead(t("กระเป๋าเงิน", "Wallets"), t("จัดการ ›", "Manage ›"), P.primary) { Nav.push(Screen.Wallets) }
                         HomeWalletStrip()
                         Gap(10)
                         HomeHead(t("ดอกเบี้ยที่ต้องเก็บเดือนนี้", "Interest due this month"), monthLabel)
-                        Column(Modifier.fillMaxWidth().weight(1.1f).soft(22.dp).clickable { Nav.push(Screen.FollowUp) }.padding(horizontal = 18.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.SpaceEvenly) {
+                        Column(Modifier.fillMaxWidth().weight(1.35f).soft(22.dp).clickable { Nav.push(Screen.FollowUp) }.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.SpaceBetween) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconBubble("%", 0xFF2FD18A, 0xFF0E9A55, 30); Spacer(Modifier.width(10.dp))
-                                FitTxt("฿ " + Fmt.money(mi.total), 22, true, P.text)
+                                Txt("฿ " + Fmt.money(mi.total), 24, true, P.text, maxLines = 1)
                             }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE3ECF8)))
+                            Gap(2)
                             SplitRow(t("เก็บแล้ว", "Collected"), "฿ " + Fmt.money(mi.collected), P.green, t("ยังไม่ได้เก็บ", "Pending"), "฿ " + Fmt.money(mi.pending), P.orange, compact = true)
                         }
                         Gap(10)
@@ -88,13 +89,12 @@ fun HomeScreen() {
                         }
                         Gap(10)
                         HomeHead(t("รายจ่าย", "Expenses"), monthLabel)
-                        Row(Modifier.fillMaxWidth().weight(0.7f).soft(22.dp).clickable { Nav.push(Screen.Expenses) }.padding(horizontal = 18.dp, vertical = 6.dp),
+                        Row(Modifier.fillMaxWidth().weight(0.6f).soft(22.dp).clickable { Nav.push(Screen.Expenses) }.padding(horizontal = 18.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             IconBubble("minus", 0xFFFF7B7B, 0xFFE23C3C, 30); Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Txt(t("รายจ่ายเดือนนี้", "This month"), 12, false, P.text2, maxLines = 1)
-                                FitTxt("฿ " + Fmt.money(Calc.expenseSum(Calc.expensesOfMonth(exps, YearMonth.now()))), 20, true, P.red)
-                            }
+                            Txt(t("รายจ่ายเดือนนี้", "This month"), 14, false, P.text2, Modifier.weight(1f), maxLines = 1)
+                            Txt("฿ " + Fmt.money(Calc.expenseSum(Calc.expensesOfMonth(exps, YearMonth.now()))), 20, true, P.red, maxLines = 1)
+                            Spacer(Modifier.width(8.dp))
                             Txt("›", 22, true, P.grey)
                         }
                     }
@@ -140,7 +140,7 @@ private fun HomeHead(title: String, right: String? = null, rightColor: Color = P
 private fun DueBox(label: String, glyph: String, a: Long, b: Long, color: Color, count: Int, amount: BigDecimal, modifier: Modifier) {
     Column(modifier.soft(22.dp).clickable { Nav.push(Screen.FollowUp) }.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceEvenly) {
         Row(verticalAlignment = Alignment.CenterVertically) { IconBubble(glyph, a, b, 26); Spacer(Modifier.width(8.dp)); Txt(label, 13, true, color, maxLines = 1) }
-        FitTxt("฿ " + Fmt.money(amount), 19, true, P.text)
+        Txt("฿ " + Fmt.money(amount), 20, true, P.text, maxLines = 1)
         Txt("$count " + t("ราย", "people"), 12, false, P.text2)
     }
 }
