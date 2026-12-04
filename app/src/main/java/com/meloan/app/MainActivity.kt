@@ -119,6 +119,7 @@ fun Root() {
         is Screen.Users -> if (Cloud.isOwner) UsersScreen() else SettingsScreen()
         is Screen.SyncInfo -> SyncScreen()
         is Screen.Diagnostics -> DiagnosticsScreen()
+        is Screen.MonthTable -> MonthTableScreen()
     }
     CrashLog.lastCrash?.let { CrashDialog(it) }
 }

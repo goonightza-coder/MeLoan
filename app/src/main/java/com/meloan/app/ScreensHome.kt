@@ -24,8 +24,7 @@ import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 
-// ================================================================ หน้าหลัก (รุ่น 3.5 โทนฟ้า)
-
+// helpers
 private fun sumPaid(pays: List<Payment>, ym: YearMonth) =
     pays.filter { !it.voided && YearMonth.from(LocalDate.ofEpochDay(Calc.dayOf(it.at))) == ym }.fold(Calc.ZERO) { a, p -> a + p.amount }
 
@@ -33,117 +32,127 @@ private fun sumPaid(pays: List<Payment>, ym: YearMonth) =
 private fun deltaPct(now: BigDecimal, prev: BigDecimal): Int? =
     if (prev.signum() == 0) null else now.subtract(prev).multiply(BigDecimal(100)).divide(prev, 0, RoundingMode.HALF_UP).toInt()
 
+// ================================================================ หน้าแรก (รุ่น 4.0 ใช้ง่าย: วันนี้ต้องทำอะไร)
+
 @Composable
 fun HomeScreen() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val loans = Store.loans.toList(); val pays = Store.payments.toList()
     val capList = Store.capital.toList(); val exps = Store.expenses.toList()
     val st = Calc.stats(loans, pays)
-    val now = LocalDate.now()
-    val monthLabel = monthName(now.monthValue) + " " + (if (App.prefs.lang.value == "en") now.year else now.year + 543)
     val capLeft = Calc.available(Calc.capitalTotal(capList, exps), st.principalLeft)
     val profLeft = Calc.profitRemaining(loans, pays, capList, exps)
-    val mi = Calc.monthInterest(loans, pays)
+    val today = Calc.today()
+    val views = Store.views()
+    val collect = views.filter { (it.overdue + it.dueToday).signum() > 0 }.sortedByDescending { it.maxDays }
+    val total = collect.fold(Calc.ZERO) { a, v -> a + v.overdue + v.dueToday }
+    val soon = views.filter { v -> (v.overdue + v.dueToday).signum() == 0 && v.hasLoans && !v.allPaid && (v.nextDue?.let { it - today in 1..3 } == true) }
+        .sortedBy { it.nextDue }
+    var showAll by remember { mutableStateOf(false) }
+    val now = LocalDate.now()
+    val dow = listOf("จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์")[now.dayOfWeek.value - 1]
     Column(Modifier.fillMaxSize().background(P.bg)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             FixedFont {
-                Column(Modifier.fillMaxSize()) {
-                    // ---------- หัว: ทักทาย + การ์ดเงินรวมคงเหลือ (พอดีหน้าเดียว ไม่ต้องเลื่อน)
-                    Box(Modifier.fillMaxWidth().weight(1.55f)) {
-                        Box(Modifier.fillMaxWidth().fillMaxHeight(0.62f).clip(RoundedCornerShape(bottomStart = 34.dp, bottomEnd = 34.dp)).background(P.head))
-                        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                                    Txt(App.prefs.ownerName.value.trim().take(1).ifBlank { "M" }, 19, true, Color.White)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Txt(t("สวัสดีครับ", "Hello"), 12, false, P.soft, maxLines = 1)
-                                    Txt(App.prefs.ownerName.value, 18, true, Color.White, maxLines = 1)
-                                }
-                                if (Sync.active) SyncPill()
-                                BellButton()
-                            }
-                            FundsCard(capList.isEmpty() && profLeft.signum() == 0, capLeft, profLeft, Modifier.weight(1f))
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    // ---------- หัว
+                    Row(Modifier.fillMaxWidth().background(P.headH).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Txt(t("สวัสดี คุณ", "Hello, ") + App.prefs.ownerName.value, 21, true, Color.White, maxLines = 1)
+                            Txt(t("วัน$dow ที่ ", "") + Fmt.date(today), 14, false, P.soft, maxLines = 1)
                         }
+                        if (Sync.active) SyncPill()
+                        BellButton()
                     }
-                    Column(Modifier.weight(3.2f).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 8.dp)) {
-                        HomeHead(t("กระเป๋าเงิน", "Wallets"), t("จัดการ ›", "Manage ›"), P.primary) { Nav.push(Screen.Wallets) }
-                        HomeWalletStrip()
-                        Gap(10)
-                        HomeHead(t("ดอกเบี้ยที่ต้องเก็บเดือนนี้", "Interest due this month"), monthLabel)
-                        Column(Modifier.fillMaxWidth().weight(1.35f).soft(22.dp).clickable { Nav.push(Screen.FollowUp) }.padding(horizontal = 18.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.SpaceBetween) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconBubble("%", 0xFF2FD18A, 0xFF0E9A55, 30); Spacer(Modifier.width(10.dp))
-                                Txt("฿ " + Fmt.money(mi.total), 24, true, P.text, maxLines = 1)
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        // ---------- สรุปวันนี้
+                        if (collect.isEmpty()) {
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.grad(0xFF2FD18A, 0xFF0E9A55)).padding(20.dp)) {
+                                Txt(t("วันนี้ไม่มีใครต้องเก็บเงิน", "No one to collect from today"), 21, true, Color.White)
+                                Gap(2); Txt(t("ทุกคนจ่ายตรงเวลา เรียบร้อยดี", "Everyone is on time"), 15, false, Color.White.copy(alpha = 0.9f))
                             }
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE3ECF8)))
-                            Gap(2)
-                            SplitRow(t("เก็บแล้ว", "Collected"), "฿ " + Fmt.money(mi.collected), P.green, t("ยังไม่ได้เก็บ", "Pending"), "฿ " + Fmt.money(mi.pending), P.orange, compact = true)
+                        } else {
+                            Row(Modifier.fillMaxWidth().soft(24.dp).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Txt(t("วันนี้ต้องเก็บเงิน", "Collect today from"), 15, false, P.text2)
+                                    Txt("${collect.size} " + t("คน", "people"), 32, true, P.text)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Txt(t("รวมทั้งหมด", "Total"), 15, false, P.text2)
+                                    Txt("฿ " + money0(total), 28, true, P.red, maxLines = 1)
+                                }
+                            }
+                            Gap(18)
+                            Txt(t("รายชื่อที่ต้องเก็บ", "To collect"), 18, true, P.text)
+                            Txt(t("ได้รับเงินแล้ว กดปุ่มสีเขียว", "Got the money? Tap the green button"), 14, false, P.text2)
+                            Gap(10)
+                            (if (showAll) collect else collect.take(5)).forEach { v ->
+                                val (line, col) = statusLine(v)
+                                val loan = urgentLoan(v)
+                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).soft(24.dp).clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }) {
+                                    Box(Modifier.width(8.dp).fillMaxHeight().background(col))
+                                    Column(Modifier.weight(1f).padding(16.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Txt(v.debtor.name, 19, true, maxLines = 1)
+                                                Txt(line, 14, true, col, maxLines = 2)
+                                            }
+                                            Spacer(Modifier.width(8.dp))
+                                            Txt("฿ " + money0(v.overdue + v.dueToday), 23, true, P.text, maxLines = 1)
+                                        }
+                                        Gap(12)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            EBtn(t("+ รับเงิน", "+ Receive"), { loan?.let { Nav.push(Screen.ReceiveDue(it.loan.id)) } }, Modifier.weight(1f), kind = 0)
+                                            EBtn(t("โทร", "Call"), {
+                                                if (v.debtor.phone.isNotBlank()) ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + v.debtor.phone)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                                else toast(t("ไม่มีเบอร์โทร", "No phone number"))
+                                            }, Modifier.width(100.dp), kind = 2)
+                                        }
+                                    }
+                                }
+                                Gap(12)
+                            }
+                            if (collect.size > 5) Txt(if (showAll) t("ย่อรายการ", "Show less") else t("ดูอีก ${collect.size - 5} คน  ›", "See ${collect.size - 5} more  ›"), 17, true, P.primary,
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { showAll = !showAll }.padding(10.dp), TextAlign.Center)
                         }
-                        Gap(10)
-                        HomeHead(t("ติดตามเงิน", "Collections"))
-                        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            DueBox(t("ต้องเก็บวันนี้", "Due today"), "+", 0xFF5FA2FF, 0xFF1E6BE6, P.primary, st.dueTodayCount, st.dueToday, 1, Modifier.weight(1f).fillMaxHeight())
-                            DueBox(t("ค้างชำระ", "Overdue"), "!", 0xFFFF7B7B, 0xFFE23C3C, P.red, st.overdueCount, st.overdue, 0, Modifier.weight(1f).fillMaxHeight())
+                        // ---------- ใกล้ถึงกำหนด
+                        if (soon.isNotEmpty()) {
+                            Gap(18)
+                            Txt(t("ใกล้ถึงกำหนด (3 วันข้างหน้า)", "Coming up (next 3 days)"), 18, true, P.text)
+                            Gap(8)
+                            Column(Modifier.fillMaxWidth().soft(24.dp)) {
+                                soon.forEachIndexed { i, v ->
+                                    if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE3ECF8)))
+                                    val dd = ((v.nextDue ?: today) - today).toInt()
+                                    val amt = urgentLoan(v)?.nextUnpaid?.unpaid ?: Calc.ZERO
+                                    Row(Modifier.fillMaxWidth().clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Txt(v.debtor.name, 17, true, maxLines = 1)
+                                            Txt(if (dd == 1) t("พรุ่งนี้", "Tomorrow") else t("อีก $dd วัน", "In $dd days"), 14, true, P.orange)
+                                        }
+                                        Txt("฿ " + money0(amt), 19, true, P.text, maxLines = 1)
+                                    }
+                                }
+                            }
                         }
-                        Gap(10)
-                        HomeHead(t("รายจ่าย", "Expenses"), monthLabel)
-                        Row(Modifier.fillMaxWidth().weight(0.6f).soft(22.dp).clickable { Nav.push(Screen.Expenses) }.padding(horizontal = 18.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            IconBubble("minus", 0xFFFF7B7B, 0xFFE23C3C, 30); Spacer(Modifier.width(10.dp))
-                            Txt(t("รายจ่ายเดือนนี้", "This month"), 14, false, P.text2, Modifier.weight(1f), maxLines = 1)
-                            Txt("฿ " + Fmt.money(Calc.expenseSum(Calc.expensesOfMonth(exps, YearMonth.now()))), 20, true, P.red, maxLines = 1)
-                            Spacer(Modifier.width(8.dp))
-                            Txt("›", 22, true, P.grey)
+                        // ---------- เงินในมือ
+                        Gap(18)
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.hero).clickable { Nav.push(Screen.Wallets) }.padding(18.dp)) {
+                            Txt(t("เงินในมือตอนนี้", "Money on hand"), 15, false, P.soft)
+                            FitTxt("฿ " + Fmt.money(capLeft + profLeft), 30, true, Color.White)
+                            Gap(4)
+                            Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t("  ·  กำไร ฿", "  ·  Profit ฿") + money0(profLeft), 14, false, Color.White.copy(alpha = 0.9f), maxLines = 1)
                         }
+                        Gap(14)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            EBtn(t("+ ปล่อยกู้ใหม่", "+ New loan"), { Nav.push(Screen.Debtors(true)) }, Modifier.weight(1f), kind = 1)
+                            EBtn(t("บันทึกรายจ่าย", "Add expense"), { Nav.push(Screen.ExpenseForm()) }, Modifier.weight(1f), kind = 2)
+                        }
+                        Gap(16)
                     }
                 }
             }
         }
         BottomNav(0)
-    }
-}
-
-@Composable
-private fun FundsCard(empty: Boolean, capLeft: BigDecimal, profLeft: BigDecimal, modifier: Modifier) {
-    Box(modifier.fillMaxWidth().soft(26.dp, Color.Transparent).background(P.hero).clickable { Nav.push(if (Cloud.canManage) Screen.Capital else Screen.Wallets) }) {
-        Canvas(Modifier.matchParentSize()) {
-            drawCircle(Color.White.copy(alpha = 0.10f), size.width * 0.42f, Offset(size.width * 0.98f, size.height * 1.1f))
-            drawCircle(Color.White.copy(alpha = 0.06f), size.width * 0.26f, Offset(size.width * 0.72f, size.height * 1.3f))
-        }
-        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceEvenly) {
-            if (empty) {
-                Txt(t("ยังไม่ได้ตั้งเงินทุน: แตะเพื่อใส่เงินทุนสำหรับปล่อย", "No capital yet: tap to add"), 15, true, Color.White)
-            } else {
-                Column {
-                    Txt(t("เงินรวมคงเหลือ", "Total funds left"), 13, false, P.soft, maxLines = 1)
-                    FitTxt("฿ " + Fmt.money(capLeft + profLeft), 30, true, Color.White)
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.22f)))
-                SplitRow(t("เงินต้นคงเหลือ", "Principal left"), "฿ " + Fmt.money(capLeft), Color.White,
-                    t("กำไรคงเหลือ", "Profit left"), "฿ " + Fmt.money(profLeft), Color(0xFFFFE08A), P.soft, Color.White.copy(alpha = 0.22f), compact = true)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeHead(title: String, right: String? = null, rightColor: Color = P.text2, onRight: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Txt(title, 13, true, P.text2, Modifier.weight(1f), maxLines = 1)
-        if (right != null) Txt(right, 13, onRight != null, rightColor, if (onRight != null) Modifier.clickable { onRight() } else Modifier)
-    }
-}
-
-@Composable
-private fun DueBox(label: String, glyph: String, a: Long, b: Long, color: Color, count: Int, amount: BigDecimal, group: Int, modifier: Modifier) {
-    Column(modifier.soft(22.dp).clickable { Nav.push(Screen.FollowOnly(group)) }.padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.SpaceEvenly) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBubble(glyph, a, b, 24); Spacer(Modifier.width(8.dp))
-            Txt(label, 13, true, color, Modifier.weight(1f), maxLines = 1)
-            Txt("$count " + t("ราย", "ppl"), 11, true, color, Modifier.clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 1.dp), maxLines = 1)
-        }
-        Txt("฿ " + Fmt.money(amount), 20, true, P.text, maxLines = 1)
     }
 }

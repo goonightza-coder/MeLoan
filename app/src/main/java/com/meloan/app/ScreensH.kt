@@ -95,25 +95,43 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
     var tab by remember { mutableStateOf(if (startTab >= 2) 1 else 0) }
     val v = Store.view(d)
     val ctx = LocalContext.current
-    val (stTxt, stCol) = statusOf(v)
     FixedFont {
         Page(shortName(d.name), bottom = {
             if (tab == 0) Box(Modifier.fillMaxWidth().background(P.bg).padding(12.dp)) { PBtn(t("+ ปล่อยเงินใหม่ให้คนนี้", "+ New loan for this debtor"), { Nav.push(Screen.LoanForm(d.id)) }, Modifier.fillMaxWidth(), outline = true) }
         }) {
-            Row(Modifier.card(14.dp)) {
-                Avatar(d.photo, d.name, 56); Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Txt(shortName(d.name), 17, true, maxLines = 1); Gap(4)
-                    Txt(d.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }, 14, false, P.text2, maxLines = 1)
+            Column(Modifier.card(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(d.photo, d.name, 64); Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Txt(d.name, 21, true, maxLines = 2); Gap(2)
+                        Txt(d.phone.ifBlank { t("ไม่มีเบอร์โทร", "No phone") }, 16, false, P.text2, maxLines = 1)
+                    }
                 }
-                Spacer(Modifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    SoftPill(stTxt, stCol)
-                    if (d.phone.isNotBlank()) { Gap(8); MiniBtn(t("โทร", "Call"), true) { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                if (d.phone.isNotBlank()) {
+                    Gap(12)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        EBtn(t("โทรหา", "Call"), { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.weight(1f), kind = 2, height = 48)
+                        EBtn(t("ส่งข้อความ", "Message"), { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + d.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.weight(1f), kind = 4, height = 48)
+                    }
+                }
+            }
+            if (v.hasLoans && !v.allPaid) {
+                Gap(12)
+                val due = v.overdue + v.dueToday
+                val (line, col) = statusLine(v)
+                val late = due.signum() > 0
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(if (late) Color(0xFFFDECEC) else Color(0xFFE4F7EE)).padding(18.dp)) {
+                    Txt(if (late) t("ตอนนี้ค้างอยู่", "Owed now") else t("ยังไม่มียอดค้าง", "Nothing owed now"), 15, true, col)
+                    Txt("฿ " + Fmt.money(if (late) due else v.outstanding), 28, true, col, maxLines = 1)
+                    Txt(if (late) line else t("ยอดที่เหลือทั้งหมด · ", "Total left · ") + line, 14, false, col, maxLines = 2)
+                }
+                urgentLoan(v)?.let { u ->
+                    Gap(12)
+                    EBtn(t("+ รับเงินจาก ", "+ Receive from ") + shortName(d.name), { Nav.push(Screen.ReceiveDue(u.loan.id)) }, Modifier.fillMaxWidth(), kind = 0, height = 60, size = 19)
                 }
             }
             Gap(10)
-            Chips(listOf(t("สัญญา", "Loans"), t("ข้อมูล", "Info")), tab) { tab = it }
+            Chips(listOf(t("สัญญา", "Loans"), t("ข้อมูลส่วนตัว", "Profile")), tab) { tab = it }
             when (tab) {
                 0 -> TabLoans(d, v)
                 else -> TabInfo(d)
@@ -220,17 +238,21 @@ private fun LoanCard(s: Calc.LoanSummary, no: Int) {
                 }
             }
             Gap(10)
-            Row {
-                val rate = Calc.monthlyRate(l.ratePct, l.freq).stripTrailingZeros().toPlainString() + t("%/เดือน", "%/mo")
-                val paid = if (l.openEnded) t("$paidN งวด", "$paidN") else "$paidN/${l.periods}"
-                listOf(t("เงินต้น", "Principal") to "฿ " + money0(if (l.openEnded) s.principalOutstanding else l.principal), t("ดอกเบี้ย", "Rate") to rate,
-                    t("จ่ายแล้ว", "Paid") to paid).forEach { (a, b) ->
-                    Column(Modifier.weight(1f)) { Txt(a, 12, false, P.text2, maxLines = 1); FitTxt(b, 15, true) }
+            Column {
+                val rate = Calc.monthlyRate(l.ratePct, l.freq).stripTrailingZeros().toPlainString() + t("% ต่อเดือน", "% / month")
+                listOf(Triple(t("ยืมไป", "Borrowed"), "฿ " + money0(l.principal), P.text),
+                    Triple(t("ดอกเบี้ย", "Interest"), rate, P.text),
+                    Triple(t("จ่ายแล้ว", "Paid"), "฿ " + money0(s.received + s.penaltyReceived) + if (l.openEnded) "" else t("  ($paidN/${l.periods} งวด)", "  ($paidN/${l.periods})"), P.green),
+                    Triple(t("ยังเหลือ", "Left"), "฿ " + money0(s.outstanding), if (over) P.red else P.text)).forEachIndexed { i, (a, b, c) ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFEEF2F8)))
+                    Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Txt(a, 15, false, P.text2, Modifier.width(78.dp), maxLines = 1); FitTxt(b, 16, true, c, Modifier.weight(1f), TextAlign.End)
+                    }
                 }
             }
             if (!s.closed) {
                 Gap(10)
-                CardBtn(t("รับเงิน", "Receive"), true, Modifier.fillMaxWidth()) { Nav.push(Screen.ReceiveDue(l.id)) }
+                EBtn(t("+ รับเงินสัญญานี้", "+ Receive for this loan"), { Nav.push(Screen.ReceiveDue(l.id)) }, Modifier.fillMaxWidth(), kind = if (over) 0 else 4, height = 50)
             }
         }
     }

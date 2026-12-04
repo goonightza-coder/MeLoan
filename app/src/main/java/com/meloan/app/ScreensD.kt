@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -207,28 +208,65 @@ private fun SRow(label: String, value: String = "", onClick: (() -> Unit)? = nul
 
 @Composable
 fun SettingsScreen() {
-    val on = t("เปิด", "On"); val off = t("ปิด", "Off")
-    Page(t("ตั้งค่า", "Settings"), back = false, nav = 4) {
-        ListCard(t("บัญชีและความเป็นส่วนตัว", "Account & privacy")) {
-            ListRow(t("บัญชีและการซิงค์", "Account & sync"), (if (Sync.online) t("ออนไลน์", "Online") else t("ออฟไลน์", "Offline")) + " · " + Cloud.email, first = true) { Nav.push(Screen.SyncInfo) }
-            if (Cloud.isOwner) ListRow(t("ผู้ใช้และสิทธิ์", "Users & access")) { Nav.push(Screen.Users) }
+    val loans = Store.loans.toList(); val pays = Store.payments.toList()
+    val capList = Store.capital.toList(); val exps = Store.expenses.toList()
+    val st = Calc.stats(loans, pays)
+    val capLeft = Calc.available(Calc.capitalTotal(capList, exps), st.principalLeft)
+    val profLeft = Calc.profitRemaining(loans, pays, capList, exps)
+    Page(t("อื่นๆ", "More"), back = false, nav = 3) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.hero).clickable { Nav.push(Screen.Wallets) }.padding(18.dp)) {
+            Txt(t("เงินในมือตอนนี้", "Money on hand"), 15, false, P.soft)
+            FitTxt("฿ " + Fmt.money(capLeft + profLeft), 30, true, Color.White)
+            Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t("  ·  กำไร ฿", "  ·  Profit ฿") + money0(profLeft), 14, false, Color.White.copy(alpha = 0.9f), maxLines = 1)
         }
-        ListCard(t("การปล่อยกู้", "Lending")) {
-            ListRow(t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst."), first = true) { Nav.push(Screen.LoanDefaults) }
-            ListRow(t("หลักประกัน", "Collateral")) { Nav.push(Screen.Collaterals) }
-            ListRow(t("ประวัติเงินเข้า-ออก", "Cash history")) { Nav.push(Screen.History) }
+        Gap(16)
+        MoreGroup(t("งานเงิน", "Money")) {
+            MoreRow("minus", 0xFFFF7B7B, 0xFFE23C3C, t("บันทึกรายจ่าย", "Add expense"), t("จ่ายค่าอะไรไป", "What you spent"), true) { Nav.push(Screen.ExpenseForm()) }
+            MoreRow("list", 0xFFFF9A9A, 0xFFE25555, t("รายจ่ายทั้งหมด", "All expenses"), t("ดูย้อนหลังแต่ละเดือน", "By month")) { Nav.push(Screen.Expenses) }
+            if (Cloud.canManage) MoreRow("฿", 0xFFFFB347, 0xFFF07C16, t("ใส่ทุน / ถอนเงิน", "Capital in / out"), t("เติมเงินทุนหรือเอาเงินออก", "Add or withdraw money")) { Nav.push(Screen.Capital) }
+            MoreRow("diamond", 0xFF2DD4C4, 0xFF0E9AA8, t("กระเป๋าเงิน", "Wallets"), t("เงินสด / บัญชีธนาคาร", "Cash / bank accounts")) { Nav.push(Screen.Wallets) }
+            MoreRow("swap", 0xFF19D3C5, 0xFF0E8FA6, t("โอนระหว่างกระเป๋า", "Move money"), t("ย้ายเงินสดเข้าธนาคาร ฯลฯ", "e.g. cash to bank")) { Nav.push(Screen.WalletTransfer) }
         }
-        ListCard(t("ข้อมูล", "Data")) {
-            if (Cloud.canManage && Store.hasDemo()) ListRow(t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), if (Store.hasDemo()) t("มีอยู่", "Present") else t("ไม่มี", "None"), first = true) { Nav.push(Screen.DemoData) }
-            ListRow(t("พื้นที่เก็บข้อมูล", "Storage"), first = !(Cloud.canManage && Store.hasDemo())) { Nav.push(Screen.StorageScreen) }
-            if (Cloud.isOwner) ListRow(t("ประวัติการแก้ไข", "Audit log"), "${Store.audit.size}") { Nav.push(Screen.AuditLog) }
-            if (Cloud.canManage) ListRow(t("ถังขยะ", "Trash"), "${Store.trash.size}") { Nav.push(Screen.Trash) }
+        MoreGroup(t("ลูกหนี้", "Debtors")) {
+            MoreRow("+", 0xFF9B6BFF, 0xFF6A3FE0, t("ปล่อยกู้ใหม่", "New loan"), t("สร้างสัญญาให้ลูกหนี้", "Create a loan"), true) { Nav.push(Screen.Debtors(true)) }
+            MoreRow("!", 0xFFFF8A4C, 0xFFE8531E, t("ติดตามหนี้", "Follow up"), t("ใครค้าง ใครใกล้ครบ", "Who is late or due soon")) { Nav.push(Screen.FollowUp) }
+            MoreRow("check", 0xFF5FA2FF, 0xFF1E6BE6, t("หลักประกัน", "Collateral"), t("ของที่ลูกหนี้นำมาค้ำ", "Items held")) { Nav.push(Screen.Collaterals) }
         }
-        ListCard(t("ทั่วไป", "General")) {
-            ListRow(t("ภาษา", "Language"), if (App.prefs.lang.value == "en") "English" else "ไทย", first = true) { App.prefs.setLang(if (App.prefs.lang.value == "en") "th" else "en") }
-            ListRow(t("วินิจฉัยปัญหา", "Diagnostics")) { Nav.push(Screen.Diagnostics) }
+        MoreGroup(t("ดูสรุป", "Summaries")) {
+            MoreRow("list", 0xFF4FC3F7, 0xFF1E88E5, t("รายงาน", "Reports"), t("ได้เงินเท่าไร ค้างเท่าไร", "Collected and owed"), true) { Nav.push(Screen.Reports) }
+            MoreRow("undo", 0xFF8FA6C8, 0xFF5E7CA8, t("ประวัติเงินเข้า-ออก", "Cash history"), t("ทุกรายการรับ-จ่าย", "Every in and out")) { Nav.push(Screen.History) }
         }
-        Txt("MeLoan " + BuildConfig.VERSION_NAME + t(" · ข้อมูลและรูปถ่ายซิงค์ขึ้นระบบออนไลน์", " · data and photos synced online"), 12, false, P.text2, Modifier.fillMaxWidth().padding(top = 6.dp), TextAlign.Center)
+        MoreGroup(t("ตั้งค่า", "Settings")) {
+            MoreRow(App.prefs.ownerName.value.take(1).ifBlank { "M" }, 0xFF8A98B0, 0xFF5E6E88, t("บัญชีของฉัน", "My account"), Cloud.email + " · " + if (Sync.online) t("ออนไลน์", "online") else t("ออฟไลน์", "offline"), true) { Nav.push(Screen.SyncInfo) }
+            if (Cloud.isOwner) MoreRow("edit", 0xFF9B6BFF, 0xFF6A3FE0, t("ผู้ใช้และสิทธิ์", "Users & access"), t("ใครใช้แอปได้บ้าง", "Who can use the app")) { Nav.push(Screen.Users) }
+            MoreRow("%", 0xFF2FD18A, 0xFF0E9A55, t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst.")) { Nav.push(Screen.LoanDefaults) }
+            MoreRow("ก", 0xFF4F9BFF, 0xFF1E6BE6, t("ภาษา", "Language"), if (App.prefs.lang.value == "en") "English" else "ไทย") { App.prefs.setLang(if (App.prefs.lang.value == "en") "th" else "en") }
+        }
+        MoreGroup(t("ข้อมูล", "Data")) {
+            MoreRow("diamond", 0xFF8FA6C8, 0xFF5E7CA8, t("พื้นที่เก็บข้อมูล", "Storage"), t("รูปถ่ายและข้อมูลในเครื่อง", "Photos and local data"), true) { Nav.push(Screen.StorageScreen) }
+            if (Cloud.isOwner) MoreRow("list", 0xFF8FA6C8, 0xFF5E7CA8, t("ประวัติการแก้ไข", "Audit log"), "${Store.audit.size} " + t("รายการ", "entries")) { Nav.push(Screen.AuditLog) }
+            if (Cloud.canManage) MoreRow("minus", 0xFFB0BCCF, 0xFF7D8BA3, t("ถังขยะ", "Trash"), "${Store.trash.size} " + t("รายการ กู้คืนได้", "items, restorable")) { Nav.push(Screen.Trash) }
+            if (Cloud.canManage && Store.hasDemo()) MoreRow("?", 0xFFB0BCCF, 0xFF7D8BA3, t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), t("มีอยู่", "Present")) { Nav.push(Screen.DemoData) }
+            MoreRow("?", 0xFFB0BCCF, 0xFF7D8BA3, t("วินิจฉัยปัญหา", "Diagnostics"), t("ใช้เมื่อแอปมีปัญหา", "When something goes wrong")) { Nav.push(Screen.Diagnostics) }
+        }
+        Txt("MeLoan " + BuildConfig.VERSION_NAME, 13, false, P.text2, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), TextAlign.Center)
+    }
+}
+
+@Composable
+private fun MoreGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Txt(title, 16, true, P.text2, Modifier.padding(start = 4.dp, bottom = 8.dp))
+    Column(Modifier.fillMaxWidth().soft(22.dp), content = content)
+    Gap(16)
+}
+
+@Composable
+private fun MoreRow(glyph: String, a: Long, b: Long, title: String, sub: String, first: Boolean = false, onClick: () -> Unit) {
+    if (!first) Box(Modifier.fillMaxWidth().padding(start = 76.dp, end = 16.dp).height(1.dp).background(Color(0xFFEEF2F8)))
+    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBubble(glyph, a, b, 44); Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) { Txt(title, 17, true, maxLines = 1); Txt(sub, 13, false, P.text2, maxLines = 1) }
+        Txt("›", 26, true, Color(0xFFB4C0D4))
     }
 }
 

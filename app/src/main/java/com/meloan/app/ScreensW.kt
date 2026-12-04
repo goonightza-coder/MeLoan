@@ -4,6 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -286,10 +291,10 @@ fun ReceiveDueScreen(loanId: String) {
         for (s in targets) { if (left.signum() <= 0) break; val part = left.min(s.unpaid + s.penaltyDue); if (part.signum() > 0) { out.add(s to part); left -= part } }
         return out
     }
-    Page(t("รับเงิน", "Receive payment"), bottom = {
-        Box(Modifier.padding(12.dp)) {
-            PBtn(t("บันทึกรับเงิน และออกใบเสร็จ", "Save and issue receipt"), {
-                if (done) return@PBtn
+    Page(t("รับเงิน", "Receive payment"), bell = false, bottom = {
+        Box(Modifier.background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            EBtn(if (amt != null && amt.signum() > 0) t("ยืนยัน รับเงิน ฿ ", "Confirm ฿ ") + Fmt.money(amt) else t("ใส่จำนวนเงินก่อน", "Enter an amount"), {
+                if (done) return@EBtn
                 when {
                     amt == null || amt.signum() <= 0 -> toast(t("ใส่จำนวนเงินให้ถูกต้อง", "Enter a valid amount"))
                     amt > dueNow -> toast(t("เกินยอดที่ต้องชำระ (${Fmt.money(dueNow)})", "More than the amount due (${Fmt.money(dueNow)})"))
@@ -305,39 +310,77 @@ fun ReceiveDueScreen(loanId: String) {
                         Nav.replace(Screen.Receipt(saved.last().id))
                     }
                 }
-            }, Modifier.fillMaxWidth(), enabled = !done)
+            }, Modifier.fillMaxWidth(), kind = 0, height = 60, size = 19)
         }
     }) {
-        // พอดีจอเดียว: ชื่อ + ยอดค้างในการ์ดเดียว วันที่กับยอดรับอยู่แถวเดียวกัน
-        Column(Modifier.card(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(debtor.photo, debtor.name, 42); Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Txt(shortName(debtor.name), 16, true, maxLines = 1)
-                    Txt((debtor.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }) + t(" · สัญญาที่ ", " · loan ") + loanNo(loan), 12, false, P.text2, maxLines = 1)
-                }
+        val over = targets.filter { it.kind == 3 }
+        Row(Modifier.card(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(debtor.photo, debtor.name, 52); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Txt(t("จาก ", "From ") + shortName(debtor.name), 19, true, maxLines = 1)
+                Txt(when {
+                    over.isNotEmpty() -> t("ค้างอยู่ ฿", "Owes ฿") + Fmt.money(dueNow) + t(" (${targets.size} งวด)", " (${targets.size})")
+                    targets.firstOrNull()?.kind == 2 -> t("ครบวันนี้ ฿", "Due today ฿") + Fmt.money(dueNow)
+                    else -> t("จ่ายล่วงหน้า งวดที่ ", "Early, installment ") + (targets.firstOrNull()?.inst?.no ?: "") + " · ฿" + Fmt.money(dueNow)
+                }, 15, true, if (over.isNotEmpty()) P.red else P.green, maxLines = 2)
             }
-            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Color(0xFFE3ECF8)))
-            val over = targets.filter { it.kind == 3 }
-            val head = when {
-                over.isNotEmpty() -> t("ค้างรวม ${targets.size} งวด · เกินนานสุด ${over.maxOf { it.daysOverdue }} วัน", "${targets.size} due · up to ${over.maxOf { it.daysOverdue }}d late")
-                targets.firstOrNull()?.kind == 2 -> t("ครบกำหนดวันนี้ · งวด ${targets.first().inst.no}", "Due today · #${targets.first().inst.no}")
-                else -> t("จ่ายล่วงหน้า · งวด ${targets.firstOrNull()?.inst?.no ?: ""}", "Early · #${targets.firstOrNull()?.inst?.no ?: ""}")
-            }
-            Txt(head, 13, false, P.text2, maxLines = 1)
-            DueLine(t("ยอดค้าง", "Amount due"), Fmt.money(dueNow), if (over.isNotEmpty()) P.red else P.green, true)
+        }
+        Gap(16)
+        StepHead(1, t("ได้รับเงินเท่าไร", "How much did you get?"))
+        OutlinedTextField(value = amountText, onValueChange = { amountText = it }, singleLine = true, shape = RoundedCornerShape(20.dp), colors = fieldColors(),
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = P.text),
+            prefix = { Txt("฿ ", 26, true, P.text2) },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+        Gap(8)
+        val one = targets.firstOrNull()?.let { it.unpaid + it.penaltyDue }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickAmt(t("จ่ายครบ ", "All ") + money0(dueNow), amt != null && amt.compareTo(dueNow) == 0, Modifier.weight(1f)) { amountText = dueNow.toPlainString() }
+            if (one != null && targets.size > 1) QuickAmt(t("1 งวด ", "1 inst. ") + money0(one), amt != null && amt.compareTo(one) == 0, Modifier.weight(1f)) { amountText = one.toPlainString() }
+            QuickAmt(t("ใส่เอง", "Other"), false, Modifier.weight(1f)) { amountText = "" }
         }
         Gap(10)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it }, Modifier.weight(1f))
-            Field(t("ยอดรับ (บาท)", "Amount (THB)"), amountText, { amountText = it }, KeyboardType.Decimal, modifier = Modifier.weight(1f))
+        if (amt != null && amt.signum() > 0) {
+            val left = (dueNow - amt).max(Calc.ZERO)
+            val ok = left.signum() == 0
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (ok) Color(0xFFE4F7EE) else Color(0xFFFFF1E0)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Txt(t("รับแล้วจะเหลือค้าง", "Left after this"), 14, false, if (ok) P.green else P.orange)
+                Txt(if (ok) t("฿ 0  ไม่มีค้าง", "฿ 0  nothing left") else "฿ " + Fmt.money(left), 20, true, if (ok) P.green else P.orange)
+            }
         }
-        if (amt != null && amt.signum() > 0 && amt < dueNow) Txt(t("ค้างต่อ ฿ ", "Still due ฿ ") + Fmt.money(dueNow - amt), 13, true, P.red, maxLines = 1)
-        else Txt(t("จ่ายทีละส่วนได้ ระบบตัดงวดที่ค้างนานสุดก่อน", "Partial payments OK; oldest installment is paid first"), 12, false, P.text2, maxLines = 1)
-        Gap(8)
-        Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
+        Gap(16)
+        StepHead(2, t("รับเป็น", "Received as"))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            channels.forEachIndexed { i, c ->
+                val on = channel == i
+                Box(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Color(0xFFE4F7EE) else Color.White)
+                    .border(if (on) 3.dp else 2.dp, if (on) P.green else Color(0xFFD5DEEC), RoundedCornerShape(18.dp))
+                    .clickable { channel = i; wallet = walletForChannel(i, wallet) }, contentAlignment = Alignment.Center) {
+                    Txt(c, 16, true, if (on) P.green else P.text, maxLines = 1)
+                }
+            }
+        }
+        Gap(6)
         WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet, channel) { wallet = it }
-        Field(t("หมายเหตุ", "Notes"), note, { note = it })
+        Gap(10)
+        StepHead(3, t("วันที่รับเงิน", "Date received"))
+        DateField(t("วันที่", "Date"), payDay, { payDay = it })
+        Field(t("หมายเหตุ (ไม่ต้องใส่ก็ได้)", "Notes (optional)"), note, { note = it })
+    }
+}
+
+@Composable
+private fun StepHead(n: Int, title: String) {
+    Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(30.dp).clip(CircleShape).background(P.primary), contentAlignment = Alignment.Center) { Txt("$n", 16, true, Color.White) }
+        Spacer(Modifier.width(10.dp)); Txt(title, 18, true, P.text)
+    }
+}
+
+@Composable
+private fun QuickAmt(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(48.dp).clip(RoundedCornerShape(16.dp)).background(if (on) P.primary else Color.White)
+        .border(2.dp, if (on) P.primary else Color(0xFFD5DEEC), RoundedCornerShape(16.dp)).clickable { onClick() }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        FitTxt(text, 14, true, if (on) Color.White else P.text)
     }
 }
 

@@ -61,7 +61,7 @@ fun CalendarScreen() {
         else -> green
     }
 
-    Page(t("ปฏิทิน", "Calendar"), back = false, nav = 1) {
+    Page(t("ปฏิทิน", "Calendar"), back = false, nav = 2) {
         MonthSwitcher(ym) { ym = it }
         Row(Modifier.softCard().padding(vertical = 14.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
             listOf(Triple(t("เก็บแล้ว", "Collected"), collected, green), Triple(t("รอเก็บ", "Upcoming"), upcoming, P.orange), Triple(t("ค้าง", "Overdue"), late, P.red)).forEachIndexed { k, (lab, v, c) ->

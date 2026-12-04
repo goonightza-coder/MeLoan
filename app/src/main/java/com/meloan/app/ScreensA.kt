@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -116,28 +117,127 @@ fun statusOf(v: Store.DebtorView): Pair<String, Color> {
 @Composable
 fun DebtorsScreen(pick: Boolean) {
     var q by remember { mutableStateOf("") }
-    var ym by remember { mutableStateOf(YearMonth.now()) }
+    var tab by remember { mutableStateOf(0) }
     val all = Store.views()
     val filtered = all.filter { v -> q.isBlank() || v.debtor.name.contains(q, true) || v.debtor.phone.contains(q) }
-    val list = filtered.sortedBy { it.debtor.name }
-    Page(if (pick) t("เลือกลูกหนี้", "Pick a debtor") else t("ลูกหนี้", "Debtors"), back = pick, nav = if (pick) null else 3,
-        right = if (pick) null else t("+ เพิ่ม", "+ Add"), onRight = { Nav.push(Screen.DebtorForm(null)) }) {
-        Field(t("ค้นหาชื่อหรือเบอร์", "Search name or phone"), q, { q = it })
-        if (list.isEmpty()) Txt(t("ยังไม่มีรายชื่อ กด + เพื่อเพิ่ม", "No debtors yet, tap + to add"), 15, false, P.text2, Modifier.padding(24.dp).fillMaxWidth(), TextAlign.Center)
-        if (pick) {
-            list.forEach { v ->
-                val (txt, col) = statusOf(v)
-                Row(Modifier.card(12.dp).clickable { Nav.replace(Screen.LoanForm(v.debtor.id)) }, verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(v.debtor.photo, v.debtor.name, 48); Box(Modifier.size(10.dp))
+    if (pick) {
+        Page(t("เลือกลูกหนี้", "Pick a debtor"), bell = false) {
+            Field(t("พิมพ์ชื่อเพื่อค้นหา", "Type a name to search"), q, { q = it })
+            if (filtered.isEmpty()) Txt(t("ยังไม่มีรายชื่อ", "No debtors yet"), 16, false, P.text2, Modifier.padding(24.dp).fillMaxWidth(), TextAlign.Center)
+            filtered.sortedBy { it.debtor.name }.forEach { v ->
+                Row(Modifier.card(14.dp).clickable { Nav.replace(Screen.LoanForm(v.debtor.id)) }, verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(v.debtor.photo, v.debtor.name, 52); Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Txt(v.debtor.name, 16, true, maxLines = 1)
-                        Txt(t("ยอดค้างชำระ: ", "Outstanding: ") + Fmt.money(v.outstanding) + (v.nextDue?.let { t(" · ครบ ", " · due ") + Fmt.date(it) } ?: ""), 12, false, P.text2, maxLines = 2)
+                        Txt(v.debtor.name, 18, true, maxLines = 1)
+                        Txt(if (v.outstanding.signum() > 0) t("ยังเหลือ ฿", "Left ฿") + money0(v.outstanding) else t("ไม่มียอดค้าง", "Nothing owed"), 14, false, P.text2, maxLines = 1)
                     }
-                    Pill(txt, col)
+                    Txt(t("เลือก ›", "Pick ›"), 16, true, P.primary)
                 }
-                Gap(8)
+                Gap(10)
             }
-        } else if (list.isNotEmpty()) MonthTable(list, ym) { ym = it }
+            Gap(6)
+            EBtn(t("+ เพิ่มลูกหนี้ใหม่", "+ New debtor"), { Nav.push(Screen.DebtorForm(null)) }, Modifier.fillMaxWidth(), kind = 2)
+        }
+        return
+    }
+    fun groupOf(v: Store.DebtorView) = when {
+        v.overdue.signum() > 0 || v.dueToday.signum() > 0 -> 0
+        v.hasLoans && !v.allPaid -> 1
+        else -> 2
+    }
+    val groups = (0..2).map { g -> filtered.filter { groupOf(it) == g } }
+    val list = when (tab) {
+        0 -> groups[0].sortedByDescending { it.maxDays }
+        1 -> groups[1].sortedBy { it.nextDue ?: Long.MAX_VALUE }
+        else -> groups[2].sortedBy { it.debtor.name }
+    }
+    Page(t("ลูกหนี้", "Debtors"), back = false, nav = 1, bottom = {
+        Row(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            EBtn(t("+ เพิ่มลูกหนี้", "+ Debtor"), { Nav.push(Screen.DebtorForm(null)) }, Modifier.weight(1f), kind = 2)
+            EBtn(t("+ ปล่อยกู้ใหม่", "+ New loan"), { Nav.push(Screen.Debtors(true)) }, Modifier.weight(1f), kind = 1)
+        }
+    }) {
+        Field(t("พิมพ์ชื่อเพื่อค้นหา", "Type a name to search"), q, { q = it })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(Triple(t("ต้องเก็บ", "To collect"), groups[0].size, P.red), Triple(t("ปกติ", "On track"), groups[1].size, P.green),
+                Triple(t("ปิดแล้ว", "Closed"), groups[2].size, P.text2)).forEachIndexed { i, (l, n, c) ->
+                val on = tab == i
+                Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(16.dp)).background(if (on) c else Color.White)
+                    .border(2.dp, if (on) c else Color(0xFFD5DEEC), RoundedCornerShape(16.dp)).clickable { tab = i }, contentAlignment = Alignment.Center) {
+                    Txt("$l $n", 16, true, if (on) Color.White else c, maxLines = 1)
+                }
+            }
+        }
+        Gap(12)
+        if (list.isEmpty()) Txt(when (tab) { 0 -> t("ไม่มีใครต้องเก็บเงินตอนนี้", "No one to collect from"); 1 -> t("ไม่มีรายชื่อ", "No one here"); else -> t("ยังไม่มีสัญญาที่ปิด", "No closed accounts") },
+            17, false, P.text2, Modifier.fillMaxWidth().padding(28.dp), TextAlign.Center)
+        list.forEach { v -> EasyDebtorCard(v); Gap(12) }
+        Txt(t("ดูแบบตารางรายเดือน  ›", "Monthly table view  ›"), 16, true, P.primary,
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { Nav.push(Screen.MonthTable) }.padding(12.dp), TextAlign.Center)
+    }
+}
+
+/** สัญญาที่ควรรับเงินก่อน: ค้างนานสุด แล้วงวดถัดไปที่ใกล้สุด */
+fun urgentLoan(v: Store.DebtorView): Calc.LoanSummary? = v.sums.filter { !it.closed && it.nextUnpaid != null }
+    .sortedWith(compareByDescending<Calc.LoanSummary> { it.maxDaysOverdue }.thenBy { it.nextUnpaid?.inst?.due ?: Long.MAX_VALUE }).firstOrNull()
+
+/** ประโยคบอกสถานะให้อ่านแล้วเข้าใจทันที */
+fun statusLine(v: Store.DebtorView): Pair<String, Color> {
+    val today = Calc.today()
+    return when {
+        v.overdue.signum() > 0 -> {
+            val n = v.sums.sumOf { s -> s.states.count { it.kind == 3 } }
+            t("ค้าง $n งวด · เลยกำหนดมา ${v.maxDays} วัน", "$n late · ${v.maxDays} days overdue") to P.red
+        }
+        v.dueToday.signum() > 0 -> t("ครบกำหนดวันนี้", "Due today") to P.orange
+        !v.hasLoans -> t("ยังไม่มีสัญญา", "No loans yet") to P.text2
+        v.allPaid -> t("จ่ายครบแล้ว", "Fully paid") to P.blue
+        else -> {
+            val nd = v.nextDue
+            if (nd == null) t("ไม่มีงวดค้าง", "Nothing due") to P.green
+            else { val dd = (nd - today).toInt(); (t("งวดต่อไป ", "Next ") + Fmt.date(nd) + t(" · อีก $dd วัน", " · in $dd days")) to P.green }
+        }
+    }
+}
+
+@Composable
+private fun EasyDebtorCard(v: Store.DebtorView) {
+    val (line, col) = statusLine(v)
+    val loan = urgentLoan(v)
+    val due = v.overdue + v.dueToday
+    val collect = due.signum() > 0
+    Column(Modifier.fillMaxWidth().soft(24.dp).clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(v.debtor.photo, v.debtor.name, 52); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Txt(v.debtor.name, 19, true, maxLines = 1)
+                Txt(line, 14, true, col, maxLines = 2)
+            }
+            Txt("›", 26, true, Color(0xFFB4C0D4))
+        }
+        if (v.hasLoans && !v.allPaid) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp).background(Color(0xFFE3ECF8)))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Txt(if (collect) t("ต้องจ่ายตอนนี้", "Due now") else t("ยังเหลือทั้งหมด", "Total left"), 14, false, P.text2, maxLines = 1)
+                    FitTxt("฿ " + Fmt.money(if (collect) due else v.outstanding), 24, true, if (collect) P.red else P.text)
+                }
+                if (loan != null) {
+                    Spacer(Modifier.width(10.dp))
+                    EBtn(t("+ รับเงิน", "+ Receive"), { Nav.push(Screen.ReceiveDue(loan.loan.id)) }, Modifier.width(150.dp), kind = if (collect) 0 else 4)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MonthTableScreen() {
+    var ym by remember { mutableStateOf(YearMonth.now()) }
+    Page(t("ตารางรายเดือน", "Monthly table"), bell = false) {
+        val all = Store.views().sortedBy { it.debtor.name }
+        if (all.isEmpty()) Txt(t("ยังไม่มีรายชื่อ", "No debtors yet"), 15, false, P.text2, Modifier.padding(24.dp).fillMaxWidth(), TextAlign.Center)
+        else MonthTable(all, ym) { ym = it }
     }
 }
 
@@ -157,7 +257,7 @@ private fun monthRows(views: List<Store.DebtorView>, ym: YearMonth): List<MonthR
             val late = dueNow.fold(Calc.ZERO) { a, st -> a + st.unpaid }
             val paid = pays.filter { it.loanId == s.loan.id && !it.voided && YearMonth.from(LocalDate.ofEpochDay(Calc.dayOf(it.at))) == ym }.maxOfOrNull { Calc.dayOf(it.at) }
             MonthRow(v.debtor.id, s.loan.startDay, shortName(v.debtor.name) + if (loans.size > 1) " (${i + 1})" else "",
-                s.loan.principal, s.loan.ratePct.stripTrailingZeros().toPlainString() + "%",
+                s.loan.principal, Calc.monthlyRate(s.loan.ratePct, s.loan.freq).stripTrailingZeros().toPlainString() + "%",
                 inMonth.fold(Calc.ZERO) { a, st -> a + st.inst.interest }, late,
                 inMonth.any { !it.isPaid && it.inst.due > today }, paid, dueNow.any { it.kind == 3 })
         }

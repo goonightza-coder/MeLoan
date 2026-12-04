@@ -136,6 +136,7 @@ sealed class Screen {
     object Users : Screen()
     object SyncInfo : Screen()
     object Diagnostics : Screen()
+    object MonthTable : Screen()
 }
 
 object Nav {
@@ -268,6 +269,10 @@ private fun NavIcon(i: Int, col: Color) {
                 drawRect(col, androidx.compose.ui.geometry.Offset(w * .24f, h * .04f), androidx.compose.ui.geometry.Size(w * .1f, h * .2f))
                 drawRect(col, androidx.compose.ui.geometry.Offset(w * .66f, h * .04f), androidx.compose.ui.geometry.Size(w * .1f, h * .2f))
             }
+            6 -> {
+                for (k in 0 until 4) drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * (if (k % 2 == 0) .08f else .56f), h * (if (k < 2) .08f else .56f)),
+                    androidx.compose.ui.geometry.Size(w * .36f, h * .36f), androidx.compose.ui.geometry.CornerRadius(w * .1f, w * .1f))
+            }
             else -> {
                 val c = androidx.compose.ui.geometry.Offset(w * .5f, h * .5f)
                 for (k in 0 until 4) rotate(k * 45f, c) {
@@ -292,36 +297,42 @@ fun BellButton() {
     }
 }
 
-/** เมนูล่าง: หน้าหลัก ปฏิทิน [ + ] ลูกหนี้ ตั้งค่า  ปุ่ม + กลางเปิดแผงทำรายการ */
+/** เมนูล่าง 4 ปุ่มใหญ่ มีชื่อชัด: หน้าแรก ลูกหนี้ ปฏิทิน อื่นๆ */
 @Composable
 fun BottomNav(active: Int) {
-    var quick by remember { mutableStateOf(false) }
-    val items = listOf(Triple(t("หน้าหลัก", "Home"), Screen.Home as Screen, 0), Triple(t("ปฏิทิน", "Calendar"), Screen.Calendar as Screen, 5),
-        null, Triple(t("ลูกหนี้", "Debtors"), Screen.Debtors() as Screen, 1), Triple(t("ตั้งค่า", "Settings"), Screen.Settings as Screen, 4))
-    Box(Modifier.fillMaxWidth().height(92.dp)) {
-        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(70.dp)
-            .shadow(16.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), spotColor = P.shadow.copy(alpha = 0.25f))
-            .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(Color.White).padding(top = 6.dp)) {
-            items.forEachIndexed { i, it ->
-                if (it == null) { Spacer(Modifier.weight(1f)); return@forEachIndexed }
-                val (label, s, icon) = it
-                val on = i == active
-                Column(Modifier.weight(1f).clickable { if (!on) Nav.tab(s) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (on) P.light else Color.Transparent).padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        NavIcon(icon, if (on) P.primary else P.grey)
-                    }
-                    Txt(label, 12, on, if (on) P.primary else P.grey, maxLines = 1)
-                }
-            }
-        }
-        Box(Modifier.align(Alignment.TopCenter).size(74.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-            Box(Modifier.shadow(12.dp, CircleShape, spotColor = P.shadow).size(62.dp).clip(CircleShape)
-                .background(if (quick) P.grad(0xFFFF6B6B, 0xFFE23C3C) else P.head).clickable { quick = !quick }, contentAlignment = Alignment.Center) {
-                PlusIcon(if (quick) 45f else 0f)
+    val items = listOf(Triple(t("หน้าแรก", "Home"), Screen.Home as Screen, 0), Triple(t("ลูกหนี้", "Debtors"), Screen.Debtors() as Screen, 1),
+        Triple(t("ปฏิทิน", "Calendar"), Screen.Calendar as Screen, 5), Triple(t("อื่นๆ", "More"), Screen.Settings as Screen, 6))
+    Row(Modifier.fillMaxWidth().height(78.dp)
+        .shadow(16.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), spotColor = P.shadow.copy(alpha = 0.25f))
+        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Color.White).padding(horizontal = 8.dp, vertical = 6.dp)) {
+        items.forEachIndexed { i, (label, s, icon) ->
+            val on = i == active
+            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (on) P.light else Color.Transparent)
+                .clickable { if (!on) Nav.tab(s) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                NavIcon(icon, if (on) P.primary else Color(0xFF7D8BA3))
+                Gap(2)
+                Txt(label, 15, true, if (on) P.primary else Color(0xFF5E6E88), maxLines = 1)
             }
         }
     }
-    if (quick) QuickSheet { quick = false }
+}
+
+/** ปุ่มใหญ่สำหรับใช้ง่าย  kind 0 เขียว  1 ฟ้า  2 ขอบฟ้า  3 ขอบเทา  4 ขอบเขียว  5 แดง */
+@Composable
+fun EBtn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Int = 0, height: Int = 54, size: Int = 17) {
+    val shape = RoundedCornerShape((height / 2).dp)
+    val (fill, fg, line) = when (kind) {
+        0 -> Triple(P.grad(0xFF2FD18A, 0xFF0E9A55), Color.White, null)
+        1 -> Triple(P.grad(0xFF2F80FF, 0xFF1456D8), Color.White, null)
+        5 -> Triple(P.grad(0xFFFF6B6B, 0xFFD62F2F), Color.White, null)
+        2 -> Triple(null, P.primary, P.primary)
+        4 -> Triple(null, P.green, P.green)
+        else -> Triple(null, P.text2, Color(0xFFC9D4E6))
+    }
+    var m = modifier.height(height.dp)
+    m = if (fill != null) m.shadow(8.dp, shape, spotColor = P.shadow.copy(alpha = 0.35f)).clip(shape).background(fill)
+        else m.clip(shape).background(Color.White).border(2.dp, line!!, shape)
+    Box(m.clickable { onClick() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Txt(text, size, true, fg, maxLines = 1, align = TextAlign.Center) }
 }
 
 @Composable
