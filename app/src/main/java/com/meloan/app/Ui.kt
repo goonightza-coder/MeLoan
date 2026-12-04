@@ -105,6 +105,8 @@ sealed class Screen {
     class Receipt(val paymentId: String) : Screen()
     object Notifications : Screen()
     object FollowUp : Screen()
+    /** ติดตามหนี้เฉพาะกลุ่ม: 0 ค้างชำระ  1 ครบวันนี้ */
+    class FollowOnly(val group: Int) : Screen()
     object Collaterals : Screen()
     class CollateralForm(val id: String?, val debtorId: String?, val loanId: String? = null) : Screen()
     object Reports : Screen()

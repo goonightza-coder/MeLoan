@@ -123,6 +123,7 @@ fun UsersScreen() {
                         !m.active -> t("ปิดใช้งานแล้ว", "Disabled")
                         m.lastSeen > 0 -> t("ใช้งานล่าสุด ", "Last seen ") + Fmt.dateTime(m.lastSeen)
                         else -> m.email }, 12, false, P.text2, maxLines = 1)
+                    if (m.role != "owner" && m.active) Txt(if (m.shot) t("จับภาพหน้าจอได้", "Screenshots allowed") else t("ห้ามจับภาพหน้าจอ", "Screenshots blocked"), 11, true, if (m.shot) P.orange else P.text2, maxLines = 1)
                 }
                 Spacer(Modifier.width(8.dp))
                 SoftPill(if (!m.active && m.role != "owner") t("ปิดใช้งาน", "Disabled") else Cloud.roleName(m.role), roleColor(m))
@@ -205,6 +206,18 @@ fun MemberScreen(uid: String) {
             }
             Gap(10)
         }
+        Gap(6)
+        SecHead(t("ความปลอดภัย", "Security"))
+        Row(Modifier.card(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Txt(t("อนุญาตจับภาพหน้าจอ", "Allow screenshots"), 16, true)
+                Txt(t("ปิดไว้ = จับภาพ/อัดหน้าจอไม่ได้ และซ่อนหน้าแอปในรายการแอปล่าสุด", "Off = no screenshots or recording, app hidden in recents"), 12, false, P.text2)
+            }
+            Spacer(Modifier.width(10.dp))
+            androidx.compose.material3.Switch(checked = m.shot, enabled = m.active, onCheckedChange = { Cloud.setShot(m, it); toast(if (it) t("อนุญาตจับภาพแล้ว", "Screenshots allowed") else t("ห้ามจับภาพแล้ว", "Screenshots blocked")) },
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = P.primary))
+        }
+        Gap(10)
         Txt(t("เปลี่ยนแล้วมีผลทันทีที่เครื่องของสมาชิก และบันทึกในประวัติ", "Takes effect immediately and is logged"), 12, false, P.text2)
     }
     if (askActive && m != null) Confirm(if (m.active) t("ปิดบัญชี ${m.name}?", "Disable ${m.name}?") else t("เปิดใช้งาน ${m.name}?", "Enable ${m.name}?"),
@@ -220,6 +233,10 @@ fun SyncScreen() {
         Column(Modifier.card(14.dp)) {
             Txt(Cloud.name, 17, true); Txt(Cloud.email, 13, false, P.text2); Gap(6)
             SoftPill(Cloud.roleName(), if (Cloud.isOwner) P.green else if (Cloud.canManage) P.blue else P.purple)
+        }
+        Gap(12)
+        ListCard(t("ข้อมูลผู้ใช้", "Profile")) {
+            ListRow(t("ชื่อผู้ใช้และบริษัท", "Username & company"), App.prefs.ownerName.value, first = true) { Nav.push(Screen.Profile) }
         }
         Gap(12)
         Column(Modifier.card(14.dp)) {

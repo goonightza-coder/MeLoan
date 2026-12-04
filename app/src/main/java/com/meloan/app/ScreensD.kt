@@ -212,23 +212,10 @@ fun SettingsScreen() {
         ListCard(t("บัญชีและความเป็นส่วนตัว", "Account & privacy")) {
             ListRow(t("บัญชีและการซิงค์", "Account & sync"), (if (Sync.online) t("ออนไลน์", "Online") else t("ออฟไลน์", "Offline")) + " · " + Cloud.email, first = true) { Nav.push(Screen.SyncInfo) }
             if (Cloud.isOwner) ListRow(t("ผู้ใช้และสิทธิ์", "Users & access")) { Nav.push(Screen.Users) }
-            ListRow(t("ชื่อผู้ใช้และบริษัท", "Username & company"), App.prefs.ownerName.value) { Nav.push(Screen.Profile) }
-            ListRow(t("ซ่อนหน้าจอ / กันจับภาพ", "Hide screen / block screenshots"), if (App.prefs.secure.value) on else off) {
-                val v = !App.prefs.secure.value; App.prefs.setSecure(v)
-                Store.logSetting("ตั้งค่า · ซ่อนหน้าจอ / กันจับภาพ", listOf(AuditDetail("ค่า", if (v) "ปิด" else "เปิด", if (v) "เปิด" else "ปิด")))
-            }
-            ListRow(t("ชื่อลูกหนี้ในการแจ้งเตือน", "Names in notifications"), if (App.prefs.showNamesInNotice.value) t("แสดง", "Show") else t("ซ่อน", "Hide")) {
-                val v = !App.prefs.showNamesInNotice.value; App.prefs.setShowNames(v)
-                Store.logSetting("ตั้งค่า · ชื่อลูกหนี้ในการแจ้งเตือน", listOf(AuditDetail("ค่า", if (v) "ซ่อน" else "แสดง", if (v) "แสดง" else "ซ่อน")))
-            }
         }
         ListCard(t("การปล่อยกู้", "Lending")) {
-            ListRow(t("รายงาน", "Reports"), t("สรุปรับเงิน คงค้าง เกินกำหนด", "Received, outstanding, overdue"), first = true) { Nav.push(Screen.Reports) }
-            ListRow(t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst.")) { Nav.push(Screen.LoanDefaults) }
-            ListRow(t("เงินทุนและกำไร", "Capital & profit")) { Nav.push(Screen.Capital) }
-            ListRow(t("กระเป๋าเงิน / บัญชี", "Wallets"), "${Store.wallets.size}") { Nav.push(Screen.Wallets) }
+            ListRow(t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst."), first = true) { Nav.push(Screen.LoanDefaults) }
             ListRow(t("หลักประกัน", "Collateral")) { Nav.push(Screen.Collaterals) }
-            ListRow(t("ติดตามหนี้", "Follow up")) { Nav.push(Screen.FollowUp) }
             ListRow(t("ประวัติเงินเข้า-ออก", "Cash history")) { Nav.push(Screen.History) }
         }
         ListCard(t("ข้อมูล", "Data")) {

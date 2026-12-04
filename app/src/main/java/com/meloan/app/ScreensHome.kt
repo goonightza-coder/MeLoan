@@ -84,8 +84,8 @@ fun HomeScreen() {
                         Gap(10)
                         HomeHead(t("ติดตามเงิน", "Collections"))
                         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            DueBox(t("ต้องเก็บวันนี้", "Due today"), "+", 0xFF5FA2FF, 0xFF1E6BE6, P.primary, st.dueTodayCount, st.dueToday, Modifier.weight(1f).fillMaxHeight())
-                            DueBox(t("ค้างชำระ", "Overdue"), "!", 0xFFFF7B7B, 0xFFE23C3C, P.red, st.overdueCount, st.overdue, Modifier.weight(1f).fillMaxHeight())
+                            DueBox(t("ต้องเก็บวันนี้", "Due today"), "+", 0xFF5FA2FF, 0xFF1E6BE6, P.primary, st.dueTodayCount, st.dueToday, 1, Modifier.weight(1f).fillMaxHeight())
+                            DueBox(t("ค้างชำระ", "Overdue"), "!", 0xFFFF7B7B, 0xFFE23C3C, P.red, st.overdueCount, st.overdue, 0, Modifier.weight(1f).fillMaxHeight())
                         }
                         Gap(10)
                         HomeHead(t("รายจ่าย", "Expenses"), monthLabel)
@@ -137,10 +137,13 @@ private fun HomeHead(title: String, right: String? = null, rightColor: Color = P
 }
 
 @Composable
-private fun DueBox(label: String, glyph: String, a: Long, b: Long, color: Color, count: Int, amount: BigDecimal, modifier: Modifier) {
-    Column(modifier.soft(22.dp).clickable { Nav.push(Screen.FollowUp) }.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceEvenly) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBubble(glyph, a, b, 26); Spacer(Modifier.width(8.dp)); Txt(label, 13, true, color, maxLines = 1) }
+private fun DueBox(label: String, glyph: String, a: Long, b: Long, color: Color, count: Int, amount: BigDecimal, group: Int, modifier: Modifier) {
+    Column(modifier.soft(22.dp).clickable { Nav.push(Screen.FollowOnly(group)) }.padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBubble(glyph, a, b, 24); Spacer(Modifier.width(8.dp))
+            Txt(label, 13, true, color, Modifier.weight(1f), maxLines = 1)
+            Txt("$count " + t("ราย", "ppl"), 11, true, color, Modifier.clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 7.dp, vertical = 1.dp), maxLines = 1)
+        }
         Txt("฿ " + Fmt.money(amount), 20, true, P.text, maxLines = 1)
-        Txt("$count " + t("ราย", "people"), 12, false, P.text2)
     }
 }

@@ -96,7 +96,7 @@ private class FollowItem(val sum: Calc.LoanSummary, val debtor: Debtor, val name
 }
 
 @Composable
-fun FollowUpScreen() {
+fun FollowUpScreen(only: Int = -1) {
     val ctx = LocalContext.current
     val loans = Store.loans.toList(); val pays = Store.payments.toList()
     val items = loans.map { Calc.summary(it, pays) }.filter { !it.closed && it.nextUnpaid != null }.mapNotNull { s ->
@@ -114,6 +114,28 @@ fun FollowUpScreen() {
     val cols = listOf(P.red, P.blue, P.green)
     val bgs = listOf(Color(0xFFFDECEC), Color(0xFFE8F1FC), P.light)
     fun people(l: List<FollowItem>) = l.map { it.debtor.id }.toSet().size
+    if (only in 0..1) {
+        val list = groups[only]; val col = cols[only]
+        Page(if (only == 0) t("ค้างชำระ", "Overdue") else t("ต้องเก็บวันนี้", "Due today")) {
+            FixedFont {
+                Column {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                        .background(if (only == 0) P.grad(0xFFFF7B7B, 0xFFD62F2F) else P.grad(0xFF5FA2FF, 0xFF1E5FD0)).padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        Txt(if (only == 0) t("ยอดค้างรวม", "Total overdue") else t("ครบกำหนดวันนี้", "Due today"), 13, false, Color.White.copy(alpha = 0.85f))
+                        Txt("฿ " + Fmt.money(list.fold(Calc.ZERO) { a, i -> a + i.amount }), 26, true, Color.White, maxLines = 1)
+                        Txt("${people(list)} " + t("ราย", "people") + " · ${list.size} " + t("สัญญา", "loans") +
+                            (if (only == 0 && list.isNotEmpty()) t(" · ค้างนานสุด ", " · longest ") + list.first().sum.maxDaysOverdue + t(" วัน", "d") else ""),
+                            12, true, Color.White, maxLines = 1)
+                    }
+                    Gap(12)
+                    if (list.isEmpty()) Txt(if (only == 0) t("ไม่มีรายการค้าง เยี่ยมมาก", "Nothing overdue") else t("วันนี้ไม่มีรายการครบกำหนด", "Nothing due today"),
+                        15, false, P.text2, Modifier.fillMaxWidth().padding(24.dp), TextAlign.Center)
+                    list.forEach { FollowCard(it, col, bgs[only], ctx); Gap(8) }
+                }
+            }
+        }
+        return
+    }
     Page(t("ติดตามหนี้", "Follow up")) {
       FixedFont {
      Column {

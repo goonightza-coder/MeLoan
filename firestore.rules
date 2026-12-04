@@ -28,6 +28,7 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == uid && (
         (isOwner() && request.resource.data.role == 'owner') ||
         (request.resource.data.role == 'helper' && request.resource.data.active == true
+          && !('shot' in request.resource.data)
           && inviteBefore(request.resource.data.invite).usedBy == ''
           && inviteBefore(request.resource.data.invite).expiresAt > request.time
           && inviteAfter(request.resource.data.invite).usedBy == uid));

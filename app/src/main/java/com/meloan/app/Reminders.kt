@@ -60,7 +60,7 @@ object Reminders {
         val text = buildString {
             append(t("ต้องติดตามวันนี้ ${s.follow} ราย (ครบวันนี้ ${s.dueToday}, เกินกำหนด ${s.overdue})", "Follow up today: ${s.follow} (due ${s.dueToday}, overdue ${s.overdue})"))
             if (s.soon > 0) append(t(" · ใกล้ครบ ${s.soon} ราย", " · due soon ${s.soon}"))
-            if (App.prefs.showNamesInNotice.value && s.names.isNotEmpty()) append("\n" + s.names.take(5).joinToString(", "))
+            if (s.names.isNotEmpty()) append("\n" + s.names.take(5).joinToString(", "))
         }
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, CHANNEL)

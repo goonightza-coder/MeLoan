@@ -65,7 +65,7 @@ class MainActivity : FragmentActivity() {
 @Composable
 fun Root() {
     val ctx = LocalContext.current
-    val secure = App.prefs.secure.value
+    val secure = !Cloud.shotOk
     LaunchedEffect(secure) {
         val w = (ctx as? ComponentActivity)?.window
         if (secure) w?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE) else w?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -89,6 +89,7 @@ fun Root() {
         is Screen.Receipt -> ReceiptScreen(s.paymentId)
         is Screen.Notifications -> NotificationsScreen()
         is Screen.FollowUp -> FollowUpScreen()
+        is Screen.FollowOnly -> FollowUpScreen(s.group)
         is Screen.Collaterals -> CollateralsScreen()
         is Screen.CollateralForm -> CollateralFormScreen(s.id, s.debtorId, s.loanId)
         is Screen.Reports -> ReportsScreen()

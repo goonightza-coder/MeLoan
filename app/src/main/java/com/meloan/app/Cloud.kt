@@ -35,6 +35,8 @@ object Cloud {
     var email by mutableStateOf("")
     var uid by mutableStateOf("")
     var message by mutableStateOf("")
+    /** อนุญาตจับภาพหน้าจอ: เจ้าของได้เสมอ คนอื่นต้องให้เจ้าของเปิดให้ (ช่อง shot ใน users/{uid}) */
+    var shotOk by mutableStateOf(false)
     /** เจ้าของ: มอบสิทธิ์และตรวจสอบ (จัดการผู้ใช้ ดูประวัติการแก้ไข) */
     val isOwner: Boolean get() = role == "owner"
     /** เจ้าของหรือผู้ดูแล: ยกเลิกรายการ ปิด/เปิดสัญญา ลบ ถังขยะ เงินทุน กระเป๋าเงิน */
@@ -88,6 +90,7 @@ object Cloud {
     private fun readProfile(s: DocumentSnapshot): Boolean {
         role = if (email.equals(OWNER_EMAIL, true)) "owner" else (if (s.getString("role") == "admin") "admin" else "helper")
         name = s.getString("name").orEmpty().ifBlank { email.substringBefore("@") }
+        shotOk = role == "owner" || s.getBoolean("shot") == true
         if (name != App.prefs.ownerName.value) App.prefs.setCompany(App.prefs.company.value, name)
         if (s.getBoolean("active") == false && role != "owner") { state = 3; return false }
         return true
@@ -134,16 +137,16 @@ object Cloud {
 
     fun signOut() {
         Sync.stop(); PhotoSync.reset(); profileReg?.remove(); profileReg = null
-        auth.signOut(); role = ""; name = ""; uid = ""; state = 0
+        auth.signOut(); role = ""; name = ""; uid = ""; shotOk = false; state = 0
     }
 
     // ---------------------------------------------------------------- จัดการผู้ใช้ (เจ้าของ)
-    class Member(val uid: String, val name: String, val email: String, val role: String, val active: Boolean, val lastSeen: Long)
+    class Member(val uid: String, val name: String, val email: String, val role: String, val active: Boolean, val lastSeen: Long, val shot: Boolean = false)
     class Invite(val code: String, val expiresAt: Long, val usedBy: String)
 
     fun listenMembers(on: (List<Member>) -> Unit): ListenerRegistration = db.collection("users").addSnapshotListener { s, _ ->
         if (s != null) on(s.documents.map { d -> Member(d.id, d.getString("name").orEmpty(), d.getString("email").orEmpty(), d.getString("role") ?: "helper",
-            d.getBoolean("active") != false, d.getLong("lastSeen") ?: 0L) }.sortedWith(compareBy({ it.role != "owner" }, { it.name })))
+            d.getBoolean("active") != false, d.getLong("lastSeen") ?: 0L, d.getBoolean("shot") == true) }.sortedWith(compareBy({ it.role != "owner" }, { it.name })))
     }
     fun listenInvites(on: (List<Invite>) -> Unit): ListenerRegistration = db.collection("invites").addSnapshotListener { s, _ ->
         if (s != null) on(s.documents.map { d -> Invite(d.id, d.getTimestamp("expiresAt")?.toDate()?.time ?: 0L, d.getString("usedBy").orEmpty()) }
@@ -162,6 +165,14 @@ object Cloud {
         if (newRole != "admin" && newRole != "helper" || m.role == "owner" || m.role == newRole) return
         db.collection("users").document(m.uid).update("role", newRole)
             .addOnSuccessListener { Store.log("set", "edit", "เปลี่ยนระดับสิทธิ์ · " + m.name, listOf(AuditDetail("ระดับ", roleName(m.role), roleName(newRole)), AuditDetail("อีเมล", m.email))) }
+            .addOnFailureListener { toast(friendly(it)) }
+    }
+
+    /** เปิด/ปิดสิทธิ์จับภาพหน้าจอของสมาชิก (เจ้าของเท่านั้น) */
+    fun setShot(m: Member, allow: Boolean) {
+        if (!isOwner || m.role == "owner") return
+        db.collection("users").document(m.uid).update("shot", allow)
+            .addOnSuccessListener { Store.log("set", "edit", "สิทธิ์จับภาพหน้าจอ · " + m.name, listOf(AuditDetail("จับภาพ", if (allow) "ห้าม" else "อนุญาต", if (allow) "อนุญาต" else "ห้าม"), AuditDetail("อีเมล", m.email))) }
             .addOnFailureListener { toast(friendly(it)) }
     }
 
