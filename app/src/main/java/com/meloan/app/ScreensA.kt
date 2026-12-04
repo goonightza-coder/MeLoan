@@ -139,15 +139,19 @@ fun DebtorsScreen(pick: Boolean) {
         }
         return
     }
-    // 0 ต้องเก็บวันนี้  1 รอถึงวันชำระ  2 ค้างชำระ  3 ทั้งหมด
-    val today = filtered.filter { it.overdue.signum() == 0 && it.dueToday.signum() > 0 }.sortedBy { it.debtor.name }
-    val waiting = filtered.filter { it.overdue.signum() == 0 && it.dueToday.signum() == 0 && it.hasLoans && !it.allPaid }.sortedBy { it.nextDue ?: Long.MAX_VALUE }
-    val late = filtered.filter { it.overdue.signum() > 0 }.sortedByDescending { it.maxDays }
-    val everyone = filtered.sortedBy { it.debtor.name }
+    // หนึ่งการ์ดต่อหนึ่งสัญญา (คนเดียวกันหลายสัญญาแยกการ์ด)  0 ต้องเก็บวันนี้  1 รอถึงวันชำระ  2 ค้างชำระ  3 ทั้งหมด
+    val rows = filtered.flatMap { v -> v.sums.map { v to it } }
+    val today = rows.filter { (_, s) -> !s.closed && s.states.none { it.kind == 3 } && s.states.any { it.kind == 2 } }.sortedBy { it.first.debtor.name }
+    val waiting = rows.filter { (_, s) -> !s.closed && s.states.none { it.kind == 2 || it.kind == 3 } }.sortedBy { it.second.nextUnpaid?.inst?.due ?: Long.MAX_VALUE }
+    val late = rows.filter { (_, s) -> !s.closed && s.states.any { it.kind == 3 } }.sortedByDescending { it.second.maxDaysOverdue }
+    val everyone = rows.sortedWith(compareBy({ it.first.debtor.name }, { it.second.loan.startDay }))
+    val noLoans = filtered.filter { !it.hasLoans }.sortedBy { it.debtor.name }
     val groups = listOf(today, waiting, late, everyone)
     var tab by remember { mutableStateOf(-1) }
+    var confirm by remember { mutableStateOf<Pair<Store.DebtorView, Calc.LoanSummary>?>(null) }
     val cur = if (tab >= 0) tab else (0..2).firstOrNull { groups[it].isNotEmpty() } ?: 3
     val list = groups[cur]
+    fun people(l: List<Pair<Store.DebtorView, Calc.LoanSummary>>) = l.map { it.first.debtor.id }.toSet().size
     Page(t("ลูกหนี้", "Debtors"), back = false, nav = 1, bottom = {
         Row(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             EBtn(t("+ เพิ่มลูกหนี้", "+ Debtor"), { Nav.push(Screen.DebtorForm(null)) }, Modifier.weight(1f), kind = 2)
@@ -157,7 +161,7 @@ fun DebtorsScreen(pick: Boolean) {
         Field(t("พิมพ์ชื่อเพื่อค้นหา", "Type a name to search"), q, { q = it })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(Triple(t("ต้องเก็บวันนี้", "Due today"), today.size, P.blue), Triple(t("รอถึงวันชำระ", "Waiting"), waiting.size, P.green),
-                Triple(t("ค้างชำระ", "Overdue"), late.size, P.red), Triple(t("ทั้งหมด", "All"), everyone.size, P.text)).forEachIndexed { i, (l, n, c) ->
+                Triple(t("ค้างชำระ", "Overdue"), late.size, P.red), Triple(t("ทั้งหมด", "All"), everyone.size + noLoans.size, P.text)).forEachIndexed { i, (l, n, c) ->
                 val on = cur == i
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) c else Color.White)
                     .border(2.dp, if (on) c else Color(0xFFD5DEEC), RoundedCornerShape(16.dp)).clickable { tab = i }.padding(vertical = 8.dp),
@@ -168,18 +172,133 @@ fun DebtorsScreen(pick: Boolean) {
             }
         }
         Gap(10)
+        val dueSum = { l: List<Pair<Store.DebtorView, Calc.LoanSummary>> -> l.fold(Calc.ZERO) { a, (_, s) -> a + s.overdueAmount + s.dueTodayAmount } }
         val head = when (cur) {
-            0 -> t("ครบกำหนดวันนี้ ${list.size} คน · รวม ฿", "${list.size} due today · ฿") + money0(list.fold(Calc.ZERO) { a, v -> a + v.dueToday })
-            1 -> t("ยังไม่ถึงกำหนด ${list.size} คน · เรียงตามวันที่ใกล้สุด", "${list.size} not yet due · soonest first")
-            2 -> t("ค้างชำระ ${list.size} คน · รวม ฿", "${list.size} overdue · ฿") + money0(list.fold(Calc.ZERO) { a, v -> a + v.overdue + v.dueToday })
-            else -> t("ลูกหนี้ทั้งหมด ${list.size} คน", "All ${list.size} debtors")
+            0 -> t("ครบกำหนดวันนี้ ${list.size} สัญญา (${people(list)} คน) · รวม ฿", "${list.size} due today · ฿") + money0(dueSum(list))
+            1 -> t("ยังไม่ถึงกำหนด ${list.size} สัญญา · เรียงตามวันที่ใกล้สุด", "${list.size} not yet due · soonest first")
+            2 -> t("ค้างชำระ ${list.size} สัญญา (${people(list)} คน) · รวม ฿", "${list.size} overdue · ฿") + money0(dueSum(list))
+            else -> t("ทั้งหมด ${list.size} สัญญา · ลูกหนี้ ${filtered.size} คน", "${list.size} loans · ${filtered.size} debtors")
         }
         Txt(head, 13, true, P.text2, Modifier.padding(start = 4.dp, bottom = 8.dp))
-        if (list.isEmpty()) Txt(when (cur) { 0 -> t("วันนี้ไม่มีใครครบกำหนด", "No one due today"); 1 -> t("ไม่มีรายชื่อ", "No one here"); 2 -> t("ไม่มีใครค้างชำระ", "No one overdue"); else -> t("ยังไม่มีรายชื่อ", "No debtors yet") },
+        if (list.isEmpty() && (cur != 3 || noLoans.isEmpty())) Txt(when (cur) { 0 -> t("วันนี้ไม่มีสัญญาที่ครบกำหนด", "Nothing due today"); 1 -> t("ไม่มีรายการ", "Nothing here"); 2 -> t("ไม่มีสัญญาค้างชำระ", "Nothing overdue"); else -> t("ยังไม่มีรายชื่อ", "No debtors yet") },
             15, false, P.text2, Modifier.fillMaxWidth().padding(24.dp), TextAlign.Center)
-        list.forEach { v -> EasyDebtorCard(v); Gap(10) }
+        list.forEach { (v, s) -> LoanRowCard(v, s) { confirm = v to s }; Gap(10) }
+        if (cur == 3) noLoans.forEach { v ->
+            Row(Modifier.card(12.dp).clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }, verticalAlignment = Alignment.CenterVertically) {
+                Avatar(v.debtor.photo, v.debtor.name, 42); Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) { Txt(v.debtor.name, 16, true, maxLines = 1); Txt(t("ยังไม่มีสัญญา", "No loans yet"), 12, true, P.text2) }
+                Txt("›", 22, true, Color(0xFFB4C0D4))
+            }
+            Gap(10)
+        }
         Txt(t("ดูแบบตารางรายเดือน  ›", "Monthly table view  ›"), 14, true, P.primary,
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { Nav.push(Screen.MonthTable) }.padding(10.dp), TextAlign.Center)
+    }
+    confirm?.let { (v, s) -> QuickPayConfirm(v, s) { confirm = null } }
+}
+
+/** งวดที่จะรับเมื่อกด "จ่ายแล้ว": งวดที่ถึงกำหนดแล้วทั้งหมด ถ้าไม่มีใช้งวดถัดไป (จ่ายล่วงหน้า) */
+private fun quickTargets(s: Calc.LoanSummary, day: Long): List<Calc.InstState> {
+    val open = Calc.states(s.loan, Store.payments.toList(), day).filter { !it.isPaid }
+    return open.filter { it.inst.due <= day }.ifEmpty { open.take(1) }
+}
+
+@Composable
+private fun QuickPayConfirm(v: Store.DebtorView, s: Calc.LoanSummary, onClose: () -> Unit) {
+    val day = Calc.today()
+    val targets = quickTargets(s, day)
+    val amt = targets.fold(Calc.ZERO) { a, st -> a + st.unpaid + st.penaltyDue }
+    val wallet = walletForChannel(0, defaultWallet())
+    var busy by remember { mutableStateOf(false) }
+    val late = targets.count { it.kind == 3 }
+    androidx.compose.material3.AlertDialog(onDismissRequest = onClose, containerColor = Color.White, shape = RoundedCornerShape(24.dp),
+        title = { Txt(t("ยืนยัน ", "Confirm ") + shortName(v.debtor.name) + t(" จ่ายแล้ว?", " paid?"), 18, true) },
+        text = {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFF5F8FD)).padding(14.dp)) {
+                listOf(Triple(t("สัญญา", "Loan"), t("สัญญา ", "Loan ") + loanNo(s.loan) + (if (late > 0) t(" · ค้าง $late งวด", " · $late late") else ""), P.text),
+                    Triple(t("ยอดที่รับ", "Amount"), "฿ " + Fmt.money(amt), P.green),
+                    Triple(t("รับเป็น", "As"), payChannels()[0] + " · " + walletLabel(wallet), P.text),
+                    Triple(t("วันที่", "Date"), t("วันนี้ ", "Today ") + Fmt.date(day), P.text)).forEach { (k, x, c) ->
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Txt(k, 13, false, P.text2, Modifier.width(72.dp)); FitTxt(x, 14, true, c, Modifier.weight(1f), TextAlign.End)
+                    }
+                }
+                Gap(6)
+                Txt(t("ถ้ายอดหรือช่องทางไม่ตรง กด \"ใส่ยอดเอง\" แทน", "If the amount or channel differs, use \"Enter amount\""), 12, false, P.text2)
+            }
+        },
+        confirmButton = {
+            EBtn(t("ยืนยัน จ่ายแล้ว", "Confirm paid"), {
+                if (busy || amt.signum() <= 0) return@EBtn
+                busy = true
+                val at = System.currentTimeMillis()
+                var left = amt; var lastId = ""
+                for (st in targets) {
+                    val part = left.min(st.unpaid + st.penaltyDue); if (part.signum() <= 0) continue
+                    val p = Payment(Store.id(), s.loan.id, st.inst.no, part, part.min(st.penaltyDue), at, payChannels()[0], "", App.prefs.ownerName.value, Store.nextReceiptNo(day), wallet = wallet)
+                    Store.addPayment(p); lastId = p.id; left -= part
+                }
+                onClose()
+                if (lastId.isNotEmpty()) { toast(t("บันทึกรับเงินแล้ว", "Payment recorded")); Nav.push(Screen.Receipt(lastId)) }
+            }, Modifier.width(150.dp), kind = 0, height = 44, size = 14)
+        },
+        dismissButton = { EBtn(t("ยกเลิก", "Cancel"), onClose, Modifier.width(100.dp), kind = 3, height = 44, size = 14) })
+}
+
+@Composable
+private fun LoanRowCard(v: Store.DebtorView, s: Calc.LoanSummary, onPaid: () -> Unit) {
+    val l = s.loan
+    val today = Calc.today()
+    val lateN = s.states.count { it.kind == 3 }
+    val next = s.nextUnpaid
+    val (line, col) = when {
+        s.closed -> t("ปิดสัญญาแล้ว · จ่ายครบ", "Closed · fully paid") to P.blue
+        lateN > 0 -> t("ค้าง $lateN งวด · เลยกำหนดมา ${s.maxDaysOverdue} วัน", "$lateN late · ${s.maxDaysOverdue} days overdue") to P.red
+        s.states.any { it.kind == 2 } -> t("ครบกำหนดวันนี้", "Due today") to P.orange
+        next != null -> (t("งวดต่อไป ", "Next ") + Fmt.date(next.inst.due) + t(" · อีก ${next.inst.due - today} วัน", " · in ${next.inst.due - today} days")) to P.green
+        else -> t("ไม่มีงวดค้าง", "Nothing due") to P.green
+    }
+    val due = s.overdueAmount + s.dueTodayAmount
+    val collect = due.signum() > 0
+    Column(Modifier.fillMaxWidth().soft(20.dp).clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Avatar(v.debtor.photo, v.debtor.name, 42); Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Txt(v.debtor.name, 16, true, maxLines = 1)
+                Txt(line, 12, true, col, maxLines = 2)
+            }
+            Spacer(Modifier.width(6.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Txt(t("เริ่ม ", "Start ") + Fmt.date(l.startDay), 11, false, P.text2, maxLines = 1)
+                Txt(t("สัญญา ", "Loan ") + loanNo(l) + " ›", 12, true, P.primary, Modifier.clip(RoundedCornerShape(8.dp)).clickable { Nav.push(Screen.LoanDetail(l.id)) }.padding(vertical = 3.dp), maxLines = 1)
+            }
+        }
+        Gap(8)
+        val facts = listOf(
+            Triple(t("ยอดกู้", "Principal"), "฿ " + money0(l.principal), P.text),
+            Triple(t("ดอกเบี้ย", "Interest"), Calc.monthlyRate(l.ratePct, l.freq).stripTrailingZeros().toPlainString() + t("%/เดือน", "%/mo"), P.text),
+            Triple(t("จ่ายแล้ว", "Paid"), "฿ " + money0(s.received + s.penaltyReceived), P.green),
+            Triple(t("ยอดคงค้าง", "Left"), "฿ " + money0(s.outstanding), if (s.outstanding.signum() > 0) P.red else P.green))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFF5F8FD)).padding(horizontal = 12.dp, vertical = 8.dp)) {
+            facts.chunked(2).forEach { row ->
+                Row(Modifier.padding(vertical = 4.dp)) {
+                    row.forEach { (k, value, c) -> Column(Modifier.weight(1f)) { Txt(k, 11, false, P.text2, maxLines = 1); FitTxt(value, 14, true, c) } }
+                }
+            }
+        }
+        if (!s.closed && next != null) {
+            Gap(10)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Txt(if (collect) t("ต้องจ่ายตอนนี้", "Due now") else t("งวดต่อไป", "Next installment"), 12, false, P.text2, maxLines = 1)
+                    FitTxt("฿ " + Fmt.money(if (collect) due else next.unpaid), 19, true, if (collect) col else P.text)
+                }
+                Spacer(Modifier.width(8.dp))
+                EBtn(t("ใส่ยอดเอง", "Enter amount"), { Nav.push(Screen.ReceiveDue(l.id)) }, Modifier.width(96.dp), kind = 4, height = 40, size = 13)
+                Spacer(Modifier.width(8.dp))
+                EBtn(t("จ่ายแล้ว", "Paid"), onPaid, Modifier.width(96.dp), kind = 0, height = 40, size = 14)
+            }
+        }
     }
 }
 
