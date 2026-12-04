@@ -302,7 +302,7 @@ fun BellButton() {
 fun BottomNav(active: Int) {
     val items = listOf(Triple(t("หน้าแรก", "Home"), Screen.Home as Screen, 0), Triple(t("ลูกหนี้", "Debtors"), Screen.Debtors() as Screen, 1),
         Triple(t("ปฏิทิน", "Calendar"), Screen.Calendar as Screen, 5), Triple(t("อื่นๆ", "More"), Screen.Settings as Screen, 6))
-    Row(Modifier.fillMaxWidth().height(78.dp)
+    Row(Modifier.fillMaxWidth().height(68.dp)
         .shadow(16.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), spotColor = P.shadow.copy(alpha = 0.25f))
         .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Color.White).padding(horizontal = 8.dp, vertical = 6.dp)) {
         items.forEachIndexed { i, (label, s, icon) ->
@@ -311,7 +311,7 @@ fun BottomNav(active: Int) {
                 .clickable { if (!on) Nav.tab(s) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 NavIcon(icon, if (on) P.primary else Color(0xFF7D8BA3))
                 Gap(2)
-                Txt(label, 15, true, if (on) P.primary else Color(0xFF5E6E88), maxLines = 1)
+                Txt(label, 13, true, if (on) P.primary else Color(0xFF5E6E88), maxLines = 1)
             }
         }
     }
@@ -319,7 +319,7 @@ fun BottomNav(active: Int) {
 
 /** ปุ่มใหญ่สำหรับใช้ง่าย  kind 0 เขียว  1 ฟ้า  2 ขอบฟ้า  3 ขอบเทา  4 ขอบเขียว  5 แดง */
 @Composable
-fun EBtn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Int = 0, height: Int = 54, size: Int = 17) {
+fun EBtn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Int = 0, height: Int = 46, size: Int = 15) {
     val shape = RoundedCornerShape((height / 2).dp)
     val (fill, fg, line) = when (kind) {
         0 -> Triple(P.grad(0xFF2FD18A, 0xFF0E9A55), Color.White, null)

@@ -214,10 +214,10 @@ fun SettingsScreen() {
     val capLeft = Calc.available(Calc.capitalTotal(capList, exps), st.principalLeft)
     val profLeft = Calc.profitRemaining(loans, pays, capList, exps)
     Page(t("อื่นๆ", "More"), back = false, nav = 3) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.hero).clickable { Nav.push(Screen.Wallets) }.padding(18.dp)) {
-            Txt(t("เงินในมือตอนนี้", "Money on hand"), 15, false, P.soft)
-            FitTxt("฿ " + Fmt.money(capLeft + profLeft), 30, true, Color.White)
-            Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t("  ·  กำไร ฿", "  ·  Profit ฿") + money0(profLeft), 14, false, Color.White.copy(alpha = 0.9f), maxLines = 1)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.hero).clickable { Nav.push(Screen.Wallets) }.padding(16.dp)) {
+            Txt(t("เงินในมือตอนนี้", "Money on hand"), 13, false, P.soft)
+            FitTxt("฿ " + Fmt.money(capLeft + profLeft), 26, true, Color.White)
+            Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t("  ·  กำไร ฿", "  ·  Profit ฿") + money0(profLeft), 12, false, Color.White.copy(alpha = 0.9f), maxLines = 1)
         }
         Gap(16)
         MoreGroup(t("งานเงิน", "Money")) {
@@ -255,18 +255,18 @@ fun SettingsScreen() {
 
 @Composable
 private fun MoreGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Txt(title, 16, true, P.text2, Modifier.padding(start = 4.dp, bottom = 8.dp))
+    Txt(title, 13, true, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
     Column(Modifier.fillMaxWidth().soft(22.dp), content = content)
-    Gap(16)
+    Gap(12)
 }
 
 @Composable
 private fun MoreRow(glyph: String, a: Long, b: Long, title: String, sub: String, first: Boolean = false, onClick: () -> Unit) {
-    if (!first) Box(Modifier.fillMaxWidth().padding(start = 76.dp, end = 16.dp).height(1.dp).background(Color(0xFFEEF2F8)))
-    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBubble(glyph, a, b, 44); Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) { Txt(title, 17, true, maxLines = 1); Txt(sub, 13, false, P.text2, maxLines = 1) }
-        Txt("›", 26, true, Color(0xFFB4C0D4))
+    if (!first) Box(Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp).height(1.dp).background(Color(0xFFEEF2F8)))
+    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBubble(glyph, a, b, 38); Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { Txt(title, 15, true, maxLines = 1); Txt(sub, 12, false, P.text2, maxLines = 1) }
+        Txt("›", 22, true, Color(0xFFB4C0D4))
     }
 }
 

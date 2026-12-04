@@ -310,26 +310,26 @@ fun ReceiveDueScreen(loanId: String) {
                         Nav.replace(Screen.Receipt(saved.last().id))
                     }
                 }
-            }, Modifier.fillMaxWidth(), kind = 0, height = 60, size = 19)
+            }, Modifier.fillMaxWidth(), kind = 0, height = 52, size = 17)
         }
     }) {
         val over = targets.filter { it.kind == 3 }
         Row(Modifier.card(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(debtor.photo, debtor.name, 52); Spacer(Modifier.width(12.dp))
+            Avatar(debtor.photo, debtor.name, 44); Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Txt(t("จาก ", "From ") + shortName(debtor.name), 19, true, maxLines = 1)
+                Txt(t("จาก ", "From ") + shortName(debtor.name), 16, true, maxLines = 1)
                 Txt(when {
                     over.isNotEmpty() -> t("ค้างอยู่ ฿", "Owes ฿") + Fmt.money(dueNow) + t(" (${targets.size} งวด)", " (${targets.size})")
                     targets.firstOrNull()?.kind == 2 -> t("ครบวันนี้ ฿", "Due today ฿") + Fmt.money(dueNow)
                     else -> t("จ่ายล่วงหน้า งวดที่ ", "Early, installment ") + (targets.firstOrNull()?.inst?.no ?: "") + " · ฿" + Fmt.money(dueNow)
-                }, 15, true, if (over.isNotEmpty()) P.red else P.green, maxLines = 2)
+                }, 13, true, if (over.isNotEmpty()) P.red else P.green, maxLines = 2)
             }
         }
-        Gap(16)
+        Gap(12)
         StepHead(1, t("ได้รับเงินเท่าไร", "How much did you get?"))
         OutlinedTextField(value = amountText, onValueChange = { amountText = it }, singleLine = true, shape = RoundedCornerShape(20.dp), colors = fieldColors(),
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = P.text),
-            prefix = { Txt("฿ ", 26, true, P.text2) },
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = P.text),
+            prefix = { Txt("฿ ", 22, true, P.text2) },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
         Gap(8)
         val one = targets.firstOrNull()?.let { it.unpaid + it.penaltyDue }
@@ -343,19 +343,21 @@ fun ReceiveDueScreen(loanId: String) {
             val left = (dueNow - amt).max(Calc.ZERO)
             val ok = left.signum() == 0
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (ok) Color(0xFFE4F7EE) else Color(0xFFFFF1E0)).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Txt(t("รับแล้วจะเหลือค้าง", "Left after this"), 14, false, if (ok) P.green else P.orange)
-                Txt(if (ok) t("฿ 0  ไม่มีค้าง", "฿ 0  nothing left") else "฿ " + Fmt.money(left), 20, true, if (ok) P.green else P.orange)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Txt(t("รับแล้วจะเหลือค้าง", "Left after this"), 13, false, if (ok) P.green else P.orange, Modifier.weight(1f))
+                    Txt(if (ok) t("฿ 0  ไม่มีค้าง", "฿ 0  nothing left") else "฿ " + Fmt.money(left), 15, true, if (ok) P.green else P.orange)
+                }
             }
         }
-        Gap(16)
+        Gap(12)
         StepHead(2, t("รับเป็น", "Received as"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             channels.forEachIndexed { i, c ->
                 val on = channel == i
-                Box(Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Color(0xFFE4F7EE) else Color.White)
-                    .border(if (on) 3.dp else 2.dp, if (on) P.green else Color(0xFFD5DEEC), RoundedCornerShape(18.dp))
+                Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Color(0xFFE4F7EE) else Color.White)
+                    .border(if (on) 3.dp else 2.dp, if (on) P.green else Color(0xFFD5DEEC), RoundedCornerShape(16.dp))
                     .clickable { channel = i; wallet = walletForChannel(i, wallet) }, contentAlignment = Alignment.Center) {
-                    Txt(c, 16, true, if (on) P.green else P.text, maxLines = 1)
+                    Txt(c, 14, true, if (on) P.green else P.text, maxLines = 1)
                 }
             }
         }
@@ -371,16 +373,16 @@ fun ReceiveDueScreen(loanId: String) {
 @Composable
 private fun StepHead(n: Int, title: String) {
     Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(30.dp).clip(CircleShape).background(P.primary), contentAlignment = Alignment.Center) { Txt("$n", 16, true, Color.White) }
-        Spacer(Modifier.width(10.dp)); Txt(title, 18, true, P.text)
+        Box(Modifier.size(24.dp).clip(CircleShape).background(P.primary), contentAlignment = Alignment.Center) { Txt("$n", 13, true, Color.White) }
+        Spacer(Modifier.width(8.dp)); Txt(title, 15, true, P.text)
     }
 }
 
 @Composable
 private fun QuickAmt(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(48.dp).clip(RoundedCornerShape(16.dp)).background(if (on) P.primary else Color.White)
+    Box(modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) P.primary else Color.White)
         .border(2.dp, if (on) P.primary else Color(0xFFD5DEEC), RoundedCornerShape(16.dp)).clickable { onClick() }.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-        FitTxt(text, 14, true, if (on) Color.White else P.text)
+        FitTxt(text, 13, true, if (on) Color.White else P.text)
     }
 }
 

@@ -36,123 +36,118 @@ private fun deltaPct(now: BigDecimal, prev: BigDecimal): Int? =
 
 @Composable
 fun HomeScreen() {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
     val loans = Store.loans.toList(); val pays = Store.payments.toList()
     val capList = Store.capital.toList(); val exps = Store.expenses.toList()
     val st = Calc.stats(loans, pays)
     val capLeft = Calc.available(Calc.capitalTotal(capList, exps), st.principalLeft)
     val profLeft = Calc.profitRemaining(loans, pays, capList, exps)
     val today = Calc.today()
+    val ym = YearMonth.now()
     val views = Store.views()
+    val todayPeople = views.count { it.dueToday.signum() > 0 }
+    val latePeople = views.count { it.overdue.signum() > 0 }
     val collect = views.filter { (it.overdue + it.dueToday).signum() > 0 }.sortedByDescending { it.maxDays }
-    val total = collect.fold(Calc.ZERO) { a, v -> a + v.overdue + v.dueToday }
-    val soon = views.filter { v -> (v.overdue + v.dueToday).signum() == 0 && v.hasLoans && !v.allPaid && (v.nextDue?.let { it - today in 1..3 } == true) }
-        .sortedBy { it.nextDue }
-    var showAll by remember { mutableStateOf(false) }
-    val now = LocalDate.now()
-    val dow = listOf("จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์")[now.dayOfWeek.value - 1]
+    val mi = Calc.monthInterest(loans, pays)
+    val monthExps = Calc.expensesOfMonth(exps, ym)
+    val dow = listOf("จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์")[LocalDate.now().dayOfWeek.value - 1]
     Column(Modifier.fillMaxSize().background(P.bg)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             FixedFont {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    // ---------- หัว
-                    Row(Modifier.fillMaxWidth().background(P.headH).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Txt(t("สวัสดี คุณ", "Hello, ") + App.prefs.ownerName.value, 21, true, Color.White, maxLines = 1)
-                            Txt(t("วัน$dow ที่ ", "") + Fmt.date(today), 14, false, P.soft, maxLines = 1)
-                        }
-                        if (Sync.active) SyncPill()
-                        BellButton()
-                    }
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        // ---------- สรุปวันนี้
-                        if (collect.isEmpty()) {
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.grad(0xFF2FD18A, 0xFF0E9A55)).padding(20.dp)) {
-                                Txt(t("วันนี้ไม่มีใครต้องเก็บเงิน", "No one to collect from today"), 21, true, Color.White)
-                                Gap(2); Txt(t("ทุกคนจ่ายตรงเวลา เรียบร้อยดี", "Everyone is on time"), 15, false, Color.White.copy(alpha = 0.9f))
-                            }
-                        } else {
-                            Row(Modifier.fillMaxWidth().soft(24.dp).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // ---------- หัว + เงินในมือ
+                    Box(Modifier.fillMaxWidth()) {
+                        Box(Modifier.fillMaxWidth().height(190.dp).background(P.headH))
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Txt(t("วันนี้ต้องเก็บเงิน", "Collect today from"), 15, false, P.text2)
-                                    Txt("${collect.size} " + t("คน", "people"), 32, true, P.text)
+                                    Txt(t("สวัสดี คุณ", "Hello, ") + App.prefs.ownerName.value, 18, true, Color.White, maxLines = 1)
+                                    Txt(t("วัน$dow ที่ ", "") + Fmt.date(today), 12, false, P.soft, maxLines = 1)
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Txt(t("รวมทั้งหมด", "Total"), 15, false, P.text2)
-                                    Txt("฿ " + money0(total), 28, true, P.red, maxLines = 1)
-                                }
+                                if (Sync.active) SyncPill()
+                                BellButton()
                             }
-                            Gap(18)
-                            Txt(t("รายชื่อที่ต้องเก็บ", "To collect"), 18, true, P.text)
-                            Txt(t("ได้รับเงินแล้ว กดปุ่มสีเขียว", "Got the money? Tap the green button"), 14, false, P.text2)
+                            Column(Modifier.fillMaxWidth().clickable { Nav.push(Screen.Wallets) }.padding(top = 14.dp, bottom = 12.dp)) {
+                                Txt(t("เงินในมือตอนนี้", "Money on hand"), 13, false, P.soft)
+                                FitTxt("฿ " + Fmt.money(capLeft + profLeft), 28, true, Color.White)
+                                Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t("  ·  กำไร ฿", "  ·  Profit ฿") + money0(profLeft), 12, false, Color.White.copy(alpha = 0.9f), maxLines = 1)
+                            }
+                            // ---------- ภาพรวม 4 กล่อง
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Tile(t("ต้องเก็บวันนี้", "Due today"), "฿ " + money0(st.dueToday), "$todayPeople " + t("คน", "people"), P.blue, Modifier.weight(1f)) { Nav.push(Screen.FollowOnly(1)) }
+                                Tile(t("ค้างชำระ", "Overdue"), "฿ " + money0(st.overdue), "$latePeople " + t("คน", "people"), P.red, Modifier.weight(1f)) { Nav.push(Screen.FollowOnly(0)) }
+                            }
                             Gap(10)
-                            (if (showAll) collect else collect.take(5)).forEach { v ->
-                                val (line, col) = statusLine(v)
-                                val loan = urgentLoan(v)
-                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).soft(24.dp).clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }) {
-                                    Box(Modifier.width(8.dp).fillMaxHeight().background(col))
-                                    Column(Modifier.weight(1f).padding(16.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Column(Modifier.weight(1f)) {
-                                                Txt(v.debtor.name, 19, true, maxLines = 1)
-                                                Txt(line, 14, true, col, maxLines = 2)
-                                            }
-                                            Spacer(Modifier.width(8.dp))
-                                            Txt("฿ " + money0(v.overdue + v.dueToday), 23, true, P.text, maxLines = 1)
-                                        }
-                                        Gap(12)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            EBtn(t("+ รับเงิน", "+ Receive"), { loan?.let { Nav.push(Screen.ReceiveDue(it.loan.id)) } }, Modifier.weight(1f), kind = 0)
-                                            EBtn(t("โทร", "Call"), {
-                                                if (v.debtor.phone.isNotBlank()) ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + v.debtor.phone)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                                                else toast(t("ไม่มีเบอร์โทร", "No phone number"))
-                                            }, Modifier.width(100.dp), kind = 2)
-                                        }
-                                    }
-                                }
-                                Gap(12)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Tile(t("รับเงินเดือนนี้", "Received this month"), "฿ " + money0(sumPaid(pays, ym)), t("ดอก ฿", "Interest ฿") + money0(mi.collected), P.green, Modifier.weight(1f)) { Nav.push(Screen.History) }
+                                Tile(t("รายจ่ายเดือนนี้", "Expenses this month"), "฿ " + money0(Calc.expenseSum(monthExps)), "${monthExps.size} " + t("รายการ", "items"), P.orange, Modifier.weight(1f)) { Nav.push(Screen.Expenses) }
                             }
-                            if (collect.size > 5) Txt(if (showAll) t("ย่อรายการ", "Show less") else t("ดูอีก ${collect.size - 5} คน  ›", "See ${collect.size - 5} more  ›"), 17, true, P.primary,
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { showAll = !showAll }.padding(10.dp), TextAlign.Center)
                         }
-                        // ---------- ใกล้ถึงกำหนด
-                        if (soon.isNotEmpty()) {
-                            Gap(18)
-                            Txt(t("ใกล้ถึงกำหนด (3 วันข้างหน้า)", "Coming up (next 3 days)"), 18, true, P.text)
+                    }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Gap(10)
+                        // ---------- ดอกเบี้ยเดือนนี้
+                        val pct = if (mi.total.signum() == 0) 0 else mi.collected.multiply(BigDecimal(100)).divide(mi.total, 0, RoundingMode.HALF_UP).toInt()
+                        Column(Modifier.fillMaxWidth().soft(20.dp).padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Txt(t("ดอกเบี้ยเดือนนี้", "Interest this month"), 14, true, P.text, Modifier.weight(1f), maxLines = 1)
+                                Txt(t("เก็บแล้ว $pct%", "$pct% collected"), 13, true, P.green, maxLines = 1)
+                            }
                             Gap(8)
-                            Column(Modifier.fillMaxWidth().soft(24.dp)) {
-                                soon.forEachIndexed { i, v ->
-                                    if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE3ECF8)))
-                                    val dd = ((v.nextDue ?: today) - today).toInt()
-                                    val amt = urgentLoan(v)?.nextUnpaid?.unpaid ?: Calc.ZERO
-                                    Row(Modifier.fillMaxWidth().clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Txt(v.debtor.name, 17, true, maxLines = 1)
-                                            Txt(if (dd == 1) t("พรุ่งนี้", "Tomorrow") else t("อีก $dd วัน", "In $dd days"), 14, true, P.orange)
-                                        }
-                                        Txt("฿ " + money0(amt), 19, true, P.text, maxLines = 1)
-                                    }
-                                }
+                            Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFE6EDF8))) {
+                                Box(Modifier.fillMaxWidth(pct / 100f).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(P.green))
                             }
-                        }
-                        // ---------- เงินในมือ
-                        Gap(18)
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.hero).clickable { Nav.push(Screen.Wallets) }.padding(18.dp)) {
-                            Txt(t("เงินในมือตอนนี้", "Money on hand"), 15, false, P.soft)
-                            FitTxt("฿ " + Fmt.money(capLeft + profLeft), 30, true, Color.White)
-                            Gap(4)
-                            Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t("  ·  กำไร ฿", "  ·  Profit ฿") + money0(profLeft), 14, false, Color.White.copy(alpha = 0.9f), maxLines = 1)
+                            Gap(8)
+                            Row {
+                                Txt(t("เก็บแล้ว ฿", "Collected ฿") + money0(mi.collected), 12, false, P.green, Modifier.weight(1f), maxLines = 1)
+                                Txt(t("ยังไม่เก็บ ฿", "Pending ฿") + money0(mi.pending), 12, false, P.orange, maxLines = 1)
+                            }
                         }
                         Gap(14)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            EBtn(t("+ ปล่อยกู้ใหม่", "+ New loan"), { Nav.push(Screen.Debtors(true)) }, Modifier.weight(1f), kind = 1)
-                            EBtn(t("บันทึกรายจ่าย", "Add expense"), { Nav.push(Screen.ExpenseForm()) }, Modifier.weight(1f), kind = 2)
+                        // ---------- ต้องเก็บเงิน
+                        Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Txt(t("ต้องเก็บเงิน", "To collect"), 15, true, P.text, Modifier.weight(1f))
+                            if (collect.isNotEmpty()) Txt(t("ดูทั้งหมด ${collect.size} คน ›", "All ${collect.size} ›"), 13, true, P.primary, Modifier.clickable { Nav.tab(Screen.Debtors()) })
                         }
-                        Gap(16)
+                        Gap(6)
+                        if (collect.isEmpty()) {
+                            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFFE4F7EE)).padding(16.dp)) {
+                                Txt(t("วันนี้ไม่มีใครต้องเก็บเงิน ทุกคนจ่ายตรงเวลา", "No one to collect from today"), 14, true, P.green)
+                            }
+                        } else Column(Modifier.fillMaxWidth().soft(20.dp)) {
+                            collect.take(3).forEachIndexed { i, v ->
+                                if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Color(0xFFEEF2F8)))
+                                val (line, col) = statusLine(v)
+                                val loan = urgentLoan(v)
+                                Row(Modifier.fillMaxWidth().clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(9.dp).clip(CircleShape).background(col)); Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Txt(v.debtor.name, 15, true, maxLines = 1)
+                                        Txt(if (v.overdue.signum() > 0) t("เลยมา ${v.maxDays} วัน", "${v.maxDays} days late") else line, 12, true, col, maxLines = 1)
+                                    }
+                                    Txt("฿ " + money0(v.overdue + v.dueToday), 15, true, P.text, maxLines = 1)
+                                    Spacer(Modifier.width(10.dp))
+                                    EBtn(t("+ รับเงิน", "+ Receive"), { loan?.let { Nav.push(Screen.ReceiveDue(it.loan.id)) } }, Modifier.width(96.dp), kind = 0, height = 36, size = 13)
+                                }
+                            }
+                        }
+                        Gap(14)
                     }
                 }
             }
         }
         BottomNav(0)
+    }
+}
+
+@Composable
+private fun Tile(label: String, value: String, sub: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.soft(20.dp).clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(4.dp).height(14.dp).clip(RoundedCornerShape(2.dp)).background(color)); Spacer(Modifier.width(6.dp))
+            Txt(label, 13, true, P.text, maxLines = 1)
+        }
+        Gap(6)
+        FitTxt(value, 19, true, color)
+        Txt(sub, 12, false, P.text2, maxLines = 1)
     }
 }
