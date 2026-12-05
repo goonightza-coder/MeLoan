@@ -182,7 +182,7 @@ fun DebtorsScreen(pick: Boolean) {
         Txt(head, 13, true, P.text2, Modifier.padding(start = 4.dp, bottom = 8.dp))
         if (list.isEmpty() && (cur != 3 || noLoans.isEmpty())) Txt(when (cur) { 0 -> t("วันนี้ไม่มีสัญญาที่ครบกำหนด", "Nothing due today"); 1 -> t("ไม่มีรายการ", "Nothing here"); 2 -> t("ไม่มีสัญญาค้างชำระ", "Nothing overdue"); else -> t("ยังไม่มีรายชื่อ", "No debtors yet") },
             15, false, P.text2, Modifier.fillMaxWidth().padding(24.dp), TextAlign.Center)
-        list.forEach { (v, s) -> LoanRowCard(v, s) { confirm = v to s }; Gap(10) }
+        if (list.isNotEmpty()) { LoanTable(list) { confirm = it }; Gap(10) }
         if (cur == 3) noLoans.forEach { v ->
             Row(Modifier.card(12.dp).clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }, verticalAlignment = Alignment.CenterVertically) {
                 Avatar(v.debtor.photo, v.debtor.name, 42); Spacer(Modifier.width(10.dp))
@@ -243,6 +243,62 @@ private fun QuickPayConfirm(v: Store.DebtorView, s: Calc.LoanSummary, onClose: (
             }, Modifier.width(150.dp), kind = 0, height = 44, size = 14)
         },
         dismissButton = { EBtn(t("ยกเลิก", "Cancel"), onClose, Modifier.width(100.dp), kind = 3, height = 44, size = 14) })
+}
+
+@Composable
+private fun LoanTable(rows: List<Pair<Store.DebtorView, Calc.LoanSummary>>, onPaid: (Pair<Store.DebtorView, Calc.LoanSummary>) -> Unit) {
+    val wd = listOf(2.45f, 1.4f, 0.75f, 1.4f, 1.4f, 1.8f)
+    val today = Calc.today()
+    Column(Modifier.fillMaxWidth().soft(18.dp).clip(RoundedCornerShape(18.dp))) {
+        FixedFont {
+            Column {
+                Row(Modifier.fillMaxWidth().background(P.light).padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf(t("ลูกหนี้ / สัญญา", "Debtor / loan"), t("ยอดกู้", "Loan"), t("ดอก", "Rate"), t("จ่ายแล้ว", "Paid"), t("คงค้าง", "Left"), t("ต้องจ่าย", "Due")).forEachIndexed { i, h ->
+                        Box(Modifier.weight(wd[i]).padding(horizontal = 2.dp), contentAlignment = if (i == 0) Alignment.CenterStart else Alignment.Center) { FitTxt(h, 11, true, P.primary) }
+                    }
+                }
+                rows.forEachIndexed { k, pair ->
+                    val (v, s) = pair
+                    val l = s.loan
+                    val lateN = s.states.count { it.kind == 3 }
+                    val next = s.nextUnpaid
+                    val (st, col) = when {
+                        s.closed -> t("ปิดแล้ว", "Closed") to P.blue
+                        lateN > 0 -> t("เลย ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") to P.red
+                        s.states.any { it.kind == 2 } -> t("ครบวันนี้", "Due today") to P.orange
+                        next != null -> (if (next.inst.due - today == 1L) t("พรุ่งนี้", "Tomorrow") else t("อีก ${next.inst.due - today} วัน", "in ${next.inst.due - today}d")) to P.green
+                        else -> "-" to P.text2
+                    }
+                    val due = s.overdueAmount + s.dueTodayAmount
+                    val showDue = if (due.signum() > 0) due else next?.unpaid
+                    if (k > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFEEF2F8)))
+                    Row(Modifier.fillMaxWidth().background(if (k % 2 == 1) Color(0xFFF7FAFE) else Color.White)
+                        .clickable { Nav.push(Screen.DebtorDetail(v.debtor.id, 0)) }.padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(wd[0]).padding(horizontal = 2.dp)) {
+                            Txt(v.debtor.name, 13, true, maxLines = 2)
+                            Txt(t("สัญญา ", "Loan ") + loanNo(l) + " · " + st, 10, true, col, maxLines = 1)
+                        }
+                        val cell: @Composable (Int, String, Color, Boolean) -> Unit = { i, x, c, b ->
+                            Box(Modifier.weight(wd[i]).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) { FitTxt(x, 12, b, c) }
+                        }
+                        cell(1, money0(l.principal), P.text, false)
+                        cell(2, Calc.monthlyRate(l.ratePct, l.freq).stripTrailingZeros().toPlainString() + "%", P.text, false)
+                        cell(3, money0(s.received + s.penaltyReceived), P.green, true)
+                        cell(4, money0(s.outstanding), if (s.outstanding.signum() > 0) P.red else P.green, true)
+                        Column(Modifier.weight(wd[5]).padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (!s.closed && showDue != null) {
+                                FitTxt(money0(showDue), 13, true, if (due.signum() > 0) col else P.text)
+                                Gap(4)
+                                Box(Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(15.dp)).background(P.grad(0xFF2FD18A, 0xFF0E9A55))
+                                    .clickable { onPaid(pair) }, contentAlignment = Alignment.Center) { FitTxt(t("จ่ายแล้ว", "Paid"), 11, true, Color.White) }
+                            } else FitTxt("-", 12, false, P.text2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Txt(t("แตะชื่อเพื่อดูรายละเอียด · ปุ่มเขียว = บันทึกว่าจ่ายแล้ว", "Tap a name for details · green = mark paid"), 11, false, P.text2, Modifier.fillMaxWidth().padding(top = 6.dp), TextAlign.Center)
 }
 
 @Composable
