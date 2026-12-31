@@ -38,6 +38,7 @@ fun CalendarScreen() {
     var ym by remember { mutableStateOf(YearMonth.now()) }
     val today = LocalDate.now()
     var sel by remember(ym) { mutableStateOf(if (YearMonth.from(today) == ym) today.dayOfMonth else 1) }
+    var confirm by remember { mutableStateOf<String?>(null) }
     val loans = Store.loans.toList(); val pays = Store.payments.toList()
     val todayD = today.toEpochDay()
     val items = ArrayList<CalItem>()
@@ -56,7 +57,6 @@ fun CalendarScreen() {
 
     fun dayColor(list: List<CalItem>): Color = when {
         list.any { it.st.kind == 3 } -> P.red
-        list.any { it.st.kind == 2 } -> P.blue
         list.any { !it.st.isPaid } -> P.orange
         else -> green
     }
@@ -93,7 +93,7 @@ fun CalendarScreen() {
                         val dc = if (list.isEmpty()) Color.Transparent else dayColor(list)
                         Column(Modifier.weight(1f).height(64.dp).clickable { sel = day }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.padding(top = 2.dp).size(34.dp).clip(CircleShape)
-                                .background(if (isSel) P.dark else Color.Transparent)
+                                .background(if (isSel) P.primary else Color.Transparent)
                                 .then(if (isToday && !isSel) Modifier.border(2.dp, P.blue, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
                                 Txt("$day", 15, isSel || isToday, if (isSel) Color.White else if (c == 0) P.red else P.text)
                             }
@@ -108,7 +108,7 @@ fun CalendarScreen() {
         }
         Gap(10)
         Row(Modifier.padding(start = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Legend(green, t("เก็บแล้ว", "Collected")); Legend(P.orange, t("รอเก็บ", "Upcoming")); Legend(P.red, t("เกินกำหนด", "Overdue")); Legend(P.blue, t("วันนี้", "Today"))
+            Legend(green, t("เก็บแล้ว", "Collected")); Legend(P.orange, t("ครบกำหนด", "Due")); Legend(P.red, t("มีค้าง", "Overdue"))
         }
         Gap(14)
         val dayItems = byDay[sel].orEmpty()
@@ -123,7 +123,7 @@ fun CalendarScreen() {
             val (label, lc) = when (s.kind) {
                 0 -> t("จ่ายแล้ว", "Paid") to green
                 3 -> t("เกิน ${s.daysOverdue} วัน", "${s.daysOverdue}d overdue") to P.red
-                2 -> t("ครบวันนี้", "Due today") to P.blue
+                2 -> t("ครบวันนี้", "Due today") to P.orange
                 else -> t("รอเก็บ", "Upcoming") to P.orange
             }
             Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min).soft().clickable { Nav.push(Screen.DebtorDetail(i.debtor.id, 0)) }) {
@@ -137,10 +137,16 @@ fun CalendarScreen() {
                         Txt("฿ " + Fmt.money(if (s.isPaid) s.inst.amount else s.unpaid), 16, true)
                         SoftPill(label, lc)
                     }
+                    if (!s.isPaid) { Box(Modifier.size(8.dp)); EBtn(t("จ่ายแล้ว", "Paid"), { confirm = s.loan.id }, Modifier.width(88.dp), kind = 0, height = 36, size = 13) }
                 }
             }
             Gap(8)
         }
+    }
+    confirm?.let { id ->
+        val v = Store.views().firstOrNull { x -> x.sums.any { it.loan.id == id } }
+        val sm = v?.sums?.firstOrNull { it.loan.id == id }
+        if (v != null && sm != null) QuickPayConfirm(v, sm) { confirm = null }
     }
 }
 

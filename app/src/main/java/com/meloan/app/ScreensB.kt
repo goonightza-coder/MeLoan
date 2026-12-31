@@ -63,9 +63,19 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
     val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, Calc.periodRate(r!!, freq), method, if (open) 1 else n!!, freq, start, feeV, Calc.ZERO, note, 0L, method == 2 && upfront, open) else null
     val preview = draft?.let { Calc.schedule(it) }
 
-    Page(if (old != null) t("แก้ไขสัญญา", "Edit loan") else t("สร้างรายการปล่อยเงิน", "New loan"), bottom = {
-        Box(Modifier.padding(12.dp)) {
-            PBtn(if (old != null) t("บันทึกการแก้ไข", "Save changes") else t("บันทึก และดูสัญญา", "Save and view contract"), {
+    // สัญญาใหม่ทำทีละขั้น: 1 เลือกลูกหนี้ (หน้าก่อน) -> 2 ยอดเงิน -> 3 ตรวจสอบ  ส่วนการแก้ไขแสดงทุกช่องในหน้าเดียว
+    var step by remember { mutableStateOf(2) }
+    val edit = old != null
+    val amountPage = edit || step == 2
+    val reviewPage = edit || step == 3
+    fun ti(n: Int, s: String) = if (edit) "$n  $s" else s
+    androidx.activity.compose.BackHandler(enabled = !edit && step == 3) { step = 2 }
+    Page(if (old != null) t("แก้ไขสัญญา", "Edit loan") else t("ปล่อยกู้ใหม่", "New loan"), bell = false, onBack = if (!edit && step == 3) ({ step = 2 }) else null, bottom = {
+        Box(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            if (!edit && step == 2) EBtn(t("ถัดไป: ตรวจสอบ ›", "Next: review ›"), {
+                if (draft == null) toast(if (p == null || p.signum() <= 0) t("ใส่ยอดเงินที่ให้ยืมก่อน", "Enter the amount first") else t("ใส่ดอกเบี้ยและจำนวนงวดให้ถูกต้อง", "Check the rate and installments")) else step = 3
+            }, Modifier.fillMaxWidth(), kind = 1, height = 50, size = 16)
+            else PBtn(if (old != null) t("บันทึกการแก้ไข", "Save changes") else t("ยืนยัน ปล่อยกู้", "Confirm loan") + (p?.let { " ฿" + Fmt.money(it) } ?: ""), {
                 if (saved || draft == null) return@PBtn
                 if (old != null) {
                     val upd = old.copy(principal = draft.principal, ratePct = draft.ratePct, method = draft.method, periods = draft.periods, freq = draft.freq,
@@ -86,19 +96,22 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (d != null) Avatar(d.photo, d.name, 36); Spacer(Modifier.width(10.dp))
             Txt(d?.let { shortName(it.name) } ?: "-", 17, true, modifier = Modifier.weight(1f), maxLines = 1)
-            if (old == null) Txt(t("เปลี่ยน", "Change"), 14, true, P.green, Modifier.clickable { Nav.replace(Screen.Debtors(true)) }.padding(6.dp))
+            if (old == null) Txt(t("เปลี่ยน", "Change"), 14, true, P.primary, Modifier.clickable { Nav.replace(Screen.Debtors(true)) }.padding(6.dp))
         }
+        if (!edit) StepBar(step)
         // 1 ยอดเงิน
-        FormStep(t("1  ยอดเงิน", "1  Amount")) {
-            DateField(t("วันที่ปล่อย", "Loan date"), start, { start = it })
-            Field(t("เงินต้น (บาท)", "Principal (THB)"), principal, { principal = it }, KeyboardType.Decimal)
-            WalletPicker(t("จ่ายเงินออกจากกระเป๋า", "Pay out from wallet"), wallet) { wallet = it }
+        if (amountPage) FormStep(ti(1, t("ยอดเงิน", "Amount"))) {
+            if (edit) DateField(t("วันที่ปล่อย", "Loan date"), start, { start = it })
+            Field(t("ยอดเงินที่ให้ยืม (บาท)", "Amount lent (THB)"), principal, { principal = it }, KeyboardType.Decimal)
+            if (edit) WalletPicker(t("จ่ายเงินออกจากกระเป๋า", "Pay out from wallet"), wallet) { wallet = it }
         }
         // 2 ดอกเบี้ย
-        FormStep(t("2  ดอกเบี้ย", "2  Interest")) {
+        if (amountPage) FormStep(ti(2, t("ดอกเบี้ย", "Interest"))) {
             Txt(t("จ่ายทุก", "Pay every"), 13, false, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
             SegBar(listOf(t("เดือน", "Month"), t("สัปดาห์", "Week"), t("วัน", "Day")), freq) { freq = it }
             Gap(10)
+            PickRow(listOf("2", "3", "5", "10"), { "$it%" }, { x -> r != null && r.compareTo(x.toBigDecimal()) == 0 }) { rate = it }
+            Gap(8)
             Field(t("อัตราดอกเบี้ย (% ต่อเดือน)", "Interest rate (% per month)"), rate, { rate = it }, KeyboardType.Decimal)
             if (r != null && r.signum() >= 0) {
                 val pr = Calc.periodRate(r, freq).stripTrailingZeros().toPlainString()
@@ -109,24 +122,47 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
             }
         }
         // 3 รูปแบบ
-        Txt(t("3  รูปแบบดอกเบี้ย", "3  Interest type"), 14, true, P.text2, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp))
+        if (amountPage) {
+        Txt(ti(3, t("แบบการผ่อน", "Repayment type")), 14, true, P.text2, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp))
         methodOrder.forEach { m ->
             MethodOption(Fmt.method(m), when (m) { 2 -> t("จ่ายดอกทุกงวด คืนต้นก้อนเดียวตอนจบ", "Interest each period, principal at the end"); 0 -> t("ดอกเท่ากันทุกงวด คิดจากต้นเดิม", "Same interest every period on the original principal")
                 else -> t("ดอกลดลงตามต้นที่เหลือ", "Interest falls as principal is repaid") }, method == m) { method = m }
             Gap(8)
         }
         Gap(8)
+        }
         // 4 จำนวนงวด
-        FormStep(t("4  จำนวนงวด", "4  Installments")) {
+        if (amountPage) FormStep(ti(4, t("จำนวนงวด", "Installments"))) {
             if (method == 2) {
                 SegBar(listOf(t("กำหนดจำนวนงวด", "Fixed"), t("ไม่กำหนดงวด", "Open-ended")), if (openEnded) 1 else 0) { openEnded = it == 1 }
                 Gap(10)
             }
             if (open) Txt(t("จ่ายแต่ดอกไปเรื่อยๆ จนกว่าจะคืนต้น คืนต้นกี่ครั้งก็ได้ ดอกงวดถัดไปคิดจากต้นที่เหลือ", "Interest each period until the principal is returned (partial returns allowed)"), 13, false, P.text2)
-            else Stepper(n ?: 0, { periods = it.coerceIn(1, 360).toString() }) { periods = it }
+            else {
+                PickRow(listOf("3", "6", "10", "12"), { "$it " + t("งวด", "") }, { it == periods }) { periods = it }
+                Gap(10)
+                Stepper(n ?: 0, { periods = it.coerceIn(1, 360).toString() }) { periods = it }
+            }
+        }
+        // สรุปสั้นในขั้นยอดเงิน
+        if (!edit && step == 2 && draft != null && preview != null) {
+            Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(P.light).padding(14.dp)) {
+                Txt(t("สรุปให้เข้าใจง่าย", "In short"), 13, true, P.primary); Gap(4)
+                val typical = (preview.getOrNull(1) ?: preview.first())
+                if (method == 2) SumLine(t("ลูกหนี้จ่ายดอกงวดละ", "Interest each period"), "฿ " + Fmt.money(Calc.periodInterest(draft)), true)
+                else SumLine(if (method == 1) t("งวดแรกจ่าย", "First payment") else t("ลูกหนี้จ่ายงวดละ", "Each payment"), "฿ " + Fmt.money(if (method == 1) preview.first().amount else typical.amount), true)
+                if (method == 2) SumLine(t("คืนต้น ฿", "Principal ฿") + Fmt.money(draft.principal), if (open) t("เมื่อไหร่ก็ได้", "any time") else t("งวดสุดท้าย", "last period"))
+                SumLine(t("ครบกำหนดงวดแรก", "First due"), Fmt.date(Calc.dueDay(draft, 1)))
+                if (!open) SumLine(t("ได้ดอกเบี้ยรวม", "Total interest"), "฿ " + Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.interest } + Calc.upfrontInterest(draft)))
+            }
+            Gap(10)
         }
         // 5 อื่นๆ
-        FormStep(t("5  อื่นๆ", "5  Other")) {
+        if (!edit && reviewPage) FormStep(t("วันที่และกระเป๋าเงิน", "Date and wallet")) {
+            DateField(t("วันที่ปล่อย", "Loan date"), start, { start = it })
+            WalletPicker(t("จ่ายเงินออกจากกระเป๋า", "Pay out from wallet"), wallet) { wallet = it }
+        }
+        if (reviewPage) FormStep(ti(5, t("อื่นๆ (ไม่ใส่ก็ได้)", "Other (optional)"))) {
             if (method == 2) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -143,9 +179,15 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
         }
 
         // สรุปก่อนบันทึก
-        if (draft != null && preview != null) {
+        if (reviewPage && draft != null && preview != null) {
             Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(P.light).border(1.dp, P.green, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(16.dp)) {
                 Txt(t("สรุปก่อนบันทึก", "Summary"), 15, true, P.dark); Gap(6)
+                if (!edit) {
+                    SumLine(t("ยอดที่ให้ยืม", "Amount"), "฿ " + Fmt.money(draft.principal), true)
+                    SumLine(t("ดอกเบี้ย", "Interest"), rate + t("% ต่อเดือน", "% per month"))
+                    SumLine(t("แบบ", "Type"), Fmt.methodOf(draft))
+                    if (!open) SumLine(t("จำนวน", "Term"), "${draft.periods} " + Fmt.freqName(freq))
+                }
                 SumLine(t("เงินที่ลูกหนี้ได้รับจริง", "Net paid out"), "฿ " + Fmt.money(Calc.netDisbursed(draft)))
                 SumLine(t("ดอกเบี้ยต่องวด", "Interest per period"), "฿ " + Fmt.money(if (draft.openEnded) Calc.periodInterest(draft) else preview.maxOf { it.interest }))
                 if (draft.openEnded) {
@@ -161,13 +203,13 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
         }
 
         val capNow = Calc.capitalTotal(Store.capital.toList(), Store.expenses.toList())
-        if (Store.capital.isNotEmpty() && p != null) {
+        if (reviewPage && Store.capital.isNotEmpty() && p != null) {
             val lns = Store.loans.toList(); val pys = Store.payments.toList()
             val avail = Calc.available(capNow, Calc.stats(lns, pys).principalLeft) + Calc.profitRemaining(lns, pys, Store.capital.toList(), Store.expenses.toList())
             Txt(t("วงเงินคงเหลือสำหรับปล่อย ฿ ", "Lending limit left ฿ ") + Fmt.money(avail) + if (p > avail) t(" · เงินต้นที่ใส่เกินวงเงิน (บันทึกได้ แต่ควรเพิ่มเงินทุน)", " · principal exceeds the limit (you can still save)") else "",
                 13, true, if (p > avail) P.orange else P.dark); Gap(10)
         }
-        if (r != null && r.multiply(java.math.BigDecimal(12)) > Calc.LEGAL_ANNUAL_CAP) {
+        if (reviewPage && r != null && r.multiply(java.math.BigDecimal(12)) > Calc.LEGAL_ANNUAL_CAP) {
             Txt(t("เตือน: อัตรานี้เทียบเป็น ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% ต่อปี สูงกว่าเพดาน 15% ต่อปีที่กฎหมายกำหนดไว้ทั่วไปสำหรับผู้ให้กู้ที่ไม่ใช่สถาบันการเงิน ดอกเบี้ยส่วนที่เกินอาจเรียกคืนไม่ได้ ควรปรึกษาผู้เชี่ยวชาญด้านกฎหมายก่อน (แอปไม่ได้ห้ามการบันทึก)",
                 "Warning: this equals ${r.multiply(java.math.BigDecimal(12)).stripTrailingZeros().toPlainString()}% per year, above the 15% yearly cap that generally applies to non-financial-institution lenders in Thailand. Excess interest may be unenforceable; consult a lawyer. The app does not block saving."),
                 12, false, P.orange, Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(Color(0xFFFFF3E0)).padding(12.dp))
@@ -196,6 +238,34 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
                 if (Store.updateLoan(pend, Cloud.canManage)) { saved = true; toast(t("แก้ไขสัญญาแล้ว", "Loan updated")); Nav.pop() }
                 else toast(t("แก้ไม่ได้ สัญญานี้มีการรับเงินแล้ว", "Cannot edit: payments exist"))
             }, onCancel = { askUpd = null })
+    }
+}
+
+/** แถบบอกขั้น: ลูกหนี้ -> ยอดเงิน -> ตรวจสอบ */
+@Composable
+private fun StepBar(cur: Int) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        listOf(t("ลูกหนี้", "Debtor"), t("ยอดเงิน", "Amount"), t("ตรวจสอบ", "Review")).forEachIndexed { i, l ->
+            val on = i + 1 <= cur
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) P.primary else Color(0xFFC9D4E6)), contentAlignment = Alignment.Center) { Txt("${i + 1}", 13, true, Color.White) }
+                Txt(l, 12, true, if (on) P.primary else P.text2, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** ปุ่มเลือกค่าที่ใช้บ่อย */
+@Composable
+private fun PickRow(vals: List<String>, label: (String) -> String, on: (String) -> Boolean, pick: (String) -> Unit) {
+    val sh = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        vals.forEach { x ->
+            val o = on(x)
+            Box(Modifier.weight(1f).clip(sh).background(if (o) P.light else Color.White).border(2.dp, if (o) P.primary else Color(0xFFD5DEEC), sh).clickable { pick(x) }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                Txt(label(x), 14, true, if (o) P.primary else P.text, maxLines = 1)
+            }
+        }
     }
 }
 

@@ -174,7 +174,7 @@ fun Modifier.soft(r: Dp = 22.dp, bg: Color = Color.White): Modifier =
 
 @Composable
 fun Page(title: String, back: Boolean = true, right: String? = null, onRight: (() -> Unit)? = null, nav: Int? = null,
-         bottom: (@Composable () -> Unit)? = null, fab: (() -> Unit)? = null, bell: Boolean = true, fabSpace: Boolean = true, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+         bottom: (@Composable () -> Unit)? = null, fab: (() -> Unit)? = null, bell: Boolean = true, fabSpace: Boolean = true, scroll: Boolean = true, onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(P.bg)) {
         val pill = !back && nav != null && Sync.active
         if (pill) {
@@ -189,7 +189,7 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
             }
         } else {
             Row(Modifier.fillMaxWidth().background(P.headH).padding(horizontal = 12.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (back) Txt("‹", 30, true, Color.White, Modifier.width(44.dp).clickable { Nav.pop() }, TextAlign.Center)
+                if (back) Txt("‹", 30, true, Color.White, Modifier.width(44.dp).clickable { if (onBack != null) onBack() else Nav.pop() }, TextAlign.Center)
                 else Spacer(Modifier.width(44.dp))
                 Txt(title, 20, true, Color.White, Modifier.weight(1f), TextAlign.Center, 1)
                 if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)

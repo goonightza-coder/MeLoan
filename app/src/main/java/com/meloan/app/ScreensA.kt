@@ -438,28 +438,38 @@ fun DebtorFormScreen(id: String?) {
     var photo by remember { mutableStateOf(old?.photo ?: "") }
     var askDelete by remember { mutableStateOf(false) }
     val pickImage = rememberImagePicker { photo = it }
-    fun save() {
+    var more by remember { mutableStateOf(old != null) }
+    fun save(thenLoan: Boolean = false) {
         if (name.isBlank()) { toast(t("กรุณาใส่ชื่อ", "Please enter a name")); return }
+        if (old == null && phone.isBlank()) { toast(t("กรุณาใส่เบอร์โทร", "Please enter a phone number")); return }
         val d = Debtor(old?.id ?: Store.id(), name.trim(), phone.trim(), address.trim(), idCard.trim(), job.trim(), income.trim(), emergency.trim(), note.trim(), photo, old?.createdAt ?: System.currentTimeMillis())
         // รูปเดิมไม่ลบทิ้ง (เก็บไว้ย้อนดูได้ เจ้าของล้างเองได้ที่ "พื้นที่เก็บข้อมูล")
-        Store.saveDebtor(d, old == null); Nav.pop()
+        Store.saveDebtor(d, old == null); if (thenLoan) Nav.replace(Screen.LoanForm(d.id)) else Nav.pop()
     }
-    Page(if (old == null) t("เพิ่มลูกหนี้", "Add debtor") else t("แก้ข้อมูลลูกหนี้", "Edit debtor"), right = t("บันทึก", "Save"), onRight = { save() }) {
+    Page(if (old == null) t("เพิ่มลูกหนี้", "Add debtor") else t("แก้ข้อมูลลูกหนี้", "Edit debtor"), bell = false, bottom = {
+        Row(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EBtn(t("บันทึก", "Save"), { save() }, Modifier.weight(1f), kind = if (old == null) 3 else 1, height = 48)
+            if (old == null) EBtn(t("บันทึก แล้วปล่อยกู้", "Save, then lend"), { save(true) }, Modifier.weight(1.5f), kind = 1, height = 48)
+        }
+    }) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(photo, name.ifBlank { "+" }, 96); Gap(6)
+                Avatar(photo, name.ifBlank { "+" }, 76); Gap(6)
                 PBtn(if (photo.isBlank()) t("เพิ่มรูป", "Add photo") else t("เปลี่ยนรูป", "Change photo"), { pickImage() }, outline = true)
             }
         }
         Gap(12)
-        Field(t("ชื่อ–นามสกุล / บริษัท", "Name / company"), name, { name = it })
-        Field(t("เบอร์โทร", "Phone"), phone, { phone = it }, KeyboardType.Phone)
-        Field(t("ที่อยู่", "Address"), address, { address = it }, singleLine = false)
-        Field(t("เลขบัตรประชาชน / ข้อมูลระบุตัวตน", "ID number"), idCard, { idCard = it }, KeyboardType.Number)
+        Field(t("ชื่อ–นามสกุล / บริษัท *", "Name / company *"), name, { name = it })
+        Field(t("เบอร์โทร", "Phone") + if (old == null) " *" else "", phone, { phone = it }, KeyboardType.Phone)
+        Field(t("ที่อยู่ (ไม่ใส่ก็ได้)", "Address (optional)"), address, { address = it }, singleLine = false)
+        Field(t("เลขบัตรประชาชน (ไม่ใส่ก็ได้)", "ID number (optional)"), idCard, { idCard = it }, KeyboardType.Number)
+        if (!more) Txt(t("+ ใส่ข้อมูลเพิ่ม (อาชีพ รายได้ ผู้ค้ำประกัน หมายเหตุ)", "+ More details (job, income, guarantor, notes)"), 14, true, P.primary, Modifier.fillMaxWidth().clickable { more = true }.padding(vertical = 10.dp), TextAlign.Center)
+        if (more) {
         Field(t("อาชีพ", "Occupation"), job, { job = it })
         Field(t("รายได้ต่อเดือน (บาท)", "Monthly income (THB)"), income, { income = it }, KeyboardType.Number)
         Field(t("ผู้ติดต่อฉุกเฉิน / ผู้ค้ำประกัน", "Emergency contact / guarantor"), emergency, { emergency = it }, singleLine = false)
         Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
+        }
         Txt(t("ซิงค์กับระบบออนไลน์ เห็นได้เฉพาะผู้ใช้ที่ได้รับเชิญ", "Synced online, visible only to invited users"), 12, false, P.text2)
         if (old != null) {
             if (Cloud.canManage) Gap(12)

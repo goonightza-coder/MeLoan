@@ -138,7 +138,8 @@ object Docs {
     }
 
     /** ใบเสร็จเป็นรูป (ส่งให้ลูกหนี้) group = ใบเสร็จทุกใบที่รับพร้อมกันครั้งนี้ */
-    fun receiptImage(title: String, rows: List<Pair<String, String>>, total: String, after: List<Pair<String, String>>): android.graphics.Bitmap {
+    fun receiptImage(title: String, rows: List<Pair<String, String>>, total: String, after: List<Pair<String, String>>,
+                     heading: String = t("ใบเสร็จรับเงิน", "Receipt"), totalLabel: String = t("ยอดรับ", "Received")): android.graphics.Bitmap {
         val w = 1080; val pad = 80f
         val company = App.prefs.company.value
         val h = 470 + rows.size * 74 + 190 + after.size * 74 + 90
@@ -148,7 +149,7 @@ object Docs {
             textSize = size; color = col.toInt(); textAlign = align; typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT }
         fun fit(s: String, p: Paint, max: Float): Paint { while (p.measureText(s) > max && p.textSize > 20f) p.textSize -= 1f; return p }
         c.drawRect(0f, 0f, w.toFloat(), 250f, Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, w.toFloat(), 0f, 0xFF10C6B8.toInt(), 0xFF1456D8.toInt(), android.graphics.Shader.TileMode.CLAMP) })
-        c.drawText(t("ใบเสร็จรับเงิน", "Receipt"), w / 2f, if (company.isBlank()) 145f else 120f, paint(62f, 0xFFFFFFFF, true, Paint.Align.CENTER))
+        c.drawText(heading, w / 2f, if (company.isBlank()) 145f else 120f, paint(62f, 0xFFFFFFFF, true, Paint.Align.CENTER))
         if (company.isNotBlank()) c.drawText(company, w / 2f, 190f, fit(company, paint(36f, 0xFFFFFFFF, false, Paint.Align.CENTER), w - 2 * pad))
         var y = 335f
         c.drawText(title, pad, y, fit(title, paint(38f, 0xFF12233F, true), w - 2 * pad))
@@ -159,7 +160,7 @@ object Docs {
         }
         rows.forEach { kv(it.first, it.second) }
         c.drawLine(pad, y - 30f, w - pad, y - 30f, rule); y += 60f
-        c.drawText(t("ยอดรับ", "Received"), pad, y, paint(44f, 0xFF12233F, true)); c.drawText(total, w - pad, y, fit(total, paint(72f, 0xFF0E9A55, true, Paint.Align.RIGHT), 640f)); y += 100f
+        c.drawText(totalLabel, pad, y, paint(44f, 0xFF12233F, true)); c.drawText(total, w - pad, y, fit(total, paint(72f, 0xFF0E9A55, true, Paint.Align.RIGHT), 640f)); y += 100f
         after.forEach { kv(it.first, it.second) }
         return bmp
     }

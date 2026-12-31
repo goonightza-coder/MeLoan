@@ -81,23 +81,71 @@ fun ReportsScreen() {
     val sumPrinLeft = sums.fold(Calc.ZERO) { a, s -> a + s.principalOutstanding }
     val sumOver = sums.fold(Calc.ZERO) { a, s -> a + s.overdueAmount }
     val openN = sums.count { it.loan.openEnded }
+    // กำไรสุทธิของช่วง = ดอกเบี้ยที่เก็บได้ในช่วง - รายจ่ายในช่วง
+    val exps = Store.expenses.toList()
+    val interestGot = loans.flatMap { Calc.profitEvents(it, pays) }.filter { it.day in from..to }.fold(Calc.ZERO) { a, e -> a + e.amount }
+    val spent = Calc.expenseSum(exps.filter { Calc.dayOf(it.at) in from..to })
+    val net = interestGot - spent
+    val mNow = java.time.YearMonth.from(today)
+    val months = (5 downTo 0).map { mNow.minusMonths(it.toLong()) }
+    val inM = months.map { m -> pays.filter { !it.voided && java.time.YearMonth.from(LocalDate.ofEpochDay(Calc.dayOf(it.at))) == m }.fold(Calc.ZERO) { a, p -> a + p.amount } }
+    val outM = months.map { Calc.expenseSum(Calc.expensesOfMonth(exps, it)) }
+    val ctx = LocalContext.current
+    fun signedB(v: BigDecimal) = (if (v.signum() < 0) "-฿" else "฿") + Fmt.money(v.abs())
     Page(t("รายงาน", "Reports"), bottom = {
+        Column(Modifier.fillMaxWidth().background(P.bg)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            EBtn(t("ส่งรายงานเป็นรูป", "Send as image"), {
+                shareImage(ctx, "report.png", Docs.receiptImage(Fmt.date(from) + " – " + Fmt.date(to), listOf(
+                    t("รับเงินเข้า", "Received") to "฿ " + Fmt.money(gotRange), t("ดอกเบี้ยที่ได้", "Interest earned") to "฿ " + Fmt.money(interestGot), t("รายจ่าย", "Expenses") to "฿ " + Fmt.money(spent)),
+                    signedB(net), listOf(t("เงินต้นที่ปล่อยอยู่", "Principal out") to "฿ " + Fmt.money(sumPrinLeft), t("คงค้างทั้งหมด", "Outstanding") to "฿ " + Fmt.money(sumLeft), t("เกินกำหนด", "Overdue") to "฿ " + Fmt.money(sumOver)),
+                    t("รายงาน", "Report"), t("กำไรสุทธิ", "Net profit")))
+            }, Modifier.fillMaxWidth(), kind = 2)
+        }
         TotalBar(t("รวม ${rows.size} สัญญา · ${rows.map { it.debtor.id }.toSet().size} ราย", "${rows.size} loans · ${rows.map { it.debtor.id }.toSet().size} debtors"),
             t("ต้นที่ปล่อย ", "Lent ") + Fmt.money(sumPrin) + if (openN > 0) t(" · ต่อเนื่อง $openN", " · open-ended $openN") else "",
             t("ต้นคงเหลือ", "Principal left"), "฿ " + Fmt.money(sumPrinLeft))
+        }
     }) {
         Chips(listOf(t("วันนี้", "Today"), t("เดือนนี้", "This month"), t("ปีนี้", "This year"), t("ทั้งหมด", "All time"), t("เลือกช่วง", "Custom")), r) { if (it == 4) dlg = true else r = it }
         Txt(Fmt.date(from) + " – " + Fmt.date(to), 12, false, P.text2); Gap(6)
         // สรุป: รับเงินช่วงนี้ตัวใหญ่ แถวล่างคงค้าง / เกินกำหนด
         val overN = sums.count { it.maxDaysOverdue > 0 && !it.closed }
-        Column(Modifier.fillMaxWidth().soft().padding(16.dp)) {
-            Txt(t("รับเงินช่วงนี้", "Received in range"), 13, false, P.text2, maxLines = 1)
-            FitTxt("฿ " + Fmt.money(gotRange), 30, true, P.green)
-            Gap(10); Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE3ECF8))); Gap(10)
-            Row(Modifier.height(IntrinsicSize.Min)) {
-                Column(Modifier.weight(1f)) { Txt(t("คงค้างทั้งหมด", "Outstanding"), 12, false, P.text2, maxLines = 1); FitTxt("฿ " + Fmt.money(sumLeft), 18, true) }
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0xFFE3ECF8))); Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) { Txt(t("เกินกำหนด · $overN สัญญา", "Overdue · $overN"), 12, false, P.red, maxLines = 1); FitTxt("฿ " + Fmt.money(sumOver), 18, true, P.red) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).soft(18.dp).padding(12.dp)) {
+                Txt(t("รับเงินเข้า", "Received"), 12, false, P.text2, maxLines = 1); FitTxt("฿" + Fmt.money(gotRange), 20, true, P.green)
+                Txt(t("ทั้งต้นและดอก", "principal + interest"), 11, false, P.text2, maxLines = 1)
+            }
+            Column(Modifier.weight(1f).soft(18.dp).padding(12.dp)) {
+                Txt(t("กำไรสุทธิ", "Net profit"), 12, false, P.text2, maxLines = 1); FitTxt(signedB(net), 20, true, if (net.signum() < 0) P.red else P.blue)
+                Txt(t("ดอกที่ได้ − รายจ่าย", "interest − expenses"), 11, false, P.text2, maxLines = 1)
+            }
+        }
+        Gap(12)
+        Column(Modifier.fillMaxWidth().soft(18.dp).padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(t("6 เดือนล่าสุด", "Last 6 months"), 14, true, P.text, Modifier.weight(1f), maxLines = 1)
+                Box(Modifier.size(9.dp).background(P.green)); Txt(t(" รับเงิน   ", " in   "), 11, false, P.text2); Box(Modifier.size(9.dp).background(P.orange)); Txt(t(" รายจ่าย", " out"), 11, false, P.text2)
+            }
+            Gap(10)
+            val mx = (inM + outM).maxOf { it }.toFloat().coerceAtLeast(1f)
+            Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+                val g = size.width / 6f; val bw = g * 0.26f
+                for (i in 0 until 6) {
+                    val x = g * i + g / 2
+                    val h1 = (size.height * inM[i].toFloat() / mx).coerceAtLeast(3f); val h2 = (size.height * outM[i].toFloat() / mx).coerceAtLeast(3f)
+                    val r0 = androidx.compose.ui.geometry.CornerRadius(bw / 4, bw / 4)
+                    drawRoundRect(if (i == 5) P.green else Color(0xFF9FE3BF), Offset(x - bw - 2f, size.height - h1), Size(bw, h1), r0)
+                    drawRoundRect(if (i == 5) P.orange else Color(0xFFFFD3A8), Offset(x + 2f, size.height - h2), Size(bw, h2), r0)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) { months.forEach { Txt(monthName(it.monthValue), 11, false, P.text2, Modifier.weight(1f), TextAlign.Center, 1) } }
+        }
+        Gap(12)
+        Column(Modifier.fillMaxWidth().soft(18.dp).padding(horizontal = 14.dp, vertical = 8.dp)) {
+            listOf(Triple(t("ดอกเบี้ยที่ได้", "Interest earned"), "฿" + Fmt.money(interestGot), P.green), Triple(t("รายจ่าย", "Expenses"), "฿" + Fmt.money(spent), P.orange),
+                Triple(t("คงค้างทั้งหมด", "Outstanding"), "฿" + Fmt.money(sumLeft), P.text), Triple(t("เกินกำหนด · $overN สัญญา", "Overdue · $overN"), "฿" + Fmt.money(sumOver), P.red)).forEach { (k, x, c) ->
+                Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) { Txt(k, 13, false, P.text2, Modifier.weight(1f), maxLines = 1); Txt(x, 14, true, c, maxLines = 1) }
             }
         }
         Gap(14)
@@ -208,6 +256,7 @@ private fun SRow(label: String, value: String = "", onClick: (() -> Unit)? = nul
 
 @Composable
 fun SettingsScreen() {
+    var tools by remember { mutableStateOf(false) }
     val loans = Store.loans.toList(); val pays = Store.payments.toList()
     val capList = Store.capital.toList(); val exps = Store.expenses.toList()
     val st = Calc.stats(loans, pays)
@@ -220,21 +269,18 @@ fun SettingsScreen() {
             Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t("  ·  กำไร ฿", "  ·  Profit ฿") + money0(profLeft), 12, false, Color.White.copy(alpha = 0.9f), maxLines = 1)
         }
         Gap(16)
-        MoreGroup(t("งานเงิน", "Money")) {
+        MoreGroup(t("เงิน", "Money")) {
             MoreRow("minus", 0xFFFF7B7B, 0xFFE23C3C, t("บันทึกรายจ่าย", "Add expense"), t("จ่ายค่าอะไรไป", "What you spent"), true) { Nav.push(Screen.ExpenseForm()) }
-            MoreRow("list", 0xFFFF9A9A, 0xFFE25555, t("รายจ่ายทั้งหมด", "All expenses"), t("ดูย้อนหลังแต่ละเดือน", "By month")) { Nav.push(Screen.Expenses) }
-            if (Cloud.canManage) MoreRow("฿", 0xFFFFB347, 0xFFF07C16, t("ใส่ทุน / ถอนเงิน", "Capital in / out"), t("เติมเงินทุนหรือเอาเงินออก", "Add or withdraw money")) { Nav.push(Screen.Capital) }
             MoreRow("diamond", 0xFF2DD4C4, 0xFF0E9AA8, t("กระเป๋าเงิน", "Wallets"), t("เงินสด / บัญชีธนาคาร", "Cash / bank accounts")) { Nav.push(Screen.Wallets) }
-            MoreRow("swap", 0xFF19D3C5, 0xFF0E8FA6, t("โอนระหว่างกระเป๋า", "Move money"), t("ย้ายเงินสดเข้าธนาคาร ฯลฯ", "e.g. cash to bank")) { Nav.push(Screen.WalletTransfer) }
-        }
-        MoreGroup(t("ลูกหนี้", "Debtors")) {
-            MoreRow("+", 0xFF9B6BFF, 0xFF6A3FE0, t("ปล่อยกู้ใหม่", "New loan"), t("สร้างสัญญาให้ลูกหนี้", "Create a loan"), true) { Nav.push(Screen.Debtors(true)) }
-            MoreRow("!", 0xFFFF8A4C, 0xFFE8531E, t("ติดตามหนี้", "Follow up"), t("ใครค้าง ใครใกล้ครบ", "Who is late or due soon")) { Nav.push(Screen.FollowUp) }
-            MoreRow("check", 0xFF5FA2FF, 0xFF1E6BE6, t("หลักประกัน", "Collateral"), t("ของที่ลูกหนี้นำมาค้ำ", "Items held")) { Nav.push(Screen.Collaterals) }
+            if (Cloud.canManage) MoreRow("฿", 0xFFFFB347, 0xFFF07C16, t("ใส่ทุน / ถอนเงิน", "Capital in / out"), t("เติมเงินทุนหรือเอาเงินออก", "Add or withdraw money")) { Nav.push(Screen.Capital) }
+            MoreRow("+", 0xFF9B6BFF, 0xFF6A3FE0, t("ปล่อยกู้ใหม่", "New loan"), t("สร้างสัญญาให้ลูกหนี้", "Create a loan")) { Nav.push(Screen.Debtors(true)) }
         }
         MoreGroup(t("ดูสรุป", "Summaries")) {
             MoreRow("list", 0xFF4FC3F7, 0xFF1E88E5, t("รายงาน", "Reports"), t("ได้เงินเท่าไร ค้างเท่าไร", "Collected and owed"), true) { Nav.push(Screen.Reports) }
             MoreRow("undo", 0xFF8FA6C8, 0xFF5E7CA8, t("ประวัติเงินเข้า-ออก", "Cash history"), t("ทุกรายการรับ-จ่าย", "Every in and out")) { Nav.push(Screen.History) }
+            MoreRow("list", 0xFFFF9A9A, 0xFFE25555, t("รายจ่ายทั้งหมด", "All expenses"), t("ดูย้อนหลังแต่ละเดือน", "By month")) { Nav.push(Screen.Expenses) }
+            MoreRow("!", 0xFFFF8A4C, 0xFFE8531E, t("ติดตามหนี้", "Follow up"), t("ใครค้าง ใครใกล้ครบ", "Who is late or due soon")) { Nav.push(Screen.FollowUp) }
+            MoreRow("check", 0xFF5FA2FF, 0xFF1E6BE6, t("หลักประกัน", "Collateral"), t("ของที่ลูกหนี้นำมาค้ำ", "Items held")) { Nav.push(Screen.Collaterals) }
         }
         MoreGroup(t("ตั้งค่า", "Settings")) {
             MoreRow(App.prefs.ownerName.value.take(1).ifBlank { "M" }, 0xFF8A98B0, 0xFF5E6E88, t("บัญชีของฉัน", "My account"), Cloud.email + " · " + if (Sync.online) t("ออนไลน์", "online") else t("ออฟไลน์", "offline"), true) { Nav.push(Screen.SyncInfo) }
@@ -242,7 +288,10 @@ fun SettingsScreen() {
             MoreRow("%", 0xFF2FD18A, 0xFF0E9A55, t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst.")) { Nav.push(Screen.LoanDefaults) }
             MoreRow("ก", 0xFF4F9BFF, 0xFF1E6BE6, t("ภาษา", "Language"), if (App.prefs.lang.value == "en") "English" else "ไทย") { App.prefs.setLang(if (App.prefs.lang.value == "en") "th" else "en") }
         }
-        MoreGroup(t("ข้อมูล", "Data")) {
+        Txt(if (tools) t("ซ่อนเครื่องมือผู้ดูแล", "Hide tools") else t("เครื่องมือผู้ดูแล (ถังขยะ ประวัติแก้ไข พื้นที่เก็บ) ›", "Tools (trash, audit, storage) ›"), 14, true, P.primary,
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { tools = !tools }.padding(10.dp), TextAlign.Center)
+        Gap(6)
+        if (tools) MoreGroup(t("เครื่องมือ", "Tools")) {
             MoreRow("diamond", 0xFF8FA6C8, 0xFF5E7CA8, t("พื้นที่เก็บข้อมูล", "Storage"), t("รูปถ่ายและข้อมูลในเครื่อง", "Photos and local data"), true) { Nav.push(Screen.StorageScreen) }
             if (Cloud.isOwner) MoreRow("list", 0xFF8FA6C8, 0xFF5E7CA8, t("ประวัติการแก้ไข", "Audit log"), "${Store.audit.size} " + t("รายการ", "entries")) { Nav.push(Screen.AuditLog) }
             if (Cloud.canManage) MoreRow("minus", 0xFFB0BCCF, 0xFF7D8BA3, t("ถังขยะ", "Trash"), "${Store.trash.size} " + t("รายการ กู้คืนได้", "items, restorable")) { Nav.push(Screen.Trash) }

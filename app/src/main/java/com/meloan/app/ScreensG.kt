@@ -128,18 +128,22 @@ fun ExpensesScreen() {
     val catSel = if (cat in chips.indices) cat else 0
     val shown = all.filter { catSel == 0 || it.cat == chips[catSel] }.sortedByDescending { it.at }
 
-    Page(t("รายจ่าย", "Expenses"), fab = { Nav.push(Screen.ExpenseForm()) }) {
+    val prevSpent = Calc.expenseSum(Calc.expensesOfMonth(Store.expenses.toList(), ym.minusMonths(1)))
+    Page(t("รายจ่าย", "Expenses"), bottom = {
+        Box(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp)) { EBtn(t("+ บันทึกรายจ่าย", "+ Add expense"), { Nav.push(Screen.ExpenseForm()) }, Modifier.fillMaxWidth(), kind = 1, height = 48) }
+    }) {
         MonthSwitcher(ym) { ym = it; cat = 0 }
         Column(Modifier.softCard().padding(18.dp)) {
             Txt(t("รายจ่ายเดือนนี้", "Spent this month"), 14, false, P.text2)
-            Txt("฿ " + Fmt.money(spent), 30, true, P.red)
+            FitTxt("฿ " + Fmt.money(spent), 27, true, P.orange)
+            Txt("${live.size} " + t("รายการ · เดือนก่อน ฿", "items · last month ฿") + Fmt.money(prevSpent), 12, false, P.text2, maxLines = 1)
             Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp).background(Divider))
             SplitRow(t("กำไรเดือนนี้ (ก่อนหัก)", "Profit (before)"), "฿ " + Fmt.money(profit), P.text,
                 t("กำไรสุทธิ", "Net profit"), (if (net.signum() < 0) "-฿ " else "฿ ") + Fmt.money(net.abs()), if (net.signum() < 0) P.red else P.green)
         }
         Gap(12)
         Chips(chips, catSel) { cat = it }
-        if (shown.isEmpty()) Txt(t("ยังไม่มีรายจ่ายในเดือนนี้ กด + เพื่อบันทึก", "No expenses this month. Tap + to add."), 14, false, P.text2, Modifier.padding(vertical = 20.dp))
+        if (shown.isEmpty()) Txt(t("ยังไม่มีรายจ่ายในเดือนนี้ กดปุ่มด้านล่างเพื่อบันทึก", "No expenses this month. Tap + to add."), 14, false, P.text2, Modifier.padding(vertical = 20.dp))
         shown.groupBy { Calc.dayOf(it.at) }.forEach { (day, items) ->
             Txt(Fmt.date(day), 14, true, P.text2, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp))
             Column(Modifier.softCard()) {
@@ -150,7 +154,7 @@ fun ExpensesScreen() {
                             Txt(e.note.ifBlank { e.cat } + if (e.voided) t(" (ยกเลิก)", " (void)") else "", 16, true, if (e.voided) P.grey else P.text, maxLines = 1)
                             Txt(e.cat + " · " + (if (e.from == 0) t("หักจากกำไร", "from profit") else t("หักจากเงินทุน", "from capital")), 12, false, P.text2, maxLines = 1)
                         }
-                        Txt("-฿ " + Fmt.money(e.amount), 16, true, if (e.voided) P.grey else P.red)
+                        Txt("฿ " + Fmt.money(e.amount), 16, true, if (e.voided) P.grey else P.orange)
                     }
                 }
             }

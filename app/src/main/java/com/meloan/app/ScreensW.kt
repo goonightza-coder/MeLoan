@@ -99,7 +99,21 @@ fun HomeWalletStrip() {
 fun WalletsScreen() {
     val bal = Store.walletBalances()
     val total = bal.values.fold(Calc.ZERO) { a, b -> a + b }
-    Page(t("กระเป๋าเงิน", "Wallets")) {
+    val ws = Store.wallets.toList()
+    // รายการล่าสุดของทุกกระเป๋ารวมกัน (การโอนระหว่างกระเป๋าไม่เปลี่ยนยอดรวม แสดงเป็นสีเทา)
+    val recent = (Calc.ledger(Store.loans.toList(), Store.payments.toList(), Store.capital.toList(), Store.expenses.toList()).filter { !it.voided }.map { i ->
+        val label = when (i.kind) { 0 -> t("รับเงิน", "Received"); 1 -> t("ใส่เงินทุน", "Capital in"); 2 -> t("ปล่อยกู้", "Loan out"); 3 -> t("ถอนเงินทุน", "Capital out"); 4 -> t("ถอนกำไร", "Profit out"); else -> t("รายจ่าย", "Expense") }
+        val who = i.loanId?.let { lid -> Store.loan(lid)?.let { l -> Store.debtor(l.debtorId)?.name?.let { shortName(it) } } } ?: i.note
+        WMove(i.at, listOf(label, who).filter { it.isNotBlank() }.joinToString(" "), Store.walletName(Calc.walletKey(ws, i.wallet)), i.amount, false, null)
+    } + Store.transfers.filter { !it.voided }.map { x ->
+        WMove(x.at, t("โอน ", "Transfer ") + Store.walletName(Calc.walletKey(ws, x.from)) + " → " + Store.walletName(Calc.walletKey(ws, x.to)), "", x.amount, false, x.id)
+    }).sortedByDescending { it.at }.take(5)
+    Page(t("กระเป๋าเงิน", "Wallets"), bottom = {
+        Row(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (Store.wallets.size > 1) EBtn(t("โอนระหว่างกระเป๋า", "Move money"), { Nav.push(Screen.WalletTransfer) }, Modifier.weight(1f), kind = 2, height = 48)
+            if (Cloud.canManage) EBtn(t("+ เพิ่ม", "+ Add"), { Nav.push(Screen.WalletForm(null)) }, if (Store.wallets.size > 1) Modifier.width(100.dp) else Modifier.weight(1f), kind = 3, height = 48)
+        }
+    }) {
         Column(Modifier.fillMaxWidth().soft(24.dp, Color.Transparent).background(P.hero).padding(horizontal = 18.dp, vertical = 14.dp)) {
             Txt(t("เงินรวมทุกกระเป๋า", "All wallets"), 13, false, Color(0xFFBCD8FF))
             Txt("฿ " + Fmt.money(total), 28, true, Color.White, maxLines = 1)
@@ -123,9 +137,23 @@ fun WalletsScreen() {
             }
         }
         Gap(14)
-        if (Cloud.canManage) { PBtn(t("+ เพิ่มบัญชี / กระเป๋า", "+ Add wallet"), { Nav.push(Screen.WalletForm(null)) }, Modifier.fillMaxWidth(), outline = true); Gap(8) }
-        PBtn(t("โอนระหว่างกระเป๋า", "Transfer between wallets"), { Nav.push(Screen.WalletTransfer) }, Modifier.fillMaxWidth(), enabled = Store.wallets.size > 1)
-        Gap(8)
+        if (recent.isNotEmpty()) {
+            SecHead(t("ล่าสุด", "Recent"), t("ดูทั้งหมด ›", "See all ›"), P.primary) { Nav.push(Screen.History) }
+            Column(Modifier.fillMaxWidth().soft().padding(horizontal = 14.dp)) {
+                recent.forEachIndexed { k, m ->
+                    if (k > 0) HLine()
+                    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Txt(m.label, 14, true, maxLines = 1)
+                            Txt(Fmt.dateTime(m.at) + if (m.sub.isNotBlank()) " · " + m.sub else "", 12, false, P.text2, maxLines = 1)
+                        }
+                        Txt(if (m.transferId != null) "฿" + Fmt.money(m.amount) else (if (m.amount.signum() >= 0) "+฿" else "-฿") + Fmt.money(m.amount.abs()), 14, true,
+                            if (m.transferId != null) P.text2 else if (m.amount.signum() >= 0) P.green else P.orange, maxLines = 1)
+                    }
+                }
+            }
+            Gap(10)
+        }
         Txt(t("กดที่กระเป๋าเพื่อดูรายการเข้า-ออก หรือแก้ชื่อ · ยอดติดลบสีแดง = บันทึกกระเป๋าไม่ตรงกับเงินจริง ให้โอนปรับ", "Tap a wallet for its history or to rename. Red = negative; transfer to fix."), 12, false, P.text2)
     }
 }

@@ -69,18 +69,31 @@ fun NotificationsScreen() {
         Gap(10)
         if (shown.isEmpty()) Txt(t("ไม่มีรายการที่ต้องติดตาม", "Nothing to follow up"), 15, false, P.text2, Modifier.fillMaxWidth().padding(24.dp), TextAlign.Center)
         shown.forEach { a ->
-            val col = when (a.rank) { 0 -> P.red; 1 -> P.blue; else -> P.orange }
+            val col = when (a.rank) { 0 -> P.red; 1 -> P.orange; else -> P.blue }
             val title = when (a.rank) { 0 -> t("เลยกำหนด ${a.st.daysOverdue} วัน", "${a.st.daysOverdue} days overdue"); 1 -> t("ครบกำหนดวันนี้", "Due today"); else -> t("อีก ${a.st.inst.due - today} วันครบกำหนด", "Due in ${a.st.inst.due - today} days") }
             Row(Modifier.card(12.dp).clickable { Nav.push(Screen.DebtorDetail(a.debtor.id)) }, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(28.dp).clip(CircleShape).background(col)); Box(Modifier.size(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Txt(title, 15, true, col)
-                    Txt(a.debtor.name + " · " + Fmt.money(a.st.unpaid) + t(" · งวด ", " · #") + a.st.inst.no, 13, false, P.text2, maxLines = 2)
+                    Txt(shortName(a.debtor.name), 15, true, maxLines = 1)
+                    Txt(title + " · ฿" + Fmt.money(a.st.unpaid) + t(" · งวด ", " · #") + a.st.inst.no, 12, true, col, maxLines = 1)
                 }
+                Spacer(Modifier.width(8.dp))
+                SoftPill(when (a.rank) { 0 -> t("ค้างชำระ", "Overdue"); 1 -> t("ครบวันนี้", "Today"); else -> t("ใกล้ครบ", "Soon") }, col)
             }
             Gap(8)
         }
-        Txt(t("การแจ้งเตือนบนหน้าจอล็อกจะสรุปเป็นจำนวนราย และซ่อนชื่อลูกหนี้ (ตั้งค่าได้)", "Lock-screen alerts show counts only and hide names (configurable)"), 12, false, P.text2)
+val got = pays.filter { !it.voided && today - Calc.dayOf(it.at) in 0..1 }.sortedByDescending { it.at }.take(5)
+        if (f == 0 && got.isNotEmpty()) {
+            SecHead(t("รับเงินล่าสุด", "Recently received"))
+            got.forEach { p ->
+                val who = Store.loan(p.loanId)?.let { Store.debtor(it.debtorId) }?.let { shortName(it.name) } ?: "-"
+                Row(Modifier.card(12.dp).clickable { Nav.push(Screen.Receipt(p.id)) }, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Txt("$who · ฿" + Fmt.money(p.amount), 15, true, maxLines = 1); Txt(Fmt.dateTime(p.at) + t(" · บันทึกโดย ", " · by ") + p.by, 12, false, P.text2, maxLines = 1) }
+                    SoftPill(t("รับเงินแล้ว", "Received"), P.green)
+                }
+                Gap(8)
+            }
+        }
+        Txt(t("แตะรายการเพื่อเปิดลูกหนี้คนนั้น", "Tap an item to open the debtor"), 12, false, P.text2, Modifier.fillMaxWidth(), TextAlign.Center)
     }
 }
 
