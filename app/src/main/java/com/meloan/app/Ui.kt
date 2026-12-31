@@ -531,8 +531,8 @@ fun monthName(m: Int): String {
 fun SegTabs(opts: List<String>, sel: Int, modifier: Modifier = Modifier, onSel: (Int) -> Unit) {
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFDFE8F5)).padding(3.dp)) {
         opts.forEachIndexed { i, o ->
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (i == sel) Color.White else Color.Transparent).clickable { onSel(i) }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                Txt(o, 13, true, if (i == sel) P.primary else P.text2, maxLines = 1)
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (i == sel) Color.White else Color.Transparent).clickable { onSel(i) }.padding(horizontal = 3.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                FitTxt(o, 13, true, if (i == sel) P.primary else P.text2)
             }
         }
     }
