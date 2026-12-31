@@ -233,6 +233,31 @@ class CalcTest {
         assertTrue(Calc.monthDues(listOf(l), emptyList(), java.time.YearMonth.of(2025, 9), start).isEmpty())
     }
 
+    @Test fun monthDuesOtherMonthsShowOnlyTheirOwnArrears() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 5)
+        val today = LocalDate.of(2025, 12, 26).toEpochDay()   // ค้าง ต.ค. พ.ย. ธ.ค.
+        assertEquals(bd("500.00"), Calc.monthDues(listOf(l), emptyList(), java.time.YearMonth.of(2025, 11), today).single().overdue)
+        assertEquals(bd("1500.00"), Calc.monthDues(listOf(l), emptyList(), java.time.YearMonth.of(2025, 12), today).single().overdue)
+        assertEquals(0, Calc.monthDues(listOf(l), emptyList(), java.time.YearMonth.of(2026, 1), today).single().overdue.signum())
+    }
+
+    @Test fun upfrontInterestWorksForFlatLoan() {
+        val l = loan(p = "50000", rate = "5", method = 0, n = 10).copy(upfront = true)
+        val st = Calc.schedule(l)
+        assertEquals(bd("47500.00"), Calc.netDisbursed(l))
+        assertEquals(bd("5000.00"), st[0].amount); assertEquals(bd("7500.00"), st[1].amount); assertEquals(bd("7500.00"), st[9].amount)
+        assertEquals(bd("25000.00"), st.fold(Calc.ZERO) { a, i -> a + i.interest } + Calc.upfrontInterest(l))
+        assertEquals(bd("50000.00"), Calc.netDisbursed(l.copy(upfront = false)))
+    }
+
+    @Test fun upfrontInterestWorksForReducingLoan() {
+        val l = loan(p = "50000", rate = "5", method = 1, n = 10)
+        val a = Calc.schedule(l); val b = Calc.schedule(l.copy(upfront = true))
+        assertEquals(bd("2500.00"), a[0].interest); assertEquals(0, b[0].interest.signum())
+        assertEquals(a.map { it.principal }, b.map { it.principal }); assertEquals(a.drop(1), b.drop(1))
+        assertEquals(bd("50000.00"), b.fold(Calc.ZERO) { x, i -> x + i.principal })
+    }
+
     @Test fun monthDuesPartialPaymentIsNotCollectedInterest() {
         val l = loan(p = "10000", rate = "5", method = 2, n = 3)
         val today = LocalDate.of(2025, 11, 20).toEpochDay()

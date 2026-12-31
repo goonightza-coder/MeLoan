@@ -28,7 +28,9 @@ data class Loan(
     val voided: Boolean = false,
     val voidBy: String = "", val voidAt: Long = 0L, val voidReason: String = "",
     /** พักชำระ (เก็บทุกครั้ง รวมที่ยกเลิกแล้ว) */
-    val pauses: List<LoanPause> = emptyList()
+    val pauses: List<LoanPause> = emptyList(),
+    /** นัดวันจ่าย (-1 = ไม่มีนัด) และเวลาที่จด  เมื่อมีการรับเงินหลังจากจด ถือว่านัดจบแล้ว */
+    val promiseDay: Long = -1L, val promiseAt: Long = 0L
 ) {
     val isClosed: Boolean get() = closedDay >= 0
     val activePauses: List<LoanPause> get() = pauses.filter { !it.cancelled }
@@ -100,12 +102,13 @@ object Json {
         .put("startDay", l.startDay).put("fee", l.fee.toPlainString()).put("penaltyPct", l.penaltyPct.toPlainString())
         .put("note", l.note).put("createdAt", l.createdAt).put("upfront", l.upfront).put("openEnded", l.openEnded).put("wallet", l.wallet)
         .put("closedDay", l.closedDay).put("closeMode", l.closeMode).put("closeNote", l.closeNote).put("voided", l.voided).put("voidBy", l.voidBy).put("voidAt", l.voidAt).put("voidReason", l.voidReason)
+        .also { o -> if (l.promiseAt > 0) o.put("promiseDay", l.promiseDay).put("promiseAt", l.promiseAt) }
         .also { o -> if (l.pauses.isNotEmpty()) o.put("pauses", JSONArray().also { a -> l.pauses.forEach { a.put(pause(it)) } }) }
     fun loanOf(o: JSONObject) = Loan(o.getString("id"), o.getString("debtorId"), bd(o, "principal"), bd(o, "ratePct"),
         o.optInt("method"), o.optInt("periods", 1), o.optInt("freq"), o.optLong("startDay"), bd(o, "fee"), bd(o, "penaltyPct"),
         o.optString("note"), o.optLong("createdAt"), o.optBoolean("upfront", false), o.optBoolean("openEnded", false), o.optString("wallet"),
         o.optLong("closedDay", -1L), o.optInt("closeMode", 0), o.optString("closeNote"), o.optBoolean("voided", false), o.optString("voidBy"), o.optLong("voidAt"), o.optString("voidReason"),
-        o.optJSONArray("pauses")?.let { a -> (0 until a.length()).map { pauseOf(a.getJSONObject(it)) } } ?: emptyList())
+        o.optJSONArray("pauses")?.let { a -> (0 until a.length()).map { pauseOf(a.getJSONObject(it)) } } ?: emptyList(), o.optLong("promiseDay", -1L), o.optLong("promiseAt", 0L))
     fun pause(p: LoanPause) = JSONObject().put("id", p.id).put("from", p.from).put("count", p.count).put("wi", p.withInterest).put("reason", p.reason)
         .put("at", p.at).put("by", p.by).put("cancelled", p.cancelled).put("cancelBy", p.cancelBy).put("cancelAt", p.cancelAt)
     fun pauseOf(o: JSONObject) = LoanPause(o.optString("id"), o.optInt("from", 1), o.optInt("count", 1), o.optBoolean("wi", true), o.optString("reason"),

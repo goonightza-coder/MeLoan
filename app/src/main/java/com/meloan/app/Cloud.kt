@@ -448,6 +448,5 @@ object Sync {
 
     /** หลังได้ข้อมูลจากระบบ (ไม่ใช่แคช) */
     private fun afterServer(name: String) {
-        if (name == "expenses") runCatching { ImportSept.runOnce() }.onFailure { CrashLog.record(it) }
     }
 }

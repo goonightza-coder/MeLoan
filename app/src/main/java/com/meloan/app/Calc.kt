@@ -133,7 +133,7 @@ object Calc {
             for (k in 1..n) {
                 val interest = r2(balance.multiply(r, MC))
                 val prin = if (k == n) balance else (pmt - interest).min(balance)
-                out.add(Inst(k, dueDay(l, k), prin, interest, if (k == 1) r2(l.fee) else ZERO))
+                out.add(Inst(k, dueDay(l, k), prin, if (k == 1 && l.upfront) ZERO else interest, if (k == 1) r2(l.fee) else ZERO))
                 balance -= prin
             }
         } else {
@@ -141,7 +141,7 @@ object Calc {
             val interestEach = if (l.method == 1) ZERO else r2(p.multiply(r, MC))
             for (k in 1..n) {
                 val prin = if (k == n) balance else each
-                out.add(Inst(k, dueDay(l, k), prin, interestEach, if (k == 1) r2(l.fee) else ZERO))
+                out.add(Inst(k, dueDay(l, k), prin, if (k == 1 && l.upfront) ZERO else interestEach, if (k == 1) r2(l.fee) else ZERO))
                 balance -= prin
             }
         }
@@ -222,11 +222,13 @@ object Calc {
 
     /** สัญญาที่ต้องเก็บเงินในเดือน ym: มีงวดครบกำหนดในเดือนนั้น หรือยังค้างอยู่ งวดที่พัก (ยอด 0) และงวดที่ยกให้ตอนปิดสัญญาไม่นับ */
     fun monthDues(loans: List<Loan>, pays: List<Payment>, ym: java.time.YearMonth, today: Long = today()): List<MonthDue> {
+        // เดือนปัจจุบันรวมยอดค้างทุกเดือนก่อนหน้า ส่วนเดือนอื่นดูเฉพาะงวดของเดือนนั้น
+        val isNow = ym == java.time.YearMonth.from(LocalDate.ofEpochDay(today))
         val horizon = maxOf(today, ym.atEndOfMonth().toEpochDay())   // สัญญาไม่กำหนดงวดสร้างตารางถึงวันนี้เท่านั้น จึงต้องมองถึงสิ้นเดือน
         return loans.mapNotNull { l ->
             val st = states(l, pays, horizon)
             val items = st.filter { it.inst.amount.signum() > 0 && java.time.YearMonth.from(LocalDate.ofEpochDay(it.inst.due)) == ym && !(it.waived && it.paidInst < it.inst.amount) }
-            val late = st.filter { !it.isPaid && it.inst.due < today }
+            val late = st.filter { !it.isPaid && it.inst.due < today && (isNow || java.time.YearMonth.from(LocalDate.ofEpochDay(it.inst.due)) == ym) }
             if (items.isEmpty() && late.isEmpty()) null
             else MonthDue(l, items, late.fold(ZERO) { a, s -> a + s.unpaid }, late.minOfOrNull { it.inst.due }, today)
         }
@@ -390,8 +392,8 @@ object Calc {
         else -> ratePct
     }.setScale(4, RoundingMode.HALF_UP).stripTrailingZeros()
     fun annualPct(ratePct: BigDecimal, freq: Int): BigDecimal = monthlyRate(ratePct, freq).multiply(BigDecimal(12))
-    /** ดอกที่หักจากยอดที่ให้ยืมตั้งแต่วันปล่อย (เฉพาะแบบจ่ายแต่ดอกที่เลือกหักล่วงหน้า) */
-    fun upfrontInterest(l: Loan): BigDecimal = if (l.method == 2 && l.upfront) r2(r2(l.principal).multiply(l.ratePct.divide(HUNDRED, MC), MC)) else ZERO
+    /** ดอกที่หักจากยอดที่ให้ยืมตั้งแต่วันปล่อย (ทุกแบบการผ่อน ตั้งแต่รุ่น 6.0) */
+    fun upfrontInterest(l: Loan): BigDecimal = if (l.upfront) r2(r2(l.principal).multiply(l.ratePct.divide(HUNDRED, MC), MC)) else ZERO
     /** ดอกต่องวดจากต้นเต็ม (ใช้แสดงตัวอย่างของสัญญาไม่กำหนดงวด) */
     fun periodInterest(l: Loan): BigDecimal = r2(r2(l.principal).multiply(l.ratePct.divide(HUNDRED, MC), MC))
     fun netDisbursed(l: Loan): BigDecimal = r2(l.principal) - upfrontInterest(l)

@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -119,7 +121,6 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
     val v = Store.view(d)
     val ctx = LocalContext.current
     val pays = Store.payments.toList()
-    var confirm by remember { mutableStateOf<String?>(null) }
     val newest = compareByDescending<Calc.LoanSummary> { it.loan.startDay }.thenByDescending { it.loan.createdAt }
     // ค้างนานสุดอยู่บน แล้วตามด้วยสัญญาใหม่ไปเก่า สัญญาที่ปิดแล้วอยู่ล่าง
     val live = v.sums.filter { !it.closed }.sortedWith(compareByDescending<Calc.LoanSummary> { it.maxDaysOverdue }.then(newest))
@@ -163,7 +164,7 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
             Gap(14)
             if (v.sums.isEmpty()) Txt(t("ยังไม่มีสัญญา กด \"ปล่อยกู้ใหม่\" ด้านล่าง", "No loans yet. Tap \"New loan\" below."), 14, false, P.text2, Modifier.card())
             if (live.isNotEmpty()) SecHead(t("สัญญา (${live.size})", "Loans (${live.size})"))
-            live.forEach { s -> LoanCard(s, loanNo(s.loan)) { confirm = s.loan.id }; Gap(10) }
+            live.forEach { s -> LoanCard(s, loanNo(s.loan)); Gap(10) }
             if (done.isNotEmpty()) {
                 SecHead(t("สัญญาที่ปิดแล้ว (${done.size})", "Closed loans (${done.size})"))
                 done.forEach { s -> ClosedCard(s, pays) { Nav.push(Screen.LoanDetail(s.loan.id)) }; Gap(10) }
@@ -185,7 +186,6 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
             Gap(12)
         }
     }
-    confirm?.let { lid -> v.sums.firstOrNull { it.loan.id == lid }?.let { s -> QuickPayConfirm(v, s) { confirm = null } } }
 }
 
 /** กล่องข้อมูล 4 ช่องของสัญญา */
@@ -203,7 +203,7 @@ private fun FactGrid(s: Calc.LoanSummary) {
 }
 
 @Composable
-private fun LoanCard(s: Calc.LoanSummary, no: Int, onPaid: () -> Unit) {
+private fun LoanCard(s: Calc.LoanSummary, no: Int) {
     val l = s.loan
     val today = Calc.today()
     val lateN = s.states.count { it.kind == 3 }
@@ -228,13 +228,10 @@ private fun LoanCard(s: Calc.LoanSummary, no: Int, onPaid: () -> Unit) {
         FactGrid(s)
         Gap(10)
         if (nx != null) Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Txt(if (isDue) t("ต้องจ่ายตอนนี้", "Due now") else t("งวดต่อไป ", "Next ") + Fmt.date(nx.inst.due), 12, false, P.text2, maxLines = 1)
-                FitTxt("฿ " + Fmt.money(if (isDue) due else nx.unpaid), 18, true, if (isDue) col else P.text)
-            }
-            Spacer(Modifier.width(10.dp))
-            EBtn(t("จ่ายแล้ว", "Paid"), onPaid, Modifier.width(130.dp), kind = if (isDue) 0 else 4, height = 42, size = 15)
+            Txt(if (isDue) t("ต้องจ่ายตอนนี้", "Due now") else t("งวดต่อไป ", "Next ") + Fmt.date(nx.inst.due), 13, false, P.text2, Modifier.weight(1f), maxLines = 1)
+            Txt("฿ " + Fmt.money(if (isDue) due else nx.unpaid), 16, true, if (isDue) col else P.text, maxLines = 1)
         }
+        Store.promiseOf(l)?.let { Gap(4); Txt(t("นัดจ่าย ", "Promised ") + Fmt.date(it), 13, true, if (it < today) P.red else P.purple) }
     }
 }
 
@@ -413,7 +410,7 @@ fun LoanDetailScreen(loanId: String) {
     }
     if (manage) ModalBottomSheet(onDismissRequest = { manage = false }, containerColor = Color.White) {
         FixedFont {
-            Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
                 Txt(t("จัดการสัญญา", "Manage loan"), 18, true, P.text, Modifier.padding(bottom = 6.dp))
                 class Opt(val title: String, val sub: String, val glyph: String, val a: Long, val b: Long, val go: () -> Unit)
                 listOfNotNull(
@@ -421,6 +418,8 @@ fun LoanDetailScreen(loanId: String) {
                     if (!l.isClosed) Opt(t("พักชำระ", "Pause"), t("หยุดเก็บชั่วคราว", "Skip some installments"), "pause", 0xFFFFB347, 0xFFF07C16) { Nav.push(Screen.LoanPause(l.id)) } else null,
                     Opt(t("แก้ไขสัญญา", "Edit loan"), t("ยอด ดอกเบี้ย วันที่", "Amount, interest, dates"), "edit", 0xFF5FA2FF, 0xFF2B6BDB) { Nav.push(Screen.LoanEdit(l.id)) },
                     if (!s.closed) Opt(t("เพิ่มหลักประกัน", "Add collateral"), t("ของที่ลูกหนี้นำมาค้ำ", "Item held as security"), "diamond", 0xFF19D3C5, 0xFF0E8FA6) { Nav.push(Screen.CollateralForm(null, d.id, l.id)) } else null,
+                    Opt(t("หนังสือสัญญา", "Contract"), t("ดูและบันทึกเป็น PDF", "View and save as PDF"), "list", 0xFF5FA2FF, 0xFF1E6BE6) { Nav.push(Screen.Contract(l.id)) },
+                    if (!s.closed) Opt(t("ใบแจ้งหนี้", "Invoice"), t("ทำใบแจ้งหนี้ส่งให้ลูกหนี้", "Send a bill to the debtor"), "list", 0xFF4FC3F7, 0xFF1E88E5) { Nav.push(Screen.Invoice(l.id)) } else null,
                     if (!s.closed && Cloud.canManage) Opt(t("ปิดสัญญา", "Close loan"), t("จ่ายหมดแล้ว หรือตกลงปิดยอด", "Paid off or settled"), "check", 0xFF27D17E, 0xFF10A862) { Nav.push(Screen.LoanClose(l.id)) } else null,
                     if (l.isClosed && Cloud.canManage) Opt(t("เปิดสัญญาอีกครั้ง", "Reopen loan"), t("ยกเลิกการปิดสัญญา", "Undo closing"), "undo", 0xFFFFB347, 0xFFF07C16) { askReopen = true } else null,
                     if (Cloud.canManage) Opt(t("ลบสัญญา", "Delete loan"), t("ย้ายไปถังขยะ กู้คืนได้", "Moves to Trash, restorable"), "minus", 0xFFFF7B7B, 0xFFE23C3C) { askDel = true } else null

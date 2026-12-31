@@ -80,81 +80,143 @@ fun WalletPicker(label: String, selected: String, channel: Int = -1, onSelect: (
     Chips(ws.map { it.name + "  ฿" + Fmt.money(bal[it.id] ?: Calc.ZERO) }, ws.indexOfFirst { it.id == Calc.walletKey(ws, selected) }.coerceAtLeast(0)) { onSelect(ws[it].id) }
 }
 
-/** แถบเล็กในหน้าหลัก: เงินอยู่ที่ไหน */
+
+private class MRow(val at: Long, val title: String, val sub: String, val amount: BigDecimal, val group: Int, val voided: Boolean, val col: Color, val open: (() -> Unit)?)
+
+/** เมนู 3: เงิน  ยอดทุกกระเป๋าและทุกรายการเข้า-ออกอยู่หน้าเดียว */
 @Composable
-fun HomeWalletStrip() {
-    val bal = Store.walletBalances()
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Store.wallets.forEach { w ->
-            Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).clickable { Nav.push(Screen.WalletDetail(w.id)) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(walletColor(w)))
-                Txt("  " + w.name + "  ", 12, false, P.text2, maxLines = 1)
-                Txt("฿" + Fmt.money(bal[w.id] ?: Calc.ZERO), 13, true, maxLines = 1)
-            }
+fun WalletsScreen() {
+    val loans = Store.loans.toList(); val pays = Store.payments.toList(); val caps = Store.capital.toList(); val exps = Store.expenses.toList()
+    val ws = Store.wallets.toList(); val bal = Store.walletBalances()
+    val total = bal.values.fold(Calc.ZERO) { a, b -> a + b }
+    val capLeft = Calc.available(Calc.capitalTotal(caps, exps), Calc.stats(loans, pays).principalLeft)
+    val profLeft = Calc.profitRemaining(loans, pays, caps, exps)
+    var ym by remember { mutableStateOf(java.time.YearMonth.now()) }
+    var f by remember { mutableStateOf(0) }     // 0 ทั้งหมด 1 รับ 2 รายจ่าย 3 ปล่อยกู้ 4 ทุน 5 โอน
+    var q by remember { mutableStateOf("") }
+    var find by remember { mutableStateOf(false) }
+    fun wn(id: String) = Store.walletName(Calc.walletKey(ws, id))
+    val rows = (Calc.ledger(loans, pays, caps, exps).map { i ->
+        val who = i.loanId?.let { lid -> Store.loan(lid)?.let { l -> Store.debtor(l.debtorId)?.name?.let { shortName(it) } } } ?: ""
+        val (name, g) = when (i.kind) { 0 -> t("รับเงิน ", "Received ") + who to 1; 1 -> t("ใส่ทุน", "Capital in") to 4; 2 -> t("ปล่อยกู้ ", "Loan to ") + who to 3; 3 -> t("ถอนทุน", "Capital out") to 4; 4 -> t("ถอนกำไร", "Profit out") to 4; else -> t("รายจ่าย ", "Expense ") + i.note to 2 }
+        val col = if (i.voided) P.grey else when (g) { 1 -> P.green; 2 -> P.orange; 3 -> P.blue; else -> P.purple }
+        val go: (() -> Unit)? = when (i.kind) {
+            0 -> i.payId?.let { id -> { Nav.push(Screen.Receipt(id)) } }
+            2 -> i.loanId?.let { id -> { Nav.push(Screen.LoanDetail(id)) } }
+            5 -> if (canEditRec(i.at)) ({ Nav.push(Screen.ExpenseForm(i.ref)) }) else null
+            else -> if (Cloud.canManage) ({ Nav.push(Screen.CapitalEdit(i.ref)) }) else null
         }
+        val extra = if (i.kind == 0) i.ref else if (i.kind == 5) "" else i.note
+        MRow(i.at, name, listOf(wn(i.wallet), extra).filter { it.isNotBlank() }.joinToString(" · "), i.amount, g, i.voided, col, go)
+    } + Store.transfers.toList().map { x -> MRow(x.at, t("โอน ", "Transfer ") + wn(x.from) + " → " + wn(x.to), x.note, x.amount, 5, x.voided, if (x.voided) P.grey else P.text2, if (canEditRec(x.at)) ({ Nav.push(Screen.TransferEdit(x.id)) }) else null) })
+        .filter { java.time.YearMonth.from(LocalDate.ofEpochDay(Calc.dayOf(it.at))) == ym }.sortedByDescending { it.at }
+    val inSum = rows.filter { !it.voided && it.group != 5 && it.amount.signum() > 0 }.fold(Calc.ZERO) { a, r -> a + r.amount }
+    val outSum = rows.filter { !it.voided && it.group != 5 && it.amount.signum() < 0 }.fold(Calc.ZERO) { a, r -> a - r.amount }
+    val shown = rows.filter { (f == 0 || it.group == f) && (q.isBlank() || it.title.contains(q.trim(), true) || it.sub.contains(q.trim(), true)) }
+    Page(t("เงิน", "Money"), back = false, nav = 2, bottom = {
+        Box(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 8.dp)) { EBtn(t("+ บันทึกเงินเข้า-ออก", "+ Record money in / out"), { Nav.push(Screen.ExpenseForm()) }, Modifier.fillMaxWidth(), kind = 1, height = 48) }
+    }) {
+        FixedFont { Column {
+            Column(Modifier.fillMaxWidth().soft(20.dp, Color.Transparent).background(P.hero).padding(horizontal = 16.dp, vertical = 13.dp)) {
+                Txt(t("เงินรวมทั้งหมด", "All money"), 13, false, P.soft)
+                FitTxt((if (total.signum() < 0) "-฿ " else "฿ ") + Fmt.money(total.abs()), 26, true, Color.White)
+                Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t(" · กำไร ฿", " · Profit ฿") + money0(profLeft), 12, false, Color.White, maxLines = 1)
+            }
+            Gap(10)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ws.forEach { w ->
+                    val b = bal[w.id] ?: Calc.ZERO
+                    Column(Modifier.widthIn(min = 112.dp).soft(16.dp).clickable { Nav.push(Screen.WalletDetail(w.id)) }.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).clip(CircleShape).background(walletColor(w))); Spacer(Modifier.width(6.dp)); Txt(w.name, 13, false, P.text2, maxLines = 1) }
+                        Txt("฿" + money0(b), 16, true, if (b.signum() < 0) P.red else P.text, maxLines = 1)
+                    }
+                }
+                if (Cloud.canManage) Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).border(2.dp, Color(0xFFC9D4E6), RoundedCornerShape(16.dp)).clickable { Nav.push(Screen.WalletForm(null)) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Txt(t("+ กระเป๋า", "+ Wallet"), 13, true, P.primary, maxLines = 1) }
+            }
+            Gap(12)
+            MonthSwitcher(ym) { ym = it }
+            Row(Modifier.fillMaxWidth().soft(16.dp).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Txt(t("เงินเข้า", "In"), 12, false, P.text2); FitTxt("฿" + money0(inSum), 16, true, P.green) }
+                Column(Modifier.weight(1f)) { Txt(t("เงินออก", "Out"), 12, false, P.text2); FitTxt("฿" + money0(outSum), 16, true, P.orange) }
+                Txt(if (find) t("ปิดค้นหา", "Close") else t("ค้นหา", "Find"), 13, true, P.primary, Modifier.clickable { find = !find; if (!find) q = "" }.padding(6.dp))
+            }
+            Gap(8)
+            if (find) Field(t("ค้นหาชื่อ รายการ หรือเลขใบเสร็จ", "Search name, item or receipt"), q, { q = it })
+            SegTabs(listOf(t("ทั้งหมด", "All"), t("รับ", "In"), t("จ่าย", "Exp."), t("ปล่อยกู้", "Loans"), t("ทุน", "Capital"), t("โอน", "Move")), f) { f = it }
+            Gap(8)
+            if (shown.isEmpty()) Txt(t("ไม่มีรายการ", "Nothing here"), 14, false, P.text2, Modifier.fillMaxWidth().padding(22.dp), TextAlign.Center)
+            else {
+                if (f != 0) Txt(t("รวม ${shown.count { !it.voided }} รายการ ฿", "${shown.count { !it.voided }} items ฿") + Fmt.money(shown.filter { !it.voided }.fold(Calc.ZERO) { a, r -> a + r.amount }.abs()), 13, true, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
+                Column(Modifier.fillMaxWidth().soft(18.dp)) {
+                    shown.forEachIndexed { k, r ->
+                        if (k > 0) HLine()
+                        Row(Modifier.fillMaxWidth().clickable(enabled = r.open != null) { r.open?.invoke() }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Txt(r.title + if (r.voided) t(" (ยกเลิก)", " (void)") else "", 14, true, if (r.voided) P.grey else P.text, maxLines = 1)
+                                Txt(Fmt.date(Calc.dayOf(r.at)) + if (r.sub.isNotBlank()) " · " + r.sub else "", 12, false, P.text2, maxLines = 1)
+                            }
+                            Txt((if (r.group == 5) "" else if (r.amount.signum() >= 0) "+" else "-") + "฿" + Fmt.money(r.amount.abs()), 14, true, r.col, maxLines = 1)
+                        }
+                    }
+                }
+                Txt(t("แตะรายการเพื่อดู แก้ไข หรือลบ", "Tap an item to view, edit or delete"), 12, false, P.text2, Modifier.fillMaxWidth().padding(8.dp), TextAlign.Center)
+            }
+        } }
     }
 }
 
+/** เลือกว่าจะบันทึกอะไร ใช้ร่วมกันทุกฟอร์มของหน้าเงิน */
 @Composable
-fun WalletsScreen() {
-    val bal = Store.walletBalances()
-    val total = bal.values.fold(Calc.ZERO) { a, b -> a + b }
-    val ws = Store.wallets.toList()
-    // รายการล่าสุดของทุกกระเป๋ารวมกัน (การโอนระหว่างกระเป๋าไม่เปลี่ยนยอดรวม แสดงเป็นสีเทา)
-    val recent = (Calc.ledger(Store.loans.toList(), Store.payments.toList(), Store.capital.toList(), Store.expenses.toList()).filter { !it.voided }.map { i ->
-        val label = when (i.kind) { 0 -> t("รับเงิน", "Received"); 1 -> t("ใส่เงินทุน", "Capital in"); 2 -> t("ปล่อยกู้", "Loan out"); 3 -> t("ถอนเงินทุน", "Capital out"); 4 -> t("ถอนกำไร", "Profit out"); else -> t("รายจ่าย", "Expense") }
-        val who = i.loanId?.let { lid -> Store.loan(lid)?.let { l -> Store.debtor(l.debtorId)?.name?.let { shortName(it) } } } ?: i.note
-        WMove(i.at, listOf(label, who).filter { it.isNotBlank() }.joinToString(" "), Store.walletName(Calc.walletKey(ws, i.wallet)), i.amount, false, null)
-    } + Store.transfers.filter { !it.voided }.map { x ->
-        WMove(x.at, t("โอน ", "Transfer ") + Store.walletName(Calc.walletKey(ws, x.from)) + " → " + Store.walletName(Calc.walletKey(ws, x.to)), "", x.amount, false, x.id)
-    }).sortedByDescending { it.at }.take(5)
-    Page(t("กระเป๋าเงิน", "Wallets"), bottom = {
-        Row(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (Store.wallets.size > 1) EBtn(t("โอนระหว่างกระเป๋า", "Move money"), { Nav.push(Screen.WalletTransfer) }, Modifier.weight(1f), kind = 2, height = 48)
-            if (Cloud.canManage) EBtn(t("+ เพิ่ม", "+ Add"), { Nav.push(Screen.WalletForm(null)) }, if (Store.wallets.size > 1) Modifier.width(100.dp) else Modifier.weight(1f), kind = 3, height = 48)
+fun EntryTypes(cur: Int) {
+    Txt(t("ทำรายการอะไร", "What is this?"), 14, true, P.text, Modifier.padding(start = 2.dp, bottom = 6.dp))
+    val opts = listOf(t("รายจ่าย", "Expense"), t("โอนกระเป๋า", "Transfer")) + if (Cloud.canManage) listOf(t("ใส่ทุน", "Capital in"), t("ถอนทุน", "Capital out"), t("ถอนกำไร", "Profit out")) else emptyList()
+    opts.withIndex().toList().let { listOf(it.take(2), it.drop(2)) }.filter { it.isNotEmpty() }.forEach { row ->
+        Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            row.forEach { (i, o) ->
+                val on = i == cur
+                Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(13.dp)).background(if (on) P.light else Color.White).border(2.dp, if (on) P.primary else Color(0xFFD5DEEC), RoundedCornerShape(13.dp))
+                    .clickable { if (!on) Nav.replace(when (i) { 0 -> Screen.ExpenseForm(); 1 -> Screen.WalletTransfer; else -> Screen.CapitalForm(i) }) }, contentAlignment = Alignment.Center) { Txt(o, 14, true, if (on) P.primary else P.text, maxLines = 1) }
+            }
+        }
+    }
+    Gap(8)
+}
+
+@Composable
+fun CapitalFormScreen(mode: Int) {
+    val loans = Store.loans.toList(); val pays = Store.payments.toList(); val caps = Store.capital.toList(); val exps = Store.expenses.toList()
+    val capLeft = Calc.available(Calc.capitalTotal(caps, exps), Calc.stats(loans, pays).principalLeft)
+    val profLeft = Calc.profitRemaining(loans, pays, caps, exps)
+    var amt by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }
+    var day by remember { mutableStateOf(Calc.today()) }; var wallet by remember { mutableStateOf(defaultWallet()) }
+    var done by remember { mutableStateOf(false) }
+    val v = Calc.parseMoney(amt)
+    Page(t("บันทึกเงินเข้า-ออก", "Record money"), bottom = {
+        Box(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            EBtn(t("บันทึก", "Save") + if (v != null && v.signum() > 0) " ฿" + Fmt.money(v) else "", {
+                if (done) return@EBtn
+                when {
+                    v == null || v.signum() <= 0 -> toast(t("ใส่จำนวนเงินให้ถูกต้อง", "Enter a valid amount"))
+                    day > Calc.today() -> toast(t("วันที่อยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
+                    else -> {
+                        done = true
+                        val at = LocalDate.ofEpochDay(day).atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        Store.addCapital(if (mode == 2) v else v.negate(), note.trim(), if (mode == 4) 1 else 0, at, wallet)
+                        val left = if (mode == 4) profLeft - v else capLeft - v
+                        toast(if (mode != 2 && left.signum() < 0) t("บันทึกแล้ว · เตือน: ถอนเกินยอดที่มี", "Saved · more than available") else t("บันทึกแล้ว", "Saved"))
+                        Nav.pop()
+                    }
+                }
+            }, Modifier.fillMaxWidth(), kind = 1, height = 50, size = 16)
         }
     }) {
-        Column(Modifier.fillMaxWidth().soft(24.dp, Color.Transparent).background(P.hero).padding(horizontal = 18.dp, vertical = 14.dp)) {
-            Txt(t("เงินรวมทุกกระเป๋า", "All wallets"), 13, false, Color(0xFFBCD8FF))
-            Txt("฿ " + Fmt.money(total), 28, true, Color.White, maxLines = 1)
-        }
-        Gap(12)
-        Column(Modifier.fillMaxWidth().soft()) {
-            Store.wallets.forEachIndexed { k, w ->
-                if (k > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFFE3ECF8)))
-                Row(Modifier.fillMaxWidth().clickable { Nav.push(Screen.WalletDetail(w.id)) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(walletColor(w)), contentAlignment = Alignment.Center) {
-                        Txt(if (w.type == 0) "฿" else w.name.take(1), 15, true, Color.White)
-                    }
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Txt(w.name, 15, true, maxLines = 1)
-                        Txt(walletTypeName(w.type) + (if (w.accNo.isNotBlank()) " · " + w.accNo else ""), 12, false, P.text2, maxLines = 1)
-                    }
-                    val b = bal[w.id] ?: Calc.ZERO
-                    Txt("฿ " + Fmt.money(b), 15, true, if (b.signum() < 0) P.red else P.text, maxLines = 1)
-                    Txt("  ›", 15, true, P.text2)
-                }
-            }
-        }
-        Gap(14)
-        if (recent.isNotEmpty()) {
-            SecHead(t("ล่าสุด", "Recent"), t("ดูทั้งหมด ›", "See all ›"), P.primary) { Nav.push(Screen.History) }
-            Column(Modifier.fillMaxWidth().soft().padding(horizontal = 14.dp)) {
-                recent.forEachIndexed { k, m ->
-                    if (k > 0) HLine()
-                    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Txt(m.label, 14, true, maxLines = 1)
-                            Txt(Fmt.dateTime(m.at) + if (m.sub.isNotBlank()) " · " + m.sub else "", 12, false, P.text2, maxLines = 1)
-                        }
-                        Txt(if (m.transferId != null) "฿" + Fmt.money(m.amount) else (if (m.amount.signum() >= 0) "+฿" else "-฿") + Fmt.money(m.amount.abs()), 14, true,
-                            if (m.transferId != null) P.text2 else if (m.amount.signum() >= 0) P.green else P.orange, maxLines = 1)
-                    }
-                }
-            }
-            Gap(10)
-        }
-        Txt(t("กดที่กระเป๋าเพื่อดูรายการเข้า-ออก หรือแก้ชื่อ · ยอดติดลบสีแดง = บันทึกกระเป๋าไม่ตรงกับเงินจริง ให้โอนปรับ", "Tap a wallet for its history or to rename. Red = negative; transfer to fix."), 12, false, P.text2)
+        EntryTypes(mode)
+        Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal)
+        if (mode != 2) { Txt(if (mode == 4) t("กำไรที่ถอนได้ ฿", "Profit available ฿") + Fmt.money(profLeft) else t("ทุนที่ถอนได้ ฿", "Capital available ฿") + Fmt.money(capLeft), 13, true, P.text2, Modifier.padding(start = 4.dp)); Gap(8) }
+        WalletPicker(if (mode == 2) t("เงินเข้ากระเป๋า", "Into wallet") else t("ถอนจากกระเป๋า", "From wallet"), wallet) { wallet = it }
+        Gap(4)
+        DateField(t("วันที่", "Date"), day, { day = it })
+        Field(t("หมายเหตุ (ไม่ใส่ก็ได้)", "Note (optional)"), note, { note = it })
     }
 }
 
@@ -220,8 +282,8 @@ fun WalletTransferScreen() {
     var day by remember { mutableStateOf(Calc.today()) }
     var note by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
-    Page(t("โอนระหว่างกระเป๋า", "Transfer"), bottom = {
-        Box(Modifier.padding(12.dp)) {
+    Page(t("บันทึกเงินเข้า-ออก", "Record money"), bottom = {
+        Box(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp)) {
             PBtn(t("บันทึกการโอน", "Save transfer"), {
                 if (done) return@PBtn
                 val v = Calc.parseMoney(amount)
@@ -239,6 +301,7 @@ fun WalletTransferScreen() {
             }, Modifier.fillMaxWidth(), enabled = !done)
         }
     }) {
+        EntryTypes(1)
         WalletPicker(t("จาก", "From"), from) { from = it }
         WalletPicker(t("ไป", "To"), to) { to = it }
         Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amount, { amount = it }, KeyboardType.Decimal)
@@ -328,11 +391,11 @@ fun ReceiveDueScreen(loanId: String) {
                     amt > dueNow -> toast(t("เกินยอดที่ต้องชำระ (${Fmt.money(dueNow)})", "More than the amount due (${Fmt.money(dueNow)})"))
                     payDay > Calc.today() -> toast(t("วันที่รับเงินอยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
                     else -> {
-                        done = true
+                        done = true; Store.justPaid.clear()
                         val at = LocalDate.ofEpochDay(payDay).atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                         val saved = allocate(amt).map { (s, part) ->
                             Payment(Store.id(), loan.id, s.inst.no, part, part.min(s.penaltyDue), at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo(payDay), wallet = wallet)
-                                .also { Store.addPayment(it) }
+                                .also { Store.addPayment(it); Store.justPaid.add(it.id) }
                         }
                         if (saved.size > 1) toast(t("บันทึกรับเงิน ${saved.size} งวด", "Recorded ${saved.size} installments"))
                         Nav.replace(Screen.Receipt(saved.last().id))

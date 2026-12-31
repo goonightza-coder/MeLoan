@@ -112,62 +112,6 @@ fun SplitRow(l1: String, v1: String, c1: Color, l2: String, v2: String, c2: Colo
     }
 }
 
-@Composable
-fun ExpensesScreen() {
-    var ym by remember { mutableStateOf(YearMonth.now()) }
-    var cat by remember { mutableStateOf(0) }
-    var voidId by remember { mutableStateOf<String?>(null) }
-    val cats = Store.expenseCats.toList()
-    val all = Store.expenses.toList().filter { YearMonth.from(LocalDate.ofEpochDay(Calc.dayOf(it.at))) == ym }
-    val live = all.filter { !it.voided }
-    val spent = Calc.expenseSum(live)
-    val profit = Calc.profitOfMonth(Store.loans.toList(), Store.payments.toList(), ym)
-    val net = profit - spent
-    val usedCats = (cats + all.map { it.cat }).distinct()
-    val chips = listOf(t("ทั้งหมด", "All")) + usedCats
-    val catSel = if (cat in chips.indices) cat else 0
-    val shown = all.filter { catSel == 0 || it.cat == chips[catSel] }.sortedByDescending { it.at }
-
-    val prevSpent = Calc.expenseSum(Calc.expensesOfMonth(Store.expenses.toList(), ym.minusMonths(1)))
-    Page(t("รายจ่าย", "Expenses"), bottom = {
-        Box(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp)) { EBtn(t("+ บันทึกรายจ่าย", "+ Add expense"), { Nav.push(Screen.ExpenseForm()) }, Modifier.fillMaxWidth(), kind = 1, height = 48) }
-    }) {
-        MonthSwitcher(ym) { ym = it; cat = 0 }
-        Column(Modifier.softCard().padding(18.dp)) {
-            Txt(t("รายจ่ายเดือนนี้", "Spent this month"), 14, false, P.text2)
-            FitTxt("฿ " + Fmt.money(spent), 27, true, P.orange)
-            Txt("${live.size} " + t("รายการ · เดือนก่อน ฿", "items · last month ฿") + Fmt.money(prevSpent), 12, false, P.text2, maxLines = 1)
-            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp).background(Divider))
-            SplitRow(t("กำไรเดือนนี้ (ก่อนหัก)", "Profit (before)"), "฿ " + Fmt.money(profit), P.text,
-                t("กำไรสุทธิ", "Net profit"), (if (net.signum() < 0) "-฿ " else "฿ ") + Fmt.money(net.abs()), if (net.signum() < 0) P.red else P.green)
-        }
-        Gap(12)
-        Chips(chips, catSel) { cat = it }
-        if (shown.isEmpty()) Txt(t("ยังไม่มีรายจ่ายในเดือนนี้ กดปุ่มด้านล่างเพื่อบันทึก", "No expenses this month. Tap + to add."), 14, false, P.text2, Modifier.padding(vertical = 20.dp))
-        shown.groupBy { Calc.dayOf(it.at) }.forEach { (day, items) ->
-            Txt(Fmt.date(day), 14, true, P.text2, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 6.dp))
-            Column(Modifier.softCard()) {
-                items.forEachIndexed { k, e ->
-                    if (k > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Divider))
-                    Row(Modifier.fillMaxWidth().clickable(enabled = canEditRec(e.at)) { Nav.push(Screen.ExpenseForm(e.id)) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Txt(e.note.ifBlank { e.cat } + if (e.voided) t(" (ยกเลิก)", " (void)") else "", 16, true, if (e.voided) P.grey else P.text, maxLines = 1)
-                            Txt(e.cat + " · " + (if (e.from == 0) t("หักจากกำไร", "from profit") else t("หักจากเงินทุน", "from capital")), 12, false, P.text2, maxLines = 1)
-                        }
-                        Txt("฿ " + Fmt.money(e.amount), 16, true, if (e.voided) P.grey else P.orange)
-                    }
-                }
-            }
-            Gap(6)
-        }
-        Gap(6)
-        Txt(t("แตะรายการเพื่อแก้ไขหรือลบ · กำไรนับเฉพาะดอกเบี้ยที่เก็บได้ในเดือนนั้น", "Tap an item to edit or delete · profit counts interest collected in that month"), 11, false, P.text2)
-    }
-    voidId?.let { id ->
-        ConfirmReason(t("ยกเลิกรายจ่ายนี้?", "Void this expense?"), t("รายการจะถูกทำเครื่องหมายยกเลิกและไม่นับยอด (ไม่ลบทิ้ง)", "It will be marked void and not counted."), t("ยกเลิกรายการ", "Void"),
-            { r -> Store.voidExpense(id, r); voidId = null }, { voidId = null })
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -187,10 +131,11 @@ fun ExpenseFormScreen(id: String? = null) {
     val profLeft = Calc.profitRemaining(loans, pays, caps, exps)
     val capLeft = Calc.available(Calc.capitalTotal(caps, exps), Calc.stats(loans, pays).principalLeft)
 
-    Page(if (old != null) t("แก้ไขรายจ่าย", "Edit expense") else t("เพิ่มรายจ่าย", "Add expense"), bell = false) {
+    Page(if (old != null) t("แก้ไขรายจ่าย", "Edit expense") else t("บันทึกเงินเข้า-ออก", "Record money"), bell = false) {
+        if (old == null) EntryTypes(0)
         if (old?.voided == true) WarnBox(t("รายการนี้ถูกยกเลิกไว้แล้ว ไม่นับในยอด", "This expense is voided and not counted."))
-        DateField(t("วันที่", "Date"), day, { day = it })
-        Txt(t("หมวด", "Category"), 14, false, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
+        Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal)
+        Txt(t("ค่าอะไร", "Category"), 14, false, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Store.expenseCats.forEach { c ->
                 val on = c == cat
@@ -205,8 +150,8 @@ fun ExpenseFormScreen(id: String? = null) {
         }
         Gap(14)
         Field(t("หมายเหตุ", "Note"), note, { note = it })
-        Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal)
         WalletPicker(t("จ่ายจากกระเป๋า", "From wallet"), wallet) { wallet = it }
+        Gap(4); DateField(t("วันที่", "Date"), day, { day = it })
         Txt(t("หักจาก", "Pay from"), 14, false, P.text2, Modifier.padding(start = 4.dp, bottom = 6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(t("กำไรคงเหลือ", "Profit left") to profLeft, t("เงินทุน", "Capital") to capLeft).forEachIndexed { i, (lab, v) ->

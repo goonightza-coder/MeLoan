@@ -85,7 +85,7 @@ private fun LoginForm() {
             mail.isBlank() || pw.isBlank() -> err = t("กรอกอีเมลและรหัสผ่าน", "Enter email and password")
             signup && Codec.normCode(code).length != 8 -> err = t("โค้ดเชิญมี 8 ตัว", "Invite code has 8 characters")
             signup && display.isBlank() -> err = t("ใส่ชื่อที่แสดง", "Enter a display name")
-            signup && pw.length < 8 -> err = t("รหัสผ่านต้องยาว 8 ตัวขึ้นไป", "Password must be 8+ characters")
+            signup && pw.length < 10 -> err = t("รหัสผ่านต้องยาว 10 ตัวขึ้นไป", "Password must be 10+ characters")
             signup -> { busy = true; Cloud.signUp(code, display, mail, pw, fail) }
             else -> { busy = true; Cloud.signIn(mail, pw, fail) }
         }

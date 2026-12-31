@@ -413,6 +413,55 @@ object Store {
         val ch = diffOf(payFields(o), payFields(p))
         if (ch.isNotEmpty()) log("pay", "edit", "แก้ใบเสร็จ ${p.receiptNo} · ${lName(p.loanId)}", ch, p.id); return true
     }
+    /** ใบเสร็จของการรับเงินครั้งล่าสุดในเครื่องนี้ (ใช้กับปุ่มเลิกทำ ไม่บันทึกลงเครื่อง) */
+    val justPaid = mutableStateListOf<String>()
+    /** นัดวันจ่าย day = -1 ลบนัด (ไม่กระทบยอดหรือวันครบกำหนด) */
+    fun setPromise(loanId: String, day: Long) {
+        val i = loans.indexOfFirst { it.id == loanId }; if (i < 0) return
+        val old = loans[i]
+        loans[i] = old.copy(promiseDay = day, promiseAt = System.currentTimeMillis()); saveLoans()
+        fun p(d: Long) = if (d < 0) "ไม่มี" else Fmt.date(d)
+        log("loan", "edit", "นัดวันจ่าย · ${dName(old.debtorId)} · สัญญาที่ ${loanNo(old)}", listOf(AuditDetail("วันนัด", p(old.promiseDay), p(day))), loanId)
+    }
+    /** วันนัดที่ยังใช้อยู่ (null ถ้าไม่มี หรือรับเงินแล้วหลังจากจดนัด) */
+    fun promiseOf(l: Loan): Long? = l.promiseDay.takeIf { it >= 0 && payments.none { p -> p.loanId == l.id && !p.voided && p.at > l.promiseAt } }
+
+    // ---------------------------------------------------------------- สำรองข้อมูลเป็นไฟล์
+    fun backupText(): String = org.json.JSONObject().put("app", "MeLoan").put("version", BuildConfig.VERSION_NAME).put("at", System.currentTimeMillis())
+        .put("debtors", Json.arr(debtors.toList(), Json::debtor)).put("loans", Json.arr(loans.toList() + voidedLoans.toList(), Json::loan))
+        .put("payments", Json.arr(payments.toList(), Json::payment)).put("collaterals", Json.arr(collaterals.toList(), Json::collateral))
+        .put("capital", Json.arr(capital.toList(), Json::capital)).put("expenses", Json.arr(expenses.toList(), Json::expense))
+        .put("wallets", Json.arr(wallets.toList(), Json::wallet)).put("transfers", Json.arr(transfers.toList(), Json::transfer)).toString()
+
+    /** เติมเฉพาะรายการที่ไม่มีในเครื่อง ไม่เขียนทับของเดิม  apply = false นับอย่างเดียว  คืนจำนวนรายการที่ขาด (null = ไฟล์ไม่ถูกต้อง) */
+    fun mergeBackup(text: String, apply: Boolean): Int? {
+        val o = runCatching { org.json.JSONObject(text) }.getOrNull() ?: return null
+        if (o.optString("app") != "MeLoan") return null
+        return runCatching {
+            val d = Json.parse(o.getString("debtors"), Json::debtorOf).filter { x -> debtors.none { it.id == x.id } }
+            val l = Json.parse(o.getString("loans"), Json::loanOf).filter { x -> loans.none { it.id == x.id } && voidedLoans.none { it.id == x.id } }
+            val p = Json.parse(o.getString("payments"), Json::paymentOf).filter { x -> payments.none { it.id == x.id } }
+            val c = Json.parse(o.getString("collaterals"), Json::collateralOf).filter { x -> collaterals.none { it.id == x.id } }
+            val k = Json.parse(o.getString("capital"), Json::capitalOf).filter { x -> capital.none { it.id == x.id } }
+            val e = Json.parse(o.getString("expenses"), Json::expenseOf).filter { x -> expenses.none { it.id == x.id } }
+            val w = Json.parse(o.getString("wallets"), Json::walletOf).filter { x -> wallets.none { it.id == x.id } }
+            val r = Json.parse(o.getString("transfers"), Json::transferOf).filter { x -> transfers.none { it.id == x.id } }
+            val n = d.size + l.size + p.size + c.size + k.size + e.size + w.size + r.size
+            if (apply && n > 0) {
+                if (d.isNotEmpty()) { debtors.addAll(d); saveDebtors() }
+                if (l.isNotEmpty()) { loans.addAll(l.filter { !it.voided }); voidedLoans.addAll(l.filter { it.voided }); saveLoans() }
+                if (p.isNotEmpty()) { payments.addAll(p); savePayments() }
+                if (c.isNotEmpty()) { collaterals.addAll(c); saveCollaterals() }
+                if (k.isNotEmpty()) { capital.addAll(k); saveCapital() }
+                if (e.isNotEmpty()) { expenses.addAll(e); saveExpenses() }
+                if (w.isNotEmpty()) { wallets.addAll(w); saveWallets() }
+                if (r.isNotEmpty()) { transfers.addAll(r); saveTransfers() }
+                log("set", "add", "กู้ข้อมูลจากไฟล์สำรอง", listOf(AuditDetail("เติมรายการที่ขาด", "$n รายการ")))
+            }
+            n
+        }.getOrNull()
+    }
+
     fun deletePayment(id: String): Boolean {
         val p = payments.firstOrNull { it.id == id } ?: return false
         toTrash("payment", "ใบเสร็จ ${p.receiptNo} · ${lName(p.loanId)}", "${m(p.amount)} · ${Fmt.dateTime(p.at)}", Json.payment(p))

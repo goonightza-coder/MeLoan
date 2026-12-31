@@ -44,7 +44,7 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
     var rate by remember { mutableStateOf(old?.let { Calc.monthlyRate(it.ratePct, it.freq).toPlainString() } ?: App.prefs.defaultRate.value) }
     var freq by remember { mutableStateOf(old?.freq ?: App.prefs.defaultFreq.value) }
     var method by remember { mutableStateOf(old?.method ?: App.prefs.defaultMethod.value) }
-    var upfront by remember { mutableStateOf(old?.upfront ?: App.prefs.defaultUpfront.value) }
+    var upfront by remember { mutableStateOf(old?.upfront ?: false) }
     var periods by remember { mutableStateOf(old?.periods?.toString() ?: App.prefs.defaultPeriods.value) }
     var openEnded by remember { mutableStateOf(old?.openEnded ?: false) }
     var start by remember { mutableStateOf(old?.startDay ?: Calc.today()) }
@@ -60,7 +60,7 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
     val feeV = Calc.parseMoney(fee) ?: Calc.ZERO
     val open = method == 2 && openEnded
     val valid = p != null && p.signum() > 0 && r != null && r.signum() >= 0 && (open || (n != null && n in 1..360))
-    val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, Calc.periodRate(r!!, freq), method, if (open) 1 else n!!, freq, start, feeV, Calc.ZERO, note, 0L, method == 2 && upfront, open) else null
+    val draft: Loan? = if (valid) Loan("preview", debtorId, p!!, Calc.periodRate(r!!, freq), method, if (open) 1 else n!!, freq, start, feeV, Calc.ZERO, note, 0L, upfront, open) else null
     val preview = draft?.let { Calc.schedule(it) }
 
     // สัญญาใหม่ทำทีละขั้น: 1 เลือกลูกหนี้ (หน้าก่อน) -> 2 ยอดเงิน -> 3 ตรวจสอบ  ส่วนการแก้ไขแสดงทุกช่องในหน้าเดียว
@@ -87,7 +87,7 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
                 }
                 saved = true
                 val loan = draft.copy(id = Store.id(), createdAt = System.currentTimeMillis(), wallet = wallet)
-                Store.addLoan(loan); Nav.replace(Screen.Contract(loan.id))
+                Store.addLoan(loan); toast(t("บันทึกสัญญาแล้ว ให้เงินลูกหนี้ ฿", "Saved. Hand over ฿") + Fmt.money(Calc.netDisbursed(loan))); Nav.replace(Screen.LoanDetail(loan.id))
             }, Modifier.fillMaxWidth(), enabled = valid && !saved)
         }
     }) {
@@ -144,15 +144,34 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
                 Stepper(n ?: 0, { periods = it.coerceIn(1, 360).toString() }) { periods = it }
             }
         }
+        // ดอกงวดแรก: หักจากเงินที่ให้ หรือไม่หัก (ใช้ได้ทุกแบบการผ่อน)
+        if (amountPage) FormStep(t("ดอกงวดแรก", "First interest")) {
+            val sh = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+            val cutAmt = draft?.let { Calc.periodInterest(it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Triple(false, t("ไม่หัก", "Do not deduct"), t("ให้เงินเต็มจำนวน", "Hand over in full")),
+                    Triple(true, t("หักเลย", "Deduct now"), if (cutAmt != null) t("หัก ฿", "Deduct ฿") + Fmt.money(cutAmt) + t(" ตอนให้เงิน", "") else t("หักตอนให้เงิน", "At hand-over"))).forEach { (x, a, b) ->
+                    val on = upfront == x
+                    Column(Modifier.weight(1f).clip(sh).background(if (on) P.light else Color.White).border(2.dp, if (on) P.primary else Color(0xFFD5DEEC), sh).clickable { upfront = x }.padding(vertical = 9.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Txt(a, 15, true, if (on) P.primary else P.text, maxLines = 1); FitTxt(b, 12, false, if (on) P.primary else P.text2)
+                    }
+                }
+            }
+        }
         // สรุปสั้นในขั้นยอดเงิน
         if (!edit && step == 2 && draft != null && preview != null) {
             Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(P.light).padding(14.dp)) {
                 Txt(t("สรุปให้เข้าใจง่าย", "In short"), 13, true, P.primary); Gap(4)
-                val typical = (preview.getOrNull(1) ?: preview.first())
-                if (method == 2) SumLine(t("ลูกหนี้จ่ายดอกงวดละ", "Interest each period"), "฿ " + Fmt.money(Calc.periodInterest(draft)), true)
-                else SumLine(if (method == 1) t("งวดแรกจ่าย", "First payment") else t("ลูกหนี้จ่ายงวดละ", "Each payment"), "฿ " + Fmt.money(if (method == 1) preview.first().amount else typical.amount), true)
-                if (method == 2) SumLine(t("คืนต้น ฿", "Principal ฿") + Fmt.money(draft.principal), if (open) t("เมื่อไหร่ก็ได้", "any time") else t("งวดสุดท้าย", "last period"))
-                SumLine(t("ครบกำหนดงวดแรก", "First due"), Fmt.date(Calc.dueDay(draft, 1)))
+                SumLine(t("ให้เงินลูกหนี้จริง", "Hand over"), "฿ " + Fmt.money(Calc.netDisbursed(draft)), true)
+                val firstPay = preview.firstOrNull { it.amount.signum() > 0 }
+                if (method == 2) {
+                    SumLine(t("ลูกหนี้จ่ายดอกงวดละ", "Interest each period"), "฿ " + Fmt.money(Calc.periodInterest(draft)))
+                    SumLine(t("เริ่มจ่าย", "First payment"), Fmt.date(if (upfront) Calc.dueDay(draft, 2) else Calc.dueDay(draft, 1)))
+                    SumLine(t("คืนต้น ฿", "Principal ฿") + Fmt.money(draft.principal), if (open) t("เมื่อไหร่ก็ได้", "any time") else t("งวดสุดท้าย", "last period"))
+                } else if (firstPay != null) {
+                    SumLine(t("งวดแรก ", "First ") + Fmt.date(firstPay.due), "฿ " + Fmt.money(firstPay.amount))
+                    preview.getOrNull(1)?.let { SumLine(t("งวดต่อไป งวดละ", "Then each"), "฿ " + Fmt.money(it.amount)) }
+                }
                 if (!open) SumLine(t("ได้ดอกเบี้ยรวม", "Total interest"), "฿ " + Fmt.money(preview.fold(Calc.ZERO) { a, i -> a + i.interest } + Calc.upfrontInterest(draft)))
             }
             Gap(10)
@@ -163,17 +182,6 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
             WalletPicker(t("จ่ายเงินออกจากกระเป๋า", "Pay out from wallet"), wallet) { wallet = it }
         }
         if (reviewPage) FormStep(ti(5, t("อื่นๆ (ไม่ใส่ก็ได้)", "Other (optional)"))) {
-            if (method == 2) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Txt(t("หักดอกงวดแรกเลย", "Deduct first interest upfront"), 15, true)
-                        Txt(t("หักดอกงวดแรกจากเงินที่ให้ยืม", "Taken out of the amount lent"), 12, false, P.text2)
-                    }
-                    androidx.compose.material3.Switch(checked = upfront, onCheckedChange = { upfront = it },
-                        colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = P.green, checkedThumbColor = Color.White))
-                }
-                Gap(8)
-            }
             Field(t("ค่าธรรมเนียม (บาท, บวกในงวดที่ 1)", "Fee (THB, added to installment 1)"), fee, { fee = it }, KeyboardType.Decimal)
             Field(t("หมายเหตุ (ไม่บังคับ)", "Notes (optional)"), note, { note = it }, singleLine = false)
         }
@@ -333,10 +341,11 @@ fun ContractScreen(loanId: String) {
     if (loan == null || debtor == null) { Page(t("สัญญา", "Contract")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
     val sum = Calc.summary(loan, Store.payments.toList())
     val savePdf = rememberPdfSaver()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     Page(t("สัญญาเงินกู้", "Loan contract"), right = "PDF", onRight = { savePdf("contract-${loan.id}.pdf", Docs.contract(loan, debtor)) }, bottom = {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PBtn(t("บันทึก PDF", "Save PDF"), { savePdf("contract-${loan.id}.pdf", Docs.contract(loan, debtor)) }, Modifier.weight(1f), outline = true)
-            PBtn(t("ตารางงวด", "Schedule"), { Nav.replace(Screen.Schedule(loan.id)) }, Modifier.weight(1f))
+PBtn(t("ส่ง PDF", "Share PDF"), { sharePdf(ctx, "contract-${loan.id}.pdf", Docs.contract(loan, debtor)) }, Modifier.weight(1f))
         }
     }) {
         Column(Modifier.card()) {
@@ -347,7 +356,7 @@ fun ContractScreen(loanId: String) {
             KV(t("เงินต้น", "Principal"), Fmt.money(loan.principal) + t(" บาท", " THB"))
             KV(t("ดอกเบี้ย", "Interest"), "${Fmt.monthRate(loan)} (${Fmt.methodOf(loan)})")
             KV(t("จำนวนงวด", "Installments"), if (loan.openEnded) t("ไม่กำหนด (จ่ายดอกจนกว่าจะคืนต้น)", "Open-ended") else "${loan.periods}")
-            if (loan.method == 2 && loan.upfront) KV(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
+            if (loan.upfront) KV(t("หักดอกล่วงหน้า / ยอดที่ได้รับจริง", "Deducted / net paid out"), Fmt.money(Calc.upfrontInterest(loan)) + " / " + Fmt.money(Calc.netDisbursed(loan)))
             KV(t("เริ่มสัญญา", "Start"), Fmt.date(loan.startDay))
             if (!loan.openEnded) KV(t("ครบกำหนดสุดท้าย", "Last due"), Fmt.date(sum.states.last().inst.due))
             KV(t("ค่าธรรมเนียม", "Fee"), Fmt.money(loan.fee))
@@ -359,122 +368,7 @@ fun ContractScreen(loanId: String) {
     }
 }
 
-// ================================================================ ตารางชำระเงิน
-@Composable
-fun ScheduleScreen(loanId: String) {
-    val loan = Store.loan(loanId)
-    val debtor = loan?.let { Store.debtor(it.debtorId) }
-    if (loan == null || debtor == null) { Page(t("ตารางชำระ", "Schedule")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
-    val sum = Calc.summary(loan, Store.payments.toList())
-    val savePdf = rememberPdfSaver()
-    val next = sum.nextUnpaid
-    Page(t("ตารางชำระเงิน", "Payment schedule"), right = "PDF", onRight = { savePdf("contract-${loan.id}.pdf", Docs.contract(loan, debtor)) }, bottom = {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (next != null) PBtn(t("รับเงินงวดที่ ${next.inst.no}", "Receive installment ${next.inst.no}"), { Nav.push(Screen.Receive(loan.id, next.inst.no)) }, Modifier.weight(1f))
-            else if (!loan.openEnded || sum.closed) Txt(t("ชำระครบแล้ว", "Fully paid"), 16, true, P.blue, Modifier.weight(1f), TextAlign.Center)
-            if (loan.openEnded && !sum.closed) PBtn(t("คืนต้น", "Return principal"), { Nav.push(Screen.ReturnPrincipal(loan.id)) }, Modifier.weight(1f), P.orange, outline = next != null)
-        }
-    }) {
-        Column(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(P.light).padding(14.dp)) {
-            Txt(debtor.name + " · " + loan.id.uppercase(), 15, true, P.dark)
-            val paidCount = sum.states.count { it.isPaid }
-            if (loan.openEnded) {
-                Txt(t("ไม่กำหนดงวด · จ่ายดอกแล้ว $paidCount งวด", "Open-ended · $paidCount periods paid"), 13, false, P.dark)
-                Txt(t("ต้นคงเหลือ ${Fmt.money(sum.principalOutstanding)} จาก ${Fmt.money(loan.principal)}", "Principal left ${Fmt.money(sum.principalOutstanding)} of ${Fmt.money(loan.principal)}"), 13, true, P.dark)
-            } else
-            Txt(t("ชำระแล้ว $paidCount/${loan.periods} งวด · คงค้าง ${Fmt.money(sum.outstanding)}", "Paid $paidCount/${loan.periods} · outstanding ${Fmt.money(sum.outstanding)}"), 13, false, P.dark)
-        }
-        Gap(10)
-        var cancelId by remember { mutableStateOf<String?>(null) }
-        loan.pauses.sortedByDescending { it.at }.forEach { p ->
-            if (!p.cancelled) {
-                PauseBand(loan, p)
-                if (Calc.canCancelPause(loan, Store.payments.toList(), p))
-                    Txt(t("ยกเลิกการพักชำระนี้", "Cancel this pause"), 13, true, P.red, Modifier.clickable { cancelId = p.id }.padding(start = 4.dp, top = 6.dp))
-            } else Txt(t("เคยพักงวด ", "Paused inst. ") + (if (p.count == 1) "${p.from}" else "${p.from}-${p.to}") + t(" · ยกเลิกโดย ", " · cancelled by ") + p.cancelBy + " " + Fmt.dateTime(p.cancelAt), 12, false, P.text2, Modifier.padding(start = 4.dp))
-            Gap(8)
-        }
-        cancelId?.let { pid -> ConfirmReason(t("ยกเลิกการพักชำระ?", "Cancel pause?"), t("งวดที่พักจะกลับมาต้องจ่ายตามเดิม", "Paused installments become due again."), t("ยกเลิกการพัก", "Cancel pause"),
-            { r -> cancelId = null; if (Store.cancelPause(loan.id, pid, r)) toast(t("ยกเลิกการพักแล้ว", "Pause cancelled")) else toast(t("ยกเลิกไม่ได้ มีการรับเงินแล้ว", "Cannot cancel: payments exist")) }, { cancelId = null }) }
-        sum.states.forEach { s ->
-            val pz = Calc.pauseOf(loan, s.inst.no)
-            val col = if (pz != null) P.orange else when (s.kind) { 0 -> P.green; 2 -> P.blue; 3 -> P.red; else -> P.grey }
-            val label = when {
-                pz != null -> if (pz.withInterest) t("พัก · ดอกไปงวด ${pz.to + 1}", "Paused · to #${pz.to + 1}") else t("พัก · ไม่คิดดอก", "Paused · no int.")
-                s.isPaid -> t("จ่ายแล้ว", "Paid")
-                s.partial && s.kind == 3 -> t("ค้าง ${s.daysOverdue} วัน (บางส่วน)", "${s.daysOverdue}d late (partial)")
-                s.kind == 3 -> t("ค้าง ${s.daysOverdue} วัน", "${s.daysOverdue}d late")
-                s.kind == 2 -> t("ครบกำหนดวันนี้", "Due today")
-                s.partial -> t("จ่ายบางส่วน", "Partial")
-                else -> t("ยังไม่ถึงกำหนด", "Upcoming")
-            }
-            Row(Modifier.card(12.dp).clickable { if (!s.isPaid || s.penaltyDue.signum() > 0) Nav.push(Screen.Receive(loan.id, s.inst.no)) }, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(col), contentAlignment = Alignment.Center) { Txt(if (s.inst.no == Calc.CLOSE_NO) "✓" else "${s.inst.no}", 16, true, Color.White) }
-                Box(Modifier.size(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Txt(if (s.inst.no == Calc.CLOSE_NO) t("ปิดสัญญา — ${Fmt.money(s.inst.amount)} บาท", "Close — ${Fmt.money(s.inst.amount)} THB") else t("งวดที่ ${s.inst.no} — ${Fmt.money(s.inst.amount)} บาท", "#${s.inst.no} — ${Fmt.money(s.inst.amount)} THB"), 15, true)
-                    Txt(t("ครบกำหนด ", "Due ") + Fmt.date(s.inst.due) + if (s.penaltyDue.signum() > 0) t(" · ค่าปรับ ", " · penalty ") + Fmt.money(s.penaltyDue) else "", 12, false, P.text2)
-                    if (s.partial) Txt(t("คงเหลือ ", "Left ") + Fmt.money(s.unpaid), 12, true, P.orange)
-                    Calc.pauseTarget(loan, s.inst.no)?.let { Txt(t("รวมยอดที่พักไว้จากงวด ", "Includes paused inst. ") + (if (it.count == 1) "${it.from}" else "${it.from}-${it.to}"), 12, true, P.orange) }
-                }
-                Txt(label, 13, true, col)
-            }
-            Gap(8)
-        }
-    }
-}
 
-// ================================================================ รับเงิน
-@Composable
-fun ReceiveScreen(loanId: String, instNo: Int) {
-    val loan = Store.loan(loanId)
-    val debtor = loan?.let { Store.debtor(it.debtorId) }
-    if (loan == null || debtor == null) { Page(t("รับเงิน", "Receive")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
-    var payDay by remember { mutableStateOf(Calc.today()) }
-    val st = Calc.states(loan, Store.payments.toList(), payDay).firstOrNull { it.inst.no == instNo }
-    if (st == null) { Page(t("รับเงิน", "Receive")) { Txt(t("ไม่พบงวด", "Installment not found"), 16) }; return }
-    val dueNow = st.unpaid + st.penaltyDue
-    var amountText by remember(payDay) { mutableStateOf(dueNow.toPlainString()) }
-    var channel by remember { mutableStateOf(0) }
-    var wallet by remember { mutableStateOf(walletForChannel(0, defaultWallet())) }
-    var note by remember { mutableStateOf("") }
-    var done by remember { mutableStateOf(false) }
-    val channels = payChannels()
-
-    Page(t("รับเงิน", "Receive payment"), bottom = {
-        Box(Modifier.padding(12.dp)) {
-            PBtn(t("บันทึกรับเงิน และออกใบเสร็จ", "Save and issue receipt"), {
-                if (done) return@PBtn
-                val amt = Calc.parseMoney(amountText)
-                when {
-                    amt == null || amt.signum() <= 0 -> toast(t("ใส่จำนวนเงินให้ถูกต้อง", "Enter a valid amount"))
-                    amt > dueNow -> toast(t("เกินยอดที่ต้องชำระ (${Fmt.money(dueNow)})", "More than the amount due (${Fmt.money(dueNow)})"))
-                    payDay > Calc.today() -> toast(t("วันที่รับเงินอยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
-                    else -> {
-                        done = true
-                        val penPart = amt.min(st.penaltyDue)
-                        val at = LocalDate.ofEpochDay(payDay).atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        val pay = Payment(Store.id(), loan.id, instNo, amt, penPart, at, channels[channel], note.trim(), App.prefs.ownerName.value, Store.nextReceiptNo(payDay), wallet = wallet)
-                        Store.addPayment(pay); Nav.replace(Screen.Receipt(pay.id))
-                    }
-                }
-            }, Modifier.fillMaxWidth(), enabled = !done)
-        }
-    }) {
-        BorrowerCard(debtor, t("สัญญาที่ ", "Loan ") + loanNo(loan)); Gap(10)
-        Column(Modifier.card()) {
-            Txt(t("งวดที่ $instNo", "Installment $instNo"), 16, true)
-            KV(t("ค่างวดคงค้าง", "Installment due"), Fmt.money(st.unpaid))
-            KV(t("รวมที่ต้องชำระ", "Total due"), Fmt.money(dueNow), P.green)
-        }
-        Gap(12)
-        DateField(t("วันที่รับเงิน", "Payment date"), payDay, { payDay = it })
-        Field(t("จำนวนเงินที่รับ (บาท)", "Amount received (THB)"), amountText, { amountText = it }, KeyboardType.Decimal)
-        Txt(t("ช่องทางการจ่าย", "Channel"), 13, false, P.text2); Chips(channels, channel) { channel = it; wallet = walletForChannel(it, wallet) }
-        WalletPicker(t("เงินเข้ากระเป๋า", "Into wallet"), wallet, channel) { wallet = it }
-        Field(t("หมายเหตุ", "Notes"), note, { note = it }, singleLine = false)
-    }
-}
 
 // ================================================================ ใบเสร็จ
 @Composable
@@ -500,7 +394,7 @@ fun ReceiptScreen(paymentId: String) {
         if (sum.closed) null else sum.nextUnpaid?.let { t("งวดต่อไป", "Next") to Fmt.date(it.inst.due) + " · ฿" + Fmt.money(it.unpaid) })
     fun image() = Docs.receiptImage(t("เลขที่ ", "No. ") + nos, rows, "฿ " + Fmt.money(total), after)
     Page(t("ใบเสร็จ", "Receipt"), right = "PDF", bell = false, onRight = { savePdf("${p.receiptNo}.pdf", Docs.receipt(p, debtor, loan)) }, bottom = {
-        Box(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp)) { EBtn(t("กลับหน้าแรก", "Back to home"), { Nav.tab(Screen.Home) }, Modifier.fillMaxWidth(), kind = 1) }
+        Box(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp)) { EBtn(t("กลับไปเก็บเงินต่อ", "Back to collecting"), { Nav.tab(Screen.Home) }, Modifier.fillMaxWidth(), kind = 1) }
     }) {
         val col = if (p.voided) P.grey else P.green
         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -531,7 +425,13 @@ fun ReceiptScreen(paymentId: String) {
                 EBtn(t("บันทึกรูป", "Save image"), { saveImage(ctx, "${p.receiptNo}.png", image()) }, Modifier.weight(1f), kind = 3)
             }
         }
-        val editable = group.filter { canEditRec(it.at, it.by) }
+        // เลิกทำ: ใบเสร็จที่เพิ่งบันทึกในแอปนี้ (ย้ายไปถังขยะ กู้คืนได้)
+        val fresh = !p.voided && Cloud.canManage && group.all { it.id in Store.justPaid }
+        if (fresh) {
+            Gap(12)
+            EBtn(t("กดผิด? เลิกทำ", "Mistake? Undo"), { group.forEach { Store.deletePayment(it.id) }; Store.justPaid.clear(); toast(t("เลิกทำแล้ว ยอดกลับเป็นเหมือนเดิม", "Undone")); Nav.pop() }, Modifier.fillMaxWidth(), kind = 3)
+        }
+        val editable = if (fresh) emptyList() else group.filter { canEditRec(it.at, it.by) }
         if (editable.isNotEmpty()) {
             Gap(14)
             Txt(t("บันทึกผิด? แตะเพื่อแก้ไขหรือลบ", "Wrong entry? Tap to edit or delete"), 13, false, P.text2, Modifier.fillMaxWidth(), TextAlign.Center)

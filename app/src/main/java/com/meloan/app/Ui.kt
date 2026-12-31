@@ -100,21 +100,11 @@ sealed class Screen {
     class LoanPause(val loanId: String) : Screen()
     class Invoice(val loanId: String) : Screen()
     class Contract(val loanId: String) : Screen()
-    class Schedule(val loanId: String) : Screen()
-    class Receive(val loanId: String, val instNo: Int) : Screen()
     class Receipt(val paymentId: String) : Screen()
-    object Notifications : Screen()
-    object FollowUp : Screen()
-    /** ติดตามหนี้เฉพาะกลุ่ม: 0 ค้างชำระ  1 ครบวันนี้ */
-    class FollowOnly(val group: Int) : Screen()
     object Collaterals : Screen()
     class CollateralForm(val id: String?, val debtorId: String?, val loanId: String? = null) : Screen()
     object Reports : Screen()
-    object Capital : Screen()
-    object Calendar : Screen()
-    object History : Screen()
     class ReturnPrincipal(val loanId: String) : Screen()
-    object Expenses : Screen()
     class ReceiveDue(val loanId: String) : Screen()
     object Wallets : Screen()
     class WalletForm(val id: String?) : Screen()
@@ -136,7 +126,8 @@ sealed class Screen {
     object Users : Screen()
     object SyncInfo : Screen()
     object Diagnostics : Screen()
-    object MonthTable : Screen()
+    /** 2 ใส่ทุน  3 ถอนทุน  4 ถอนกำไร */
+    class CapitalForm(val mode: Int) : Screen()
 }
 
 object Nav {
@@ -184,7 +175,7 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
                 Box(Modifier.align(Alignment.CenterStart)) { SyncPill() }
                 Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
                     if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)
-                    if (bell) BellButton() else Spacer(Modifier.width(48.dp))
+                    Spacer(Modifier.width(if (right != null) 12.dp else 48.dp))
                 }
             }
         } else {
@@ -193,7 +184,7 @@ fun Page(title: String, back: Boolean = true, right: String? = null, onRight: ((
                 else Spacer(Modifier.width(44.dp))
                 Txt(title, 20, true, Color.White, Modifier.weight(1f), TextAlign.Center, 1)
                 if (right != null) Txt(right, 15, true, Color.White, Modifier.width(60.dp).clickable { onRight?.invoke() }, TextAlign.Center)
-                if (bell) BellButton() else Spacer(Modifier.width(48.dp))
+                Spacer(Modifier.width(if (right != null) 12.dp else 48.dp))
             }
             SyncBanner()
         }
@@ -269,6 +260,16 @@ private fun NavIcon(i: Int, col: Color) {
                 drawRect(col, androidx.compose.ui.geometry.Offset(w * .24f, h * .04f), androidx.compose.ui.geometry.Size(w * .1f, h * .2f))
                 drawRect(col, androidx.compose.ui.geometry.Offset(w * .66f, h * .04f), androidx.compose.ui.geometry.Size(w * .1f, h * .2f))
             }
+            7 -> {
+                drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * .06f, h * .2f), androidx.compose.ui.geometry.Size(w * .88f, h * .64f), androidx.compose.ui.geometry.CornerRadius(w * .14f, w * .14f))
+                drawRect(Color.White, androidx.compose.ui.geometry.Offset(w * .06f, h * .34f), androidx.compose.ui.geometry.Size(w * .88f, h * .08f))
+                drawCircle(Color.White, w * .07f, androidx.compose.ui.geometry.Offset(w * .74f, h * .63f))
+            }
+            8 -> {
+                drawCircle(col, w * .45f, androidx.compose.ui.geometry.Offset(w * .5f, h * .5f))
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(w * .3f, h * .51f); lineTo(w * .45f, h * .66f); lineTo(w * .71f, h * .36f) }
+                drawPath(p, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(w * .1f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
             6 -> {
                 for (k in 0 until 4) drawRoundRect(col, androidx.compose.ui.geometry.Offset(w * (if (k % 2 == 0) .08f else .56f), h * (if (k < 2) .08f else .56f)),
                     androidx.compose.ui.geometry.Size(w * .36f, h * .36f), androidx.compose.ui.geometry.CornerRadius(w * .1f, w * .1f))
@@ -285,23 +286,12 @@ private fun NavIcon(i: Int, col: Color) {
     }
 }
 
-@Composable
-fun BellButton() {
-    val st = Calc.stats(Store.loans.toList(), Store.payments.toList())
-    val n = st.dueTodayCount + st.overdueCount
-    Box(Modifier.width(48.dp).clickable { if (Nav.current !is Screen.Notifications) Nav.push(Screen.Notifications) }, contentAlignment = Alignment.Center) {
-        NavIcon(2, Color.White)
-        if (n > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 0.dp).clip(CircleShape).background(P.red).padding(horizontal = 5.dp, vertical = 1.dp)) {
-            Txt(if (n > 99) "99+" else "$n", 10, true, Color.White)
-        }
-    }
-}
 
 /** เมนูล่าง 4 ปุ่มใหญ่ มีชื่อชัด: หน้าแรก ลูกหนี้ ปฏิทิน อื่นๆ */
 @Composable
 fun BottomNav(active: Int) {
-    val items = listOf(Triple(t("หน้าแรก", "Home"), Screen.Home as Screen, 0), Triple(t("ลูกหนี้", "Debtors"), Screen.Debtors() as Screen, 1),
-        Triple(t("ปฏิทิน", "Calendar"), Screen.Calendar as Screen, 5), Triple(t("อื่นๆ", "More"), Screen.Settings as Screen, 6))
+    val items = listOf(Triple(t("เก็บเงิน", "Collect"), Screen.Home as Screen, 8), Triple(t("ลูกหนี้", "Debtors"), Screen.Debtors() as Screen, 1),
+        Triple(t("เงิน", "Money"), Screen.Wallets as Screen, 7), Triple(t("อื่นๆ", "More"), Screen.Settings as Screen, 6))
     Row(Modifier.fillMaxWidth().height(68.dp)
         .shadow(16.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), spotColor = P.shadow.copy(alpha = 0.25f))
         .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Color.White).padding(horizontal = 8.dp, vertical = 6.dp)) {
@@ -381,42 +371,8 @@ fun GlyphIcon(kind: String, sizeDp: Int, color: Color = Color.White) {
     }
 }
 
-class QuickItem(val title: String, val sub: String, val glyph: String, val a: Long, val b: Long, val go: () -> Unit)
 
-fun quickItems(): List<QuickItem> = listOfNotNull(
-    QuickItem(t("รับเงิน", "Receive"), t("รับชำระจากลูกหนี้", "Collect a payment"), "+", 0xFF27D17E, 0xFF10A862) { Nav.push(Screen.FollowUp) },
-    QuickItem(t("ปล่อยกู้ใหม่", "New loan"), t("สร้างสัญญาให้ลูกหนี้", "Create a contract"), "฿", 0xFF9B6BFF, 0xFF6A3FE0) { Nav.push(Screen.Debtors(true)) },
-    QuickItem(t("บันทึกรายจ่าย", "Expense"), t("ค่าใช้จ่ายต่างๆ", "Any cost"), "minus", 0xFFFF7B7B, 0xFFE23C3C) { Nav.push(Screen.ExpenseForm()) },
-    if (Cloud.canManage) QuickItem(t("เงินทุน / กำไร", "Capital"), t("ใส่ทุน ถอนทุน ถอนกำไร", "Add or withdraw"), "%", 0xFFFFB347, 0xFFF07C16) { Nav.push(Screen.Capital) } else null,
-    QuickItem(t("โอนระหว่างกระเป๋า", "Transfer"), t("ย้ายเงินสด-ธนาคาร", "Cash and bank"), "swap", 0xFF19D3C5, 0xFF0E8FA6) { Nav.push(Screen.WalletTransfer) },
-    QuickItem(t("เพิ่มลูกหนี้", "New debtor"), t("ลูกหนี้รายใหม่", "Add a person"), "+", 0xFF5FA2FF, 0xFF2B6BDB) { Nav.push(Screen.DebtorForm(null)) },
-    QuickItem(t("รายงาน", "Reports"), t("สรุปตามช่วงเวลา", "By period"), "list", 0xFF4FC3F7, 0xFF1E88E5) { Nav.push(Screen.Reports) },
-    QuickItem(t("ติดตามหนี้", "Follow up"), t("รายการค้างทั้งหมด", "All overdue"), "!", 0xFFFFA26B, 0xFFE8590C) { Nav.push(Screen.FollowUp) },
-)
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-fun QuickSheet(onClose: () -> Unit) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Color.White,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 28.dp)) {
-            Txt(t("ทำรายการอะไร", "What would you like to do?"), 20, true, P.text, Modifier.padding(start = 4.dp, bottom = 14.dp))
-            quickItems().chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { q ->
-                        Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(Color(0xFFF2F7FF)).clickable { onClose(); q.go() }.padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            IconBubble(q.glyph, q.a, q.b, 36); Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) { Txt(q.title, 13, true); Txt(q.sub, 10, false, P.text2) }
-                        }
-                    }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                }
-                Gap(10)
-            }
-        }
-    }
-}
 
 @Composable
 fun PBtn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = P.primary, outline: Boolean = false, enabled: Boolean = true) {
@@ -568,4 +524,16 @@ fun monthName(m: Int): String {
     val th = listOf("ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค.")
     val en = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
     return if (App.prefs.lang.value == "en") en[m - 1] else th[m - 1]
+}
+
+/** แถบสลับมุมมอง */
+@Composable
+fun SegTabs(opts: List<String>, sel: Int, modifier: Modifier = Modifier, onSel: (Int) -> Unit) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFDFE8F5)).padding(3.dp)) {
+        opts.forEachIndexed { i, o ->
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (i == sel) Color.White else Color.Transparent).clickable { onSel(i) }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Txt(o, 13, true, if (i == sel) P.primary else P.text2, maxLines = 1)
+            }
+        }
+    }
 }

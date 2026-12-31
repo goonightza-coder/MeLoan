@@ -148,22 +148,7 @@ fun ReportsScreen() {
                 Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) { Txt(k, 13, false, P.text2, Modifier.weight(1f), maxLines = 1); Txt(x, 14, true, c, maxLines = 1) }
             }
         }
-        Gap(14)
-        // รายการสัญญา เรียงตามเกินกำหนดนานสุดก่อน
-        val sorted = rows.sortedWith(compareBy<ContractRow> { if (it.sum.closed) 1 else 0 }.thenByDescending { it.sum.maxDaysOverdue }
-            .thenBy { if (it.sum.states.any { s -> s.kind == 2 }) 0 else 1 }.thenByDescending { it.sum.outstanding })
-        var all by remember { mutableStateOf(false) }
-        val shown = if (all) sorted else sorted.take(4)
-        SecHead(if (overN > 0) t("ต้องตามก่อน (เรียงตามเกินนานสุด)", "Follow up first (most overdue)") else t("สัญญาในช่วงนี้", "Loans in range"))
-        FixedFont {
-            Column {
-                if (rows.isEmpty()) Txt(t("ไม่มีสัญญาในช่วงนี้", "No loans in this range"), 14, false, P.text2, Modifier.fillMaxWidth().soft().padding(16.dp))
-                shown.forEach { row -> ReportLoanRow(row); Gap(8) }
-                if (sorted.size > 4) Txt(if (all) t("ย่อรายการ", "Show less") else t("ดูทั้งหมด ${sorted.size} สัญญา", "Show all ${sorted.size}"), 15, true, P.green,
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { all = !all }.padding(12.dp), TextAlign.Center)
-                Gap(12)
-            }
-        }
+        Gap(12)
     }
     if (dlg) {
         var dFrom by remember { mutableStateOf(cFrom) }
@@ -181,25 +166,6 @@ fun ReportsScreen() {
     }
 }
 
-@Composable
-private fun ReportLoanRow(row: ContractRow) {
-    val s = row.sum
-    val paidN = s.states.count { it.isPaid }
-    val late = s.states.count { it.kind == 3 }
-    val (status, col) = when { s.closed -> t("จ่ายครบ", "Paid off") to P.grey; s.maxDaysOverdue > 0 -> t("เกิน ${s.maxDaysOverdue} วัน", "${s.maxDaysOverdue}d late") to P.red
-        s.states.any { it.kind == 2 } -> t("ครบวันนี้", "Due today") to P.blue; else -> t("ปกติ", "On track") to P.green }
-    val rate = Calc.monthlyRate(s.loan.ratePct, s.loan.freq).stripTrailingZeros().toPlainString() + "%"
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).soft().clickable { Nav.push(Screen.LoanDetail(s.loan.id)) }) {
-        Box(Modifier.width(6.dp).fillMaxHeight().background(col))
-        Column(Modifier.weight(1f).padding(start = 14.dp, top = 12.dp, bottom = 12.dp)) {
-            Txt(row.name, 16, true, maxLines = 1); Gap(4)
-            Txt(t("ต้น ", "Prin. ") + money0(s.loan.principal) + " · " + rate + t(" · จ่าย ", " · paid ") + "$paidN/${s.states.size}", 13, false, if (late > 0) P.text2 else P.text2, maxLines = 1)
-        }
-        Column(Modifier.padding(horizontal = 12.dp).fillMaxHeight(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.End) {
-            SoftPill(status, col); Gap(4); Txt("›", 18, true, P.text2)
-        }
-    }
-}
 
 @Composable
 private fun SumCol(label: String, value: String, color: Color, modifier: Modifier) {
@@ -256,47 +222,30 @@ private fun SRow(label: String, value: String = "", onClick: (() -> Unit)? = nul
 
 @Composable
 fun SettingsScreen() {
-    var tools by remember { mutableStateOf(false) }
-    val loans = Store.loans.toList(); val pays = Store.payments.toList()
-    val capList = Store.capital.toList(); val exps = Store.expenses.toList()
-    val st = Calc.stats(loans, pays)
-    val capLeft = Calc.available(Calc.capitalTotal(capList, exps), st.principalLeft)
-    val profLeft = Calc.profitRemaining(loans, pays, capList, exps)
+    val last = App.prefs.lastBackup.value
+    val oldBackup = Cloud.isOwner && System.currentTimeMillis() - last > 30L * 86_400_000L
     Page(t("อื่นๆ", "More"), back = false, nav = 3) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(P.hero).clickable { Nav.push(Screen.Wallets) }.padding(16.dp)) {
-            Txt(t("เงินในมือตอนนี้", "Money on hand"), 13, false, P.soft)
-            FitTxt("฿ " + Fmt.money(capLeft + profLeft), 26, true, Color.White)
-            Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t("  ·  กำไร ฿", "  ·  Profit ฿") + money0(profLeft), 12, false, Color.White.copy(alpha = 0.9f), maxLines = 1)
-        }
-        Gap(16)
-        MoreGroup(t("เงิน", "Money")) {
-            MoreRow("minus", 0xFFFF7B7B, 0xFFE23C3C, t("บันทึกรายจ่าย", "Add expense"), t("จ่ายค่าอะไรไป", "What you spent"), true) { Nav.push(Screen.ExpenseForm()) }
-            MoreRow("diamond", 0xFF2DD4C4, 0xFF0E9AA8, t("กระเป๋าเงิน", "Wallets"), t("เงินสด / บัญชีธนาคาร", "Cash / bank accounts")) { Nav.push(Screen.Wallets) }
-            if (Cloud.canManage) MoreRow("฿", 0xFFFFB347, 0xFFF07C16, t("ใส่ทุน / ถอนเงิน", "Capital in / out"), t("เติมเงินทุนหรือเอาเงินออก", "Add or withdraw money")) { Nav.push(Screen.Capital) }
-            MoreRow("+", 0xFF9B6BFF, 0xFF6A3FE0, t("ปล่อยกู้ใหม่", "New loan"), t("สร้างสัญญาให้ลูกหนี้", "Create a loan")) { Nav.push(Screen.Debtors(true)) }
+        if (oldBackup) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFFFF1E0)).clickable { Nav.push(Screen.StorageScreen) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(if (last == 0L) t("ยังไม่เคยสำรองข้อมูลเก็บไว้เอง", "No backup file yet") else t("ไม่ได้สำรองข้อมูลมาเกิน 30 วัน", "Last backup over 30 days ago"), 14, true, P.orange, Modifier.weight(1f)); Txt(t("สำรอง ›", "Back up ›"), 14, true, P.orange)
+            }
+            Gap(12)
         }
         MoreGroup(t("ดูสรุป", "Summaries")) {
-            MoreRow("list", 0xFF4FC3F7, 0xFF1E88E5, t("รายงาน", "Reports"), t("ได้เงินเท่าไร ค้างเท่าไร", "Collected and owed"), true) { Nav.push(Screen.Reports) }
-            MoreRow("undo", 0xFF8FA6C8, 0xFF5E7CA8, t("ประวัติเงินเข้า-ออก", "Cash history"), t("ทุกรายการรับ-จ่าย", "Every in and out")) { Nav.push(Screen.History) }
-            MoreRow("list", 0xFFFF9A9A, 0xFFE25555, t("รายจ่ายทั้งหมด", "All expenses"), t("ดูย้อนหลังแต่ละเดือน", "By month")) { Nav.push(Screen.Expenses) }
-            MoreRow("!", 0xFFFF8A4C, 0xFFE8531E, t("ติดตามหนี้", "Follow up"), t("ใครค้าง ใครใกล้ครบ", "Who is late or due soon")) { Nav.push(Screen.FollowUp) }
-            MoreRow("check", 0xFF5FA2FF, 0xFF1E6BE6, t("หลักประกัน", "Collateral"), t("ของที่ลูกหนี้นำมาค้ำ", "Items held")) { Nav.push(Screen.Collaterals) }
+            MoreRow("list", 0xFF4FC3F7, 0xFF1E88E5, t("รายงาน", "Reports"), t("รับ จ่าย กำไร แต่ละเดือน", "In, out and profit"), true) { Nav.push(Screen.Reports) }
+            MoreRow("diamond", 0xFF2DD4C4, 0xFF0E9AA8, t("หลักประกัน", "Collateral"), t("ของที่ถือไว้ทั้งหมด", "Everything held")) { Nav.push(Screen.Collaterals) }
         }
         MoreGroup(t("ตั้งค่า", "Settings")) {
-            MoreRow(App.prefs.ownerName.value.take(1).ifBlank { "M" }, 0xFF8A98B0, 0xFF5E6E88, t("บัญชีของฉัน", "My account"), Cloud.email + " · " + if (Sync.online) t("ออนไลน์", "online") else t("ออฟไลน์", "offline"), true) { Nav.push(Screen.SyncInfo) }
+            MoreRow(App.prefs.ownerName.value.take(1).ifBlank { "M" }, 0xFF9B6BFF, 0xFF6A3FE0, t("บัญชีของฉัน", "My account"), t("ชื่อ บริษัท การซิงค์ ออกจากระบบ", "Name, company, sync, sign out"), true) { Nav.push(Screen.SyncInfo) }
             if (Cloud.isOwner) MoreRow("edit", 0xFF9B6BFF, 0xFF6A3FE0, t("ผู้ใช้และสิทธิ์", "Users & access"), t("ใครใช้แอปได้บ้าง", "Who can use the app")) { Nav.push(Screen.Users) }
-            MoreRow("%", 0xFF2FD18A, 0xFF0E9A55, t("ค่าตั้งต้นสัญญา", "Loan defaults"), App.prefs.defaultRate.value + "% · " + App.prefs.defaultPeriods.value + t(" งวด", " inst.")) { Nav.push(Screen.LoanDefaults) }
-            MoreRow("ก", 0xFF4F9BFF, 0xFF1E6BE6, t("ภาษา", "Language"), if (App.prefs.lang.value == "en") "English" else "ไทย") { App.prefs.setLang(if (App.prefs.lang.value == "en") "th" else "en") }
+            MoreRow("%", 0xFF2FD18A, 0xFF0E9A55, t("ตั้งค่าแอป", "App settings"), t("ล็อกแอป แจ้งเตือน ดอกเบี้ยตั้งต้น ภาษา", "Lock, alerts, loan defaults, language")) { Nav.push(Screen.LoanDefaults) }
         }
-        Txt(if (tools) t("ซ่อนเครื่องมือผู้ดูแล", "Hide tools") else t("เครื่องมือผู้ดูแล (ถังขยะ ประวัติแก้ไข พื้นที่เก็บ) ›", "Tools (trash, audit, storage) ›"), 14, true, P.primary,
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { tools = !tools }.padding(10.dp), TextAlign.Center)
-        Gap(6)
-        if (tools) MoreGroup(t("เครื่องมือ", "Tools")) {
-            MoreRow("diamond", 0xFF8FA6C8, 0xFF5E7CA8, t("พื้นที่เก็บข้อมูล", "Storage"), t("รูปถ่ายและข้อมูลในเครื่อง", "Photos and local data"), true) { Nav.push(Screen.StorageScreen) }
-            if (Cloud.isOwner) MoreRow("list", 0xFF8FA6C8, 0xFF5E7CA8, t("ประวัติการแก้ไข", "Audit log"), "${Store.audit.size} " + t("รายการ", "entries")) { Nav.push(Screen.AuditLog) }
+        MoreGroup(t("ดูแลข้อมูล", "Data")) {
+            MoreRow("check", 0xFF5FA2FF, 0xFF1E6BE6, t("สำรองข้อมูลและพื้นที่เก็บ", "Backup & storage"), if (!Cloud.isOwner) t("รูปถ่ายและข้อมูลในเครื่อง", "Photos and local data") else if (last > 0) t("สำรองล่าสุด ", "Last backup ") + Fmt.dateTime(last) else t("ยังไม่เคยสำรอง", "Never backed up"), true) { Nav.push(Screen.StorageScreen) }
             if (Cloud.canManage) MoreRow("minus", 0xFFB0BCCF, 0xFF7D8BA3, t("ถังขยะ", "Trash"), "${Store.trash.size} " + t("รายการ กู้คืนได้", "items, restorable")) { Nav.push(Screen.Trash) }
+            if (Cloud.isOwner) MoreRow("list", 0xFF8FA6C8, 0xFF5E7CA8, t("ประวัติการแก้ไข", "Audit log"), t("ใครแก้อะไร เมื่อไร", "Who changed what")) { Nav.push(Screen.AuditLog) }
             if (Cloud.canManage && Store.hasDemo()) MoreRow("?", 0xFFB0BCCF, 0xFF7D8BA3, t("ข้อมูลสมมุติเพื่อทดลอง", "Demo data"), t("มีอยู่", "Present")) { Nav.push(Screen.DemoData) }
-            MoreRow("?", 0xFFB0BCCF, 0xFF7D8BA3, t("วินิจฉัยปัญหา", "Diagnostics"), t("ใช้เมื่อแอปมีปัญหา", "When something goes wrong")) { Nav.push(Screen.Diagnostics) }
+            MoreRow("?", 0xFFB0BCCF, 0xFF7D8BA3, t("แก้ปัญหา", "Diagnostics"), t("ใช้เมื่อแอปทำงานผิดปกติ", "When something goes wrong")) { Nav.push(Screen.Diagnostics) }
         }
         Txt("MeLoan " + BuildConfig.VERSION_NAME, 13, false, P.text2, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), TextAlign.Center)
     }
@@ -347,9 +296,9 @@ fun LoanDefaultsScreen() {
     var dMethod by remember { mutableStateOf(App.prefs.defaultMethod.value) }
     var dUp by remember { mutableStateOf(App.prefs.defaultUpfront.value) }
     val hours = listOf(7, 8, 9, 10, 12, 18)
-    Page(t("ค่าตั้งต้นสัญญา", "Loan defaults"), bottom = {
+    Page(t("ตั้งค่าแอป", "App settings"), bottom = {
         Row(Modifier.fillMaxWidth().padding(12.dp)) {
-            PBtn(t("บันทึก", "Save"), {
+            PBtn(t("บันทึกค่าเริ่มต้นสัญญา", "Save loan defaults"), {
                 if (rate.toBigDecimalOrNull() == null || (dPeriods.toIntOrNull() ?: 0) !in 1..360) toast(t("ตัวเลขไม่ถูกต้อง", "Invalid number"))
                 else {
                     val pf = App.prefs; val fq = { f: Int -> Fmt.perPeriod(f) }
@@ -361,6 +310,22 @@ fun LoanDefaultsScreen() {
             }, Modifier.fillMaxWidth())
         }
     }) {
+        val lctx = LocalContext.current
+        Row(Modifier.card(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Txt(t("ล็อกแอป", "App lock"), 15, true)
+                Txt(if (Security.available(lctx)) t("สแกนนิ้ว ใบหน้า หรือ PIN ของเครื่อง ล็อกเองเมื่อออกไปเกิน 1 นาที", "Fingerprint, face or phone PIN. Locks after 1 minute away.") else t("เครื่องนี้ยังไม่ได้ตั้งลายนิ้วมือหรือ PIN ตั้งที่การตั้งค่าของโทรศัพท์ก่อน", "Set a fingerprint or PIN in phone settings first."), 12, false, P.text2)
+            }
+            Spacer(Modifier.width(8.dp))
+            androidx.compose.material3.Switch(checked = App.prefs.appLock.value, onCheckedChange = { App.prefs.setAppLock(it) }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = P.primary))
+        }
+        Gap(10)
+        Column(Modifier.card(14.dp)) {
+            Txt(t("ภาษา", "Language"), 15, true); Gap(6)
+            SegTabs(listOf("ไทย", "English"), if (App.prefs.lang.value == "en") 1 else 0) { App.prefs.setLang(if (it == 1) "en" else "th") }
+        }
+        Gap(10)
+        SecHead(t("ค่าเริ่มต้นตอนปล่อยกู้", "Defaults for new loans"))
         Column(Modifier.card()) {
             Field(t("ดอกเบี้ยตั้งต้น (% ต่อเดือน)", "Default rate (% per month)"), rate, { rate = it }, KeyboardType.Decimal)
             Field(t("จำนวนงวดตั้งต้น", "Default installments"), dPeriods, { dPeriods = it.filter { c -> c.isDigit() } }, KeyboardType.Number)
@@ -368,8 +333,6 @@ fun LoanDefaultsScreen() {
             Chips(listOf(t("รายเดือน", "Monthly"), t("รายสัปดาห์", "Weekly"), t("รายวัน", "Daily")), dFreq) { dFreq = it }
             Txt(t("รูปแบบดอกเบี้ย", "Interest type"), 13, false, P.text2)
             Chips(methodOrder.map { Fmt.method(it) }, methodOrder.indexOf(dMethod)) { dMethod = methodOrder[it] }
-            Txt(t("การหักดอกงวดแรก (แบบจ่ายแต่ดอก)", "First-interest deduction (interest-only)"), 13, false, P.text2)
-            Chips(listOf(t("หักดอกงวดแรกเลย", "Deduct upfront"), t("ไม่หัก", "No deduction")), if (dUp) 0 else 1) { dUp = it == 0 }
         }
         Gap(10)
         Column(Modifier.card()) {
@@ -393,7 +356,27 @@ fun StorageScreen() {
     val sz = remember(tick) { Storage.sizes(ctx) }
     val orphans = remember(tick) { Storage.orphans() }
     val missing = remember(tick) { Storage.missingCount() }
-    Page(t("จัดการพื้นที่", "Storage")) {
+    var mergeText by remember { mutableStateOf<String?>(null) }
+    val saver = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching { (ctx.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("open")).use { it.write(Store.backupText().toByteArray()) } }
+            .onSuccess { App.prefs.setLastBackup(System.currentTimeMillis()); toast(t("สำรองข้อมูลแล้ว", "Backup saved")) }.onFailure { CrashLog.record(it); toast(t("สำรองไม่สำเร็จ", "Backup failed")) }
+    }
+    val opener = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching { (ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("open")).use { it.readBytes().toString(Charsets.UTF_8) } }
+            .onSuccess { x -> when (val n = Store.mergeBackup(x, false)) { null -> toast(t("ไฟล์นี้ไม่ใช่ไฟล์สำรองของ MeLoan", "Not a MeLoan backup")); 0 -> toast(t("ข้อมูลครบอยู่แล้ว ไม่มีอะไรต้องกู้", "Nothing missing")); else -> mergeText = x } }
+            .onFailure { toast(t("เปิดไฟล์ไม่ได้", "Could not open the file")) }
+    }
+    Page(t("สำรองข้อมูลและพื้นที่เก็บ", "Backup & storage")) {
+        if (Cloud.isOwner) {
+            Column(Modifier.card(16.dp)) {
+                Txt(t("สำรองข้อมูลเก็บไว้เอง", "Your own backup"), 16, true)
+                Txt(if (App.prefs.lastBackup.value > 0) t("ล่าสุด ", "Last ") + Fmt.dateTime(App.prefs.lastBackup.value) else t("ยังไม่เคยสำรอง", "Never"), 13, true, P.text2)
+                Txt(t("ไฟล์มีข้อมูลลูกหนี้ทั้งหมด (ไม่รวมรูป) และไม่ได้ใส่รหัส เก็บในที่ปลอดภัย อย่าส่งต่อ", "Contains all debtor data (no photos) and is not encrypted. Keep it safe."), 12, false, P.orange); Gap(10)
+                EBtn(t("สำรองเป็นไฟล์", "Save backup file"), { saver.launch("MeLoan-" + LocalDate.now() + ".json") }, Modifier.fillMaxWidth(), kind = 1)
+                Gap(8); EBtn(t("กู้จากไฟล์สำรอง", "Restore from file"), { opener.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth(), kind = 3)
+            }
+            Gap(10)
+        }
         Column(Modifier.fillMaxWidth().soft(24.dp, Color.Transparent).background(P.hero).padding(18.dp)) {
             Txt(t("พื้นที่ที่แอปใช้", "App storage"), 14, false, Color(0xFFD8EBFF)); Txt(Storage.fmtSize(sz.total), 30, true, Color.White)
         }
@@ -416,6 +399,11 @@ fun StorageScreen() {
         PBtn(t("ตรวจใหม่", "Rescan"), { tick++ }, Modifier.fillMaxWidth())
         Gap(10)
         Txt(t("ห้ามกด \"ล้างข้อมูล\" ของแอปในการตั้งค่าระบบ เพราะจะลบข้อมูลลูกหนี้ทั้งหมด", "Never use \"Clear data\" in system settings: it deletes all debtor data"), 12, true, P.red)
+    }
+    mergeText?.let { x ->
+        val n = Store.mergeBackup(x, false) ?: 0
+        Confirm(t("กู้ข้อมูลจากไฟล์?", "Restore from file?"), t("พบ $n รายการที่ไม่มีในแอปตอนนี้ จะเติมเฉพาะรายการที่ขาด ไม่เขียนทับของเดิม รายการที่เคยลบไปแล้วอาจกลับมาด้วย", "$n missing items will be added. Existing items are not changed. Items you deleted may come back."),
+            t("เติมข้อมูล", "Add"), { mergeText = null; Store.mergeBackup(x, true); toast(t("เติม $n รายการแล้ว", "$n items added")) }, { mergeText = null })
     }
     if (askOrphans) Confirm(t("ลบไฟล์ที่ไม่มีรายการอ้างถึง?", "Delete unreferenced files?"),
         t("พบ ${orphans.size} ไฟล์ (${Storage.fmtSize(orphans.sumOf { it.length() })}) เป็นรูปที่ไม่มีลูกหนี้หรือหลักประกันใดใช้อยู่ ลบแล้วกู้คืนไม่ได้", "${orphans.size} files not used by any record. This cannot be undone."),
@@ -453,69 +441,3 @@ private fun MoneyCard(title: String, big: String, formula: String, bg: Color, mo
     }
 }
 
-@Composable
-fun CapitalScreen() {
-    var dlg by remember { mutableStateOf<Int?>(null) }   // 1 = ใส่เงินทุน, 2 = ถอนเงินทุน, 3 = ถอนกำไร
-    val loans = Store.loans.toList(); val pays = Store.payments.toList(); val list = Store.capital.toList()
-    val st = Calc.stats(loans, pays)
-    val exps = Store.expenses.toList()
-    val cap = Calc.capitalTotal(list, exps)
-    val capLeft = Calc.available(cap, st.principalLeft)
-    val profIn = Calc.profitInterest(loans, pays)
-    val profOut = Calc.profitWithdrawn(list, exps)
-    val profLeft = profIn - profOut
-    val gold = Color(0xFFB7791F)
-    Page(t("เงินทุนและกำไร", "Capital & profit")) {
-        MoneyCard(t("เงินทุนคงเหลือ", "Capital left"), "฿ " + Fmt.money(capLeft), t("= เงินทุน ", "= capital ") + Fmt.money(cap) + t(" - ต้นที่ปล่อยอยู่ ", " - principal lent ") + Fmt.money(st.principalLeft),
-            if (capLeft.signum() < 0) P.red else P.green)
-        Gap(10)
-        if (Cloud.canManage) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PBtn(t("+ ใส่เงินทุน", "+ Add capital"), { dlg = 1 }, Modifier.weight(1f))
-            PBtn(t("ถอนเงินทุน", "Withdraw"), { dlg = 2 }, Modifier.weight(1f), P.orange, outline = true)
-        }
-        Gap(14)
-        MoneyCard(t("กำไรคงเหลือ", "Profit left"), "฿ " + Fmt.money(profLeft), t("= ดอกเบี้ยที่เก็บแล้ว ", "= interest collected ") + Fmt.money(profIn) + t(" - ถอน/รายจ่าย ", " - withdrawn/expenses ") + Fmt.money(profOut),
-            if (profLeft.signum() < 0) P.red else gold)
-        Gap(10)
-        if (Cloud.canManage) PBtn(t("ถอนกำไร", "Withdraw profit"), { dlg = 3 }, Modifier.fillMaxWidth(), gold, outline = true)
-        Gap(6)
-        Txt(t("วงเงินที่ปล่อยได้ = เงินทุนคงเหลือ + กำไรคงเหลือ = ฿ ", "Lending limit = capital left + profit left = ฿ ") + Fmt.money(capLeft + profLeft), 13, true, P.dark, Modifier.padding(vertical = 6.dp))
-        Txt(t("กำไรนับเฉพาะดอกเบี้ย (รวมดอกที่หักล่วงหน้า) ไม่รวมค่าธรรมเนียม", "Profit counts interest only (incl. upfront interest), not fees."), 12, false, P.text2)
-        Gap(12)
-        Txt(t("รายการ", "History"), 17, true); Gap(6)
-        if (list.isEmpty()) Txt(t("ยังไม่มีรายการ", "Nothing yet"), 14, false, P.text2)
-        list.sortedBy { it.at }.asReversed().forEach { c ->
-            val label = when { c.kind == 1 -> t("ถอนกำไร", "Profit withdrawn"); c.amount.signum() >= 0 -> t("ใส่เงินทุน", "Capital added"); else -> t("ถอนเงินทุน", "Capital withdrawn") }
-            Row(Modifier.fillMaxWidth().card(12.dp).clickable(enabled = Cloud.canManage) { Nav.push(Screen.CapitalEdit(c.id)) }, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Txt(label, 15, true)
-                    Txt(Fmt.dateTime(c.at) + if (c.note.isNotBlank()) " · " + c.note else "", 12, false, P.text2)
-                }
-                Txt((if (c.amount.signum() >= 0) "+ ฿ " else "- ฿ ") + Fmt.money(c.amount.abs()), 16, true, if (c.amount.signum() >= 0) P.green else P.red)
-            }
-            Gap(8)
-        }
-        Txt(t("แตะรายการเพื่อแก้ไขหรือลบ", "Tap an entry to edit or delete"), 12, false, P.text2)
-    }
-    dlg?.let { mode ->
-        var amt by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }; var day by remember { mutableStateOf(Calc.today()) }
-        var wallet by remember { mutableStateOf(defaultWallet()) }
-        AlertDialog(onDismissRequest = { dlg = null }, title = { Text(when (mode) { 1 -> t("ใส่เงินทุน", "Add capital"); 2 -> t("ถอนเงินทุน", "Withdraw capital"); else -> t("ถอนกำไร", "Withdraw profit") }) },
-            text = { Column { DateField(t("วันที่", "Date"), day, { day = it }); Field(t("จำนวนเงิน (บาท)", "Amount (THB)"), amt, { amt = it }, KeyboardType.Decimal); Field(t("หมายเหตุ", "Note"), note, { note = it }); WalletPicker(if (mode == 1) t("เข้ากระเป๋า", "Into wallet") else t("ออกจากกระเป๋า", "From wallet"), wallet) { wallet = it } } },
-            confirmButton = {
-                TextButton(onClick = {
-                    val v = Calc.parseMoney(amt)
-                    if (v == null || v.signum() <= 0) toast(t("จำนวนเงินไม่ถูกต้อง", "Invalid amount"))
-                    else if (day > Calc.today()) toast(t("วันที่อยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
-                    else {
-                        val atMs = java.time.LocalDate.ofEpochDay(day).atTime(java.time.LocalTime.now()).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        Store.addCapital(if (mode == 1) v else v.negate(), note.trim(), if (mode == 3) 1 else 0, atMs, wallet)
-                        if (mode == 2 && Calc.available(cap - v, st.principalLeft).signum() < 0) toast(t("เตือน: เงินทุนคงเหลือติดลบ", "Warning: capital left is now negative"))
-                        if (mode == 3 && profLeft - v < Calc.ZERO) toast(t("เตือน: ถอนกำไรเกินกำไรคงเหลือ", "Warning: withdrawing more than profit left"))
-                        dlg = null
-                    }
-                }) { Text(t("บันทึก", "Save")) }
-            },
-            dismissButton = { TextButton(onClick = { dlg = null }) { Text(t("ยกเลิก", "Cancel")) } })
-    }
-}

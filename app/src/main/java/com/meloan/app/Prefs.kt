@@ -22,6 +22,11 @@ class Prefs(ctx: Context) {
     val defaultFreq: MutableState<Int> = mutableStateOf(sp.getInt("defFreq", 0))
     val defaultMethod: MutableState<Int> = mutableStateOf(sp.getInt("defMethod", 2))
     val defaultUpfront: MutableState<Boolean> = mutableStateOf(sp.getBoolean("defUpfront", true))
+    /** ล็อกแอปด้วยลายนิ้วมือ ใบหน้า หรือ PIN ของเครื่อง */
+    val appLock: MutableState<Boolean> = mutableStateOf(sp.getBoolean("appLock", true))
+    fun setAppLock(v: Boolean) { appLock.value = v; sp.edit().putBoolean("appLock", v).apply() }
+    val lastBackup: MutableState<Long> = mutableStateOf(sp.getLong("lastBackup", 0L))
+    fun setLastBackup(v: Long) { lastBackup.value = v; sp.edit().putLong("lastBackup", v).apply() }
     val biometric: MutableState<Boolean> = mutableStateOf(sp.getBoolean("biometric", false))
     fun setBiometric(v: Boolean) { biometric.value = v; sp.edit().putBoolean("biometric", v).apply() }
     fun setLoanDefaults(periods: String, freq: Int, method: Int, upfront: Boolean) {
