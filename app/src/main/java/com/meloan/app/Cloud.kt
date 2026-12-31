@@ -439,7 +439,11 @@ object Sync {
         json.forEach { (id, j) -> runCatching { c.dec(j) }.getOrNull()?.let { dec[id] = it } }
         val out = ArrayList<T>()
         val seen = HashSet<String>()
-        local.forEach { x -> val id = c.id(x); dec[id]?.let { out.add(it); seen.add(id) } }
+        // รายการที่อ่านไม่ออก: ใช้ฉบับในเครื่องต่อ และไม่นับว่า "เคยส่งแล้ว" ไม่งั้นรอบถัดไปจะถูกมองว่าลบทิ้ง
+        val bad = json.keys.filter { it !in dec }
+        bad.forEach { strs.remove(it) }
+        if (bad.isNotEmpty()) CrashLog.record(IllegalStateException("sync ${c.name}: unreadable ${bad.size}"))
+        local.forEach { x -> val id = c.id(x); val y = dec[id] ?: if (id in bad) x else null; if (y != null) { out.add(y); seen.add(id) } }
         dec.filterKeys { it !in seen }.values.sortedBy { c.key(it) }.forEach { out.add(it) }
         pushed[c.name] = strs
         applying = true; try { Store.setLocal(c.name, out) } finally { applying = false }

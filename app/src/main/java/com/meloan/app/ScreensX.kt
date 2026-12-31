@@ -70,6 +70,15 @@ private fun moneyRow(label: String, a: java.math.BigDecimal, b: java.math.BigDec
     if (a.compareTo(b) == 0) null else AuditDetail(label, "฿ " + Fmt.money(a), "฿ " + Fmt.money(b))
 
 // ---------------------------------------------------------------- แก้ใบเสร็จ
+/** true = ใส่ยอดนี้ไม่ได้ (บอกเหตุผลให้แล้ว) */
+private fun overRoom(l: Loan, p: Payment, no: Int, v: java.math.BigDecimal): Boolean {
+    val room = Calc.roomFor(l, Store.payments.toList(), p, no)
+    if (room != null && v <= room) return false
+    toast(if (room == null) t("ไม่มีงวดที่ $no ในสัญญานี้", "No installment $no in this loan")
+        else t("ใส่ได้ไม่เกิน ฿${Fmt.money(room)} ส่วนที่เกินให้กดรับเงินเพิ่มอีกรายการ", "At most ${Fmt.money(room)}. Record the rest as another payment"))
+    return true
+}
+
 @Composable
 fun PaymentEditScreen(id: String) {
     val p = remember(id) { Store.payments.firstOrNull { it.id == id } }
@@ -93,6 +102,8 @@ fun PaymentEditScreen(id: String) {
             v == null || v.signum() <= 0 -> { toast(t("ใส่จำนวนเงินให้ถูกต้อง", "Enter a valid amount")); null }
             day > Calc.today() -> { toast(t("วันที่อยู่ในอนาคตไม่ได้", "Date cannot be in the future")); null }
             showInst && (n == null || n < 1 || (loan != null && !loan.openEnded && n > loan.periods)) -> { toast(t("เลขงวดไม่ถูกต้อง", "Invalid installment")); null }
+            // กันยอดเกินงวด: ส่วนเกินจะไม่ไปตัดงวดอื่น (รายการเดิมที่ไม่ได้เพิ่มยอดหรือย้ายงวดยังแก้อย่างอื่นได้)
+            loan != null && !p.voided && !loan.voided && (v > p.amount || (showInst && n != p.instNo)) && overRoom(loan, p, if (showInst) n!! else p.instNo, v) -> null
             else -> p.copy(amount = v, penaltyPart = p.penaltyPart.min(v), at = if (day == Calc.dayOf(p.at)) p.at else atOnDay(day, p.at),
                 instNo = if (showInst) n!! else p.instNo, channel = if (channel == ch0) p.channel else channels[channel], wallet = wallet, note = note.trim())
         }

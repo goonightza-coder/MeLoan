@@ -51,6 +51,8 @@ object Calc {
         if (l.isClosed) { kMax = 0; while (dueDay(l, kMax + 1) <= l.closedDay && kMax < 4000) kMax++ }
         else if (end != null) { while (dueDay(l, kMax) < end && kMax < 4000) kMax++ }
         else { while (dueDay(l, kMax) <= today && kMax < 4000) kMax++ }
+        // จ่ายล่วงหน้าไว้แล้ว: ตารางต้องยาวถึงงวดถัดจากงวดที่จ่าย เงินที่รับไว้จะได้ไม่หลุดจากยอด
+        if (!l.isClosed && end == null) pays.filter { it.loanId == l.id && !it.voided && !it.principalPay && it.instNo != CLOSE_NO }.maxOfOrNull { it.instNo }?.let { if (it >= kMax) kMax = minOf(it + 1, 4000) }
         // งวดที่รับดอกที่พักไว้ต้องอยู่ในตาราง
         if (!l.isClosed) l.activePauses.maxOfOrNull { it.to + 1 }?.let { if (it > kMax) kMax = minOf(it, 4000) }
         val out = ArrayList<Inst>()
@@ -205,6 +207,29 @@ object Calc {
             }
         }
         return MonthInterest(got, left)
+    }
+
+    /** เงินที่รับจริงในเดือน ym (ทุกใบเสร็จที่ไม่ยกเลิก ไม่ว่าจะตัดงวดเก่าหรือใหม่) */
+    fun receivedInMonth(pays: List<Payment>, ym: java.time.YearMonth): BigDecimal =
+        pays.filter { !it.voided && java.time.YearMonth.from(LocalDate.ofEpochDay(dayOf(it.at))) == ym }.fold(ZERO) { a, p -> a + p.amount }
+
+    /** ส่วนที่เป็นดอกเบี้ยของเงินงวดที่รับจริงในเดือน ym (ไม่รวมดอกที่หักตอนปล่อย) */
+    fun interestReceivedInMonth(loans: List<Loan>, pays: List<Payment>, ym: java.time.YearMonth): BigDecimal {
+        val inMonth = pays.filter { !it.voided && !it.principalPay && java.time.YearMonth.from(LocalDate.ofEpochDay(dayOf(it.at))) == ym }.groupBy { it.loanId }
+        return loans.fold(ZERO) { a, l ->
+            val mine = inMonth[l.id] ?: return@fold a
+            val byNo = schedule(l, pays).associateBy { it.no }
+            a + mine.fold(ZERO) { b, p -> val i = byNo[p.instNo]
+                b + if (i == null || i.amount.signum() <= 0) ZERO else r2((p.amount - p.penaltyPart).multiply(i.interest, MC).divide(i.amount, MC)) }
+        }
+    }
+
+    /** ใบเสร็จ p ใส่ยอดในงวด instNo ได้สูงสุดเท่าไร (หักที่ใบอื่นจ่ายไปแล้ว)  null = ไม่มีงวดนี้ */
+    fun roomFor(l: Loan, pays: List<Payment>, p: Payment, instNo: Int): BigDecimal? {
+        val others = pays.filter { it.id != p.id }
+        if (p.principalPay) return openLeft(l, others)
+        val inst = schedule(l, pays).firstOrNull { it.no == instNo } ?: return null
+        return (inst.amount - others.filter { it.loanId == l.id && !it.voided && !it.principalPay && it.instNo == instNo }.fold(ZERO) { a, x -> a + x.amount - x.penaltyPart }).max(ZERO) + p.penaltyPart
     }
 
     /** สิ่งที่ต้องเก็บของหนึ่งสัญญาในเดือนหนึ่ง: งวดที่ครบกำหนดในเดือนนั้น และยอดที่เลยกำหนดแล้วทั้งหมด (รวมที่ค้างมาจากเดือนก่อน) */

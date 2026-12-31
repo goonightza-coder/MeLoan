@@ -51,9 +51,10 @@ object Codec {
     fun duplicateReceipts(nos: List<String>): List<String> =
         nos.filter { it.isNotBlank() }.groupingBy { it }.eachCount().filterValues { it > 1 }.keys.sorted()
 
-    fun nextReceipt(existing: List<String>, yearBE: Int): String {
+    /** suffix: รหัสเครื่อง ใช้เมื่อออกใบเสร็จตอนไม่มีเน็ต กันเลขซ้ำกับเครื่องอื่น */
+    fun nextReceipt(existing: List<String>, yearBE: Int, suffix: String = ""): String {
         val pre = "RC-$yearBE-"
-        val max = existing.filter { it.startsWith(pre) }.mapNotNull { it.removePrefix(pre).toIntOrNull() }.maxOrNull() ?: 0
-        return pre + (max + 1).toString().padStart(4, '0')
+        val max = existing.filter { it.startsWith(pre) }.mapNotNull { it.removePrefix(pre).substringBefore("-").toIntOrNull() }.maxOrNull() ?: 0
+        return pre + (max + 1).toString().padStart(4, '0') + if (suffix.isEmpty()) "" else "-$suffix"
     }
 }

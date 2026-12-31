@@ -388,7 +388,7 @@ object Store {
             AuditDetail("ใบเสร็จที่ยกเลิก", voidedNos.joinToString(", ").ifEmpty { "-" })), id)
     }
 
-    fun nextReceiptNo(day: Long = LocalDate.now().toEpochDay()): String = Codec.nextReceipt(payments.map { it.receiptNo }, LocalDate.ofEpochDay(day).year + 543)
+    fun nextReceiptNo(day: Long = LocalDate.now().toEpochDay()): String = Codec.nextReceipt(payments.map { it.receiptNo }, LocalDate.ofEpochDay(day).year + 543, if (Sync.active && !Sync.online) App.prefs.deviceCode else "")
 
     fun addPayment(p: Payment) {
         payments.add(p); savePayments()

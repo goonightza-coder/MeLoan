@@ -61,14 +61,14 @@ fun HomeScreen() {
                     MonthSwitcher(ym) { ym = it; f = 0 }
                     Column(Modifier.fillMaxWidth().soft(18.dp).padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Row {
-                            listOf(Triple(t("ต้องเก็บ $people คน", "$people to collect"), sum { it.amount }, P.text), Triple(t("เก็บแล้ว", "Collected"), sum { it.paid }, P.green), Triple(t("ค้างชำระ", "Overdue"), sum { it.overdue }, P.red)).forEach { (l, v, c) ->
+                            listOf(Triple(t("ต้องเก็บ $people คน", "$people to collect"), sum { it.amount }, P.text), Triple(t("เก็บแล้ว", "Collected"), Calc.receivedInMonth(pays, ym), P.green), Triple(t("ค้างชำระ", "Overdue"), sum { it.overdue }, P.red)).forEach { (l, v, c) ->
                                 Column(Modifier.weight(1f).padding(end = 6.dp)) { Txt(l, 12, false, P.text2, maxLines = 1); FitTxt("฿" + money0(v), 18, true, c) }
                             }
                         }
                         Box(Modifier.fillMaxWidth().padding(vertical = 7.dp).height(1.dp).background(Color(0xFFEDF1F7)))
                         Row {
                             Txt(t("ดอกเบี้ยเดือนนี้ ฿", "Interest ฿") + money0(sum { it.interest }), 13, true, P.blue, Modifier.weight(1f), maxLines = 1)
-                            Txt(t("ชำระแล้ว ฿", "Paid ฿") + money0(sum { it.interestPaid }), 13, true, P.green, maxLines = 1)
+                            Txt(t("ดอกที่รับแล้ว ฿", "Received ฿") + money0(Calc.interestReceivedInMonth(loans, pays, ym)), 13, true, P.green, maxLines = 1)
                         }
                     }
                     Gap(9)
@@ -90,7 +90,7 @@ fun HomeScreen() {
                             shown.forEachIndexed { i, m ->
                                 val v = views.firstOrNull { it.debtor.id == m.loan.debtorId } ?: return@forEachIndexed
                                 if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Color(0xFFEDF1F7)))
-                                CollectRow(m, v, pays, today, { payId = m.loan.id }, { askId = m.loan.id })
+                                CollectRow(m, v, pays, ym, today, { payId = m.loan.id }, { askId = m.loan.id })
                             }
                             Gap(12)
                         }
@@ -107,7 +107,7 @@ fun HomeScreen() {
 
 /** แถวหนึ่งสัญญา: แตะแถว = ทวง โทร นัดวัน ดูข้อมูล  ปุ่มเขียว = จ่ายแล้ว */
 @Composable
-private fun CollectRow(m: Calc.MonthDue, v: Store.DebtorView, pays: List<Payment>, today: Long, onPay: () -> Unit, onOpen: () -> Unit) {
+private fun CollectRow(m: Calc.MonthDue, v: Store.DebtorView, pays: List<Payment>, ym: YearMonth, today: Long, onPay: () -> Unit, onOpen: () -> Unit) {
     val late = m.overdue.signum() > 0
     val nos = m.items.map { it.inst.no }.toSet()
     val (line, col) = when {
@@ -125,6 +125,9 @@ private fun CollectRow(m: Calc.MonthDue, v: Store.DebtorView, pays: List<Payment
             if (v.sums.size > 1) Txt(t("สัญญา ", "Loan ") + loanNo(m.loan), 12, false, P.text2)
             if (month.signum() > 0) Txt(t("เดือนนี้ ฿", "This month ฿") + money0(month), 14, true)
             Txt(line, 13, true, col)
+            // จ่ายมาแล้วบางส่วนในเดือนนี้แต่ยังไม่หมด: บอกให้รู้ว่าเงินเข้าแล้ว
+            val got = if (m.done) Calc.ZERO else Calc.receivedInMonth(pays.filter { it.loanId == m.loan.id }, ym)
+            if (got.signum() > 0) Txt(t("รับมาแล้วเดือนนี้ ฿", "Received this month ฿") + money0(got), 13, true, P.green)
             if (promise != null) Txt(if (promise < today) t("เลยวันนัด ", "Missed promise ") + dayMonth(promise) else t("นัดจ่าย ", "Promised ") + dayMonth(promise), 13, true, if (promise < today) P.red else P.purple)
         }
         Spacer(Modifier.width(10.dp))

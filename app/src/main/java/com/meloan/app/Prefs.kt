@@ -25,6 +25,8 @@ class Prefs(ctx: Context) {
     /** ล็อกแอปด้วยลายนิ้วมือ ใบหน้า หรือ PIN ของเครื่อง */
     val appLock: MutableState<Boolean> = mutableStateOf(sp.getBoolean("appLock", true))
     fun setAppLock(v: Boolean) { appLock.value = v; sp.edit().putBoolean("appLock", v).apply() }
+    /** รหัสเครื่อง 3 ตัว ต่อท้ายเลขใบเสร็จที่ออกตอนไม่มีเน็ต */
+    val deviceCode: String get() = sp.getString("devCode", null) ?: Codec.newInviteCode().take(3).also { sp.edit().putString("devCode", it).apply() }
     val lastBackup: MutableState<Long> = mutableStateOf(sp.getLong("lastBackup", 0L))
     fun setLastBackup(v: Long) { lastBackup.value = v; sp.edit().putLong("lastBackup", v).apply() }
     val biometric: MutableState<Boolean> = mutableStateOf(sp.getBoolean("biometric", false))

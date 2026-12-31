@@ -365,11 +365,18 @@ fun ReceiveDueScreen(loanId: String) {
     val loan = Store.loan(loanId); val debtor = loan?.let { Store.debtor(it.debtorId) }
     if (loan == null || debtor == null) { Page(t("รับเงิน", "Receive")) { Txt(t("ไม่พบสัญญา", "Not found"), 16) }; return }
     var payDay by remember { mutableStateOf(Calc.today()) }
-    val states = Calc.states(loan, Store.payments.toList(), payDay).filter { !it.isPaid }
-    // งวดที่ถึงกำหนดแล้ว ถ้าไม่มีให้ใช้งวดถัดไป (จ่ายล่วงหน้า)
-    val targets = states.filter { it.inst.due <= payDay }.ifEmpty { states.take(1) }
-    val dueNow = targets.fold(Calc.ZERO) { a, s -> a + s.unpaid + s.penaltyDue }
-    var amountText by remember(payDay) { mutableStateOf(dueNow.toPlainString()) }
+    val pays = Store.payments.toList()
+    val near = Calc.states(loan, pays, payDay).filter { !it.isPaid }
+    // สัญญาไม่กำหนดงวดสร้างตารางถึงงวดถัดไปเท่านั้น จึงมองไปข้างหน้าอีก 12 งวดเพื่อให้จ่ายล่วงหน้าได้
+    val states = (if (loan.openEnded && near.isNotEmpty() && near.last().inst.no != Calc.CLOSE_NO) Calc.states(loan, pays, maxOf(payDay, Calc.dueDay(loan, near.last().inst.no + 11))) else near).filter { !it.isPaid }
+    // งวดที่ถึงกำหนดแล้ว ถ้าไม่มีให้ใช้งวดถัดไป  กด + เพื่อจ่ายล่วงหน้าหลายงวด
+    val dueCount = states.count { it.inst.due <= payDay }.coerceAtLeast(minOf(1, states.size))
+    var picked by remember(payDay) { mutableStateOf(dueCount) }
+    fun sumOf(k: Int) = states.take(k).fold(Calc.ZERO) { a, s -> a + s.unpaid + s.penaltyDue }
+    val targets = states.take(maxOf(picked, dueCount))
+    val dueNow = sumOf(targets.size)
+    var amountText by remember(payDay) { mutableStateOf(sumOf(dueCount).toPlainString()) }
+    fun choose(k: Int) { picked = k.coerceIn(1, states.size.coerceAtLeast(1)); amountText = sumOf(picked).toPlainString() }
     var channel by remember { mutableStateOf(0) }
     var wallet by remember { mutableStateOf(walletForChannel(0, defaultWallet())) }
     var note by remember { mutableStateOf("") }
@@ -388,7 +395,7 @@ fun ReceiveDueScreen(loanId: String) {
                 if (done) return@EBtn
                 when {
                     amt == null || amt.signum() <= 0 -> toast(t("ใส่จำนวนเงินให้ถูกต้อง", "Enter a valid amount"))
-                    amt > dueNow -> toast(t("เกินยอดที่ต้องชำระ (${Fmt.money(dueNow)})", "More than the amount due (${Fmt.money(dueNow)})"))
+                    amt > dueNow -> toast(t("เกินยอด ${targets.size} งวด (฿${Fmt.money(dueNow)}) ถ้าจ่ายล่วงหน้า กด + เพิ่มงวด", "More than ${targets.size} installments (${Fmt.money(dueNow)}). Tap + to pay ahead"))
                     payDay > Calc.today() -> toast(t("วันที่รับเงินอยู่ในอนาคตไม่ได้", "Date cannot be in the future"))
                     else -> {
                         done = true; Store.justPaid.clear()
@@ -404,15 +411,16 @@ fun ReceiveDueScreen(loanId: String) {
             }, Modifier.fillMaxWidth(), kind = 0, height = 52, size = 17)
         }
     }) {
-        val over = targets.filter { it.kind == 3 }
+        val over = targets.filter { it.inst.due < payDay }
+        val owed = sumOf(dueCount)
         Row(Modifier.card(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(debtor.photo, debtor.name, 44); Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Txt(t("จาก ", "From ") + shortName(debtor.name), 16, true)
                 Txt(when {
-                    over.isNotEmpty() -> t("ค้างอยู่ ฿", "Owes ฿") + Fmt.money(dueNow) + t(" (${targets.size} งวด)", " (${targets.size})")
-                    targets.firstOrNull()?.kind == 2 -> t("ครบวันนี้ ฿", "Due today ฿") + Fmt.money(dueNow)
-                    else -> t("จ่ายล่วงหน้า งวดที่ ", "Early, installment ") + (targets.firstOrNull()?.inst?.no ?: "") + " · ฿" + Fmt.money(dueNow)
+                    over.isNotEmpty() -> t("ค้างอยู่ ฿", "Owes ฿") + Fmt.money(owed) + t(" ($dueCount งวด)", " ($dueCount)")
+                    targets.firstOrNull()?.inst?.due == payDay -> t("ครบวันนี้ ฿", "Due today ฿") + Fmt.money(owed)
+                    else -> t("จ่ายล่วงหน้า งวดที่ ", "Early, installment ") + (targets.firstOrNull()?.inst?.no ?: "") + " · ฿" + Fmt.money(owed)
                 }, 13, true, if (over.isNotEmpty()) P.red else P.green, maxLines = 2)
             }
         }
@@ -423,15 +431,19 @@ fun ReceiveDueScreen(loanId: String) {
             prefix = { Txt("฿ ", 22, true, P.text2) },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
         Gap(8)
-        val one = targets.firstOrNull()?.let { it.unpaid + it.penaltyDue }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickAmt(t("จ่ายครบ ", "All ") + money0(dueNow), amt != null && amt.compareTo(dueNow) == 0, Modifier.weight(1f)) { amountText = dueNow.toPlainString() }
-            if (one != null && targets.size > 1) QuickAmt(t("1 งวด ", "1 inst. ") + money0(one), amt != null && amt.compareTo(one) == 0, Modifier.weight(1f)) { amountText = one.toPlainString() }
-            QuickAmt(t("ใส่เอง", "Other"), false, Modifier.weight(1f)) { amountText = "" }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            QuickAmt(t("1 งวด ", "1 inst. ") + money0(sumOf(1)), picked == 1, Modifier.weight(1f)) { choose(1) }
+            if (dueCount > 1) QuickAmt(t("ที่ค้าง $dueCount งวด", "All $dueCount due"), picked == dueCount, Modifier.weight(1f)) { choose(dueCount) }
+            Row(Modifier.weight(1.1f), verticalAlignment = Alignment.CenterVertically) {
+                listOf("−" to -1, "+" to 1).forEachIndexed { i, (sign, d) ->
+                    if (i == 1) FitTxt("$picked " + t("งวด", "inst."), 14, true, P.text, Modifier.weight(1f), TextAlign.Center)
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(P.light).clickable { choose(picked + d) }, contentAlignment = Alignment.Center) { Txt(sign, 20, true, P.primary) }
+                }
+            }
         }
         Gap(10)
         if (amt != null && amt.signum() > 0) {
-            val left = (dueNow - amt).max(Calc.ZERO)
+            val left = (owed - amt).max(Calc.ZERO)
             val ok = left.signum() == 0
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (ok) Color(0xFFE4F7EE) else Color(0xFFFFF1E0)).padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

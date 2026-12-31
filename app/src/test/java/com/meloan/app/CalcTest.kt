@@ -241,6 +241,28 @@ class CalcTest {
         assertEquals(0, Calc.monthDues(listOf(l), emptyList(), java.time.YearMonth.of(2026, 1), today).single().overdue.signum())
     }
 
+    @Test fun moneyReceivedThisMonthCountsEvenForOldInstallments() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 5); val nov = java.time.YearMonth.of(2025, 11)
+        val ps = listOf(pay(1, "500", "0", LocalDate.of(2025, 11, 26).toEpochDay()))   // งวด ต.ค. จ่ายใน พ.ย.
+        assertEquals(bd("500.00"), Calc.receivedInMonth(ps, nov).setScale(2)); assertEquals(bd("500.00"), Calc.interestReceivedInMonth(listOf(l), ps, nov))
+        assertEquals(0, Calc.receivedInMonth(ps, nov.minusMonths(1)).signum())
+    }
+
+    @Test fun openLoanPaidAheadKeepsMoneyInSchedule() {
+        val l = loan(p = "10000", rate = "5", method = 2).copy(openEnded = true); val today = start + 1
+        val ps = listOf(pay(1, "500", "0", today), pay(2, "500", "0", today), pay(3, "500", "0", today))
+        val s = Calc.summary(l, ps, today)
+        assertEquals(bd("1500.00"), s.received.setScale(2)); assertEquals(4, s.nextUnpaid!!.inst.no)
+        assertEquals(bd("10000.00"), s.outstanding.setScale(2)); assertTrue(!s.closed)
+    }
+
+    @Test fun editedReceiptCannotExceedInstallment() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 5)
+        val a = pay(1, "300", "0", start + 30, "A"); val b = pay(1, "100", "0", start + 31, "B")
+        assertEquals(bd("400.00"), Calc.roomFor(l, listOf(a, b), a, 1)!!.setScale(2)); assertEquals(bd("500.00"), Calc.roomFor(l, listOf(a, b), a, 2)!!.setScale(2))
+        assertEquals(null, Calc.roomFor(l, listOf(a, b), a, 9))
+    }
+
     @Test fun upfrontInterestWorksForFlatLoan() {
         val l = loan(p = "50000", rate = "5", method = 0, n = 10).copy(upfront = true)
         val st = Calc.schedule(l)

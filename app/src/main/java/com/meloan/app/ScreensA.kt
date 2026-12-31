@@ -159,18 +159,34 @@ private fun quickTargets(s: Calc.LoanSummary, day: Long): List<Calc.InstState> {
 @Composable
 fun QuickPayConfirm(v: Store.DebtorView, s: Calc.LoanSummary, onClose: () -> Unit) {
     val day = Calc.today()
-    val targets = quickTargets(s, day)
+    val allDue = quickTargets(s, day)
+    // ค้างหลายงวด: ต้องเลือกก่อนว่าจ่ายงวดเดียวหรือทั้งหมด (0 = ยังไม่เลือก)
+    var pick by remember { mutableStateOf(if (allDue.size > 1) 0 else 2) }
+    val targets = when (pick) { 0 -> emptyList(); 1 -> allDue.take(1); else -> allDue }
     val amt = targets.fold(Calc.ZERO) { a, st -> a + st.unpaid + st.penaltyDue }
     var channel by remember { mutableStateOf(0) }
     val wallet = walletForChannel(channel, defaultWallet())
     var busy by remember { mutableStateOf(false) }
-    val late = targets.count { it.kind == 3 }
+    val late = allDue.count { it.kind == 3 }
     androidx.compose.material3.AlertDialog(onDismissRequest = onClose, containerColor = Color.White, shape = RoundedCornerShape(24.dp),
         title = { Txt(t("ยืนยัน ", "Confirm ") + shortName(v.debtor.name) + t(" จ่ายแล้ว?", " paid?"), 18, true) },
-        text = { Column {
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (allDue.size > 1) {
+                Txt(t("เขาจ่ายเท่าไร", "How much was paid?"), 15, true); Gap(6)
+                listOf(Triple(1, t("งวดเดียว", "One installment"), allDue.take(1)), Triple(2, t("ทั้งหมดที่ค้าง ${allDue.size} งวด", "All ${allDue.size} due"), allDue)).forEach { (k, label, list) ->
+                    val on = pick == k
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Color(0xFFE4F7EE) else Color.White).border(2.dp, if (on) P.green else Color(0xFFD5DEEC), RoundedCornerShape(14.dp))
+                        .clickable { pick = k }.padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Txt((if (on) "✓ " else "") + label, 14, true, if (on) P.green else P.text, Modifier.weight(1f))
+                        Txt("฿" + money0(list.fold(Calc.ZERO) { a, st -> a + st.unpaid + st.penaltyDue }), 16, true, if (on) P.green else P.text, maxLines = 1)
+                    }
+                    Gap(7)
+                }
+                if (pick == 1) { Txt(t("ตัดงวดเก่าสุดก่อน: งวดวันที่ ", "Goes to the oldest one: ") + Fmt.date(allDue.first().inst.due), 12, false, P.text2); Gap(7) }
+            }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFF5F8FD)).padding(14.dp)) {
                 listOf(Triple(t("สัญญา", "Loan"), t("สัญญา ", "Loan ") + loanNo(s.loan) + (if (late > 0) t(" · ค้าง $late งวด", " · $late late") else ""), P.text),
-                    Triple(t("ยอดที่รับ", "Amount"), "฿ " + Fmt.money(amt), P.green),
+                    Triple(t("ยอดที่รับ", "Amount"), if (pick == 0) t("เลือกด้านบนก่อน", "Choose above") else "฿ " + Fmt.money(amt), if (pick == 0) P.orange else P.green),
                     Triple(t("เข้ากระเป๋า", "Into"), walletLabel(wallet), P.text),
                     Triple(t("วันที่", "Date"), t("วันนี้ ", "Today ") + Fmt.date(day), P.text)).forEach { (k, x, c) ->
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -192,6 +208,7 @@ fun QuickPayConfirm(v: Store.DebtorView, s: Calc.LoanSummary, onClose: () -> Uni
         } },
         confirmButton = {
             EBtn(t("ยืนยัน จ่ายแล้ว", "Confirm paid"), {
+                if (pick == 0) { toast(t("เลือกก่อนว่าจ่ายงวดเดียวหรือทั้งหมด", "Choose one installment or all")); return@EBtn }
                 if (busy || amt.signum() <= 0) return@EBtn
                 busy = true; Store.justPaid.clear()
                 val at = System.currentTimeMillis()
