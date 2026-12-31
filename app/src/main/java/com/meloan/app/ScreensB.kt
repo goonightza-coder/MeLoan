@@ -95,7 +95,7 @@ fun LoanFormScreen(debtorId: String, editId: String? = null) {
         // ลูกหนี้
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (d != null) Avatar(d.photo, d.name, 36); Spacer(Modifier.width(10.dp))
-            Txt(d?.let { shortName(it.name) } ?: "-", 17, true, modifier = Modifier.weight(1f), maxLines = 1)
+            Txt(d?.let { shortName(it.name) } ?: "-", 17, true, modifier = Modifier.weight(1f))
             if (old == null) Txt(t("เปลี่ยน", "Change"), 14, true, P.primary, Modifier.clickable { Nav.replace(Screen.Debtors(true)) }.padding(6.dp))
         }
         if (!edit) StepBar(step)

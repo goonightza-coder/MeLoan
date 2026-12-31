@@ -101,7 +101,7 @@ fun PaymentEditScreen(id: String) {
         Box(Modifier.padding(12.dp)) { PBtn(t("บันทึกการแก้ไข", "Save changes"), { build()?.let { ask = it } }, Modifier.fillMaxWidth()) }
     }) {
         Column(Modifier.card(14.dp)) {
-            Txt(t("ใบเสร็จ ", "Receipt ") + p.receiptNo + (debtor?.let { " · " + shortName(it.name) } ?: ""), 15, true, P.dark, maxLines = 1)
+            Txt(t("ใบเสร็จ ", "Receipt ") + p.receiptNo + (debtor?.let { " · " + shortName(it.name) } ?: ""), 15, true, P.dark)
             if (loan != null && !loan.voided) Txt(t("สัญญาที่ ", "Loan ") + loanNo(loan) + if (p.principalPay) t(" · คืนต้น", " · principal") else "", 13, false, P.text2)
         }
         Gap(10)

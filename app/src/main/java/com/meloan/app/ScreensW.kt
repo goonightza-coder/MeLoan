@@ -120,7 +120,7 @@ fun WalletsScreen() {
             Column(Modifier.fillMaxWidth().soft(20.dp, Color.Transparent).background(P.hero).padding(horizontal = 16.dp, vertical = 13.dp)) {
                 Txt(t("เงินรวมทั้งหมด", "All money"), 13, false, P.soft)
                 FitTxt((if (total.signum() < 0) "-฿ " else "฿ ") + Fmt.money(total.abs()), 26, true, Color.White)
-                Txt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t(" · กำไร ฿", " · Profit ฿") + money0(profLeft), 12, false, Color.White, maxLines = 1)
+                FitTxt(t("ต้นทุน ฿", "Capital ฿") + money0(capLeft) + t(" · กำไร ฿", " · Profit ฿") + money0(profLeft), 12, false, Color.White)
             }
             Gap(10)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -152,8 +152,8 @@ fun WalletsScreen() {
                         if (k > 0) HLine()
                         Row(Modifier.fillMaxWidth().clickable(enabled = r.open != null) { r.open?.invoke() }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Txt(r.title + if (r.voided) t(" (ยกเลิก)", " (void)") else "", 14, true, if (r.voided) P.grey else P.text, maxLines = 1)
-                                Txt(Fmt.date(Calc.dayOf(r.at)) + if (r.sub.isNotBlank()) " · " + r.sub else "", 12, false, P.text2, maxLines = 1)
+                                Txt(r.title + if (r.voided) t(" (ยกเลิก)", " (void)") else "", 14, true, if (r.voided) P.grey else P.text)
+                                Txt(Fmt.date(Calc.dayOf(r.at)) + if (r.sub.isNotBlank()) " · " + r.sub else "", 12, false, P.text2)
                             }
                             Txt((if (r.group == 5) "" else if (r.amount.signum() >= 0) "+" else "-") + "฿" + Fmt.money(r.amount.abs()), 14, true, r.col, maxLines = 1)
                         }
@@ -345,9 +345,9 @@ fun WalletDetailScreen(id: String) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (m.otherCash != null) { KindTag(m.otherCash); Spacer(Modifier.width(6.dp)) }
-                        Txt(m.label + if (m.voided) t(" (ยกเลิก)", " (void)") else "", 15, true, if (m.voided) P.text2 else P.text, maxLines = 1)
+                        Txt(m.label + if (m.voided) t(" (ยกเลิก)", " (void)") else "", 15, true, if (m.voided) P.text2 else P.text)
                     }
-                    Txt(Fmt.dateTime(m.at) + if (m.sub.isNotBlank()) " · " + m.sub else "", 12, false, P.text2, maxLines = 1)
+                    Txt(Fmt.dateTime(m.at) + if (m.sub.isNotBlank()) " · " + m.sub else "", 12, false, P.text2)
                 }
                 Txt((if (m.amount.signum() >= 0) "+ ฿ " else "- ฿ ") + Fmt.money(m.amount.abs()), 15, true, if (m.voided) P.text2 else if (m.amount.signum() >= 0) P.green else P.red)
             }
@@ -408,7 +408,7 @@ fun ReceiveDueScreen(loanId: String) {
         Row(Modifier.card(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(debtor.photo, debtor.name, 44); Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Txt(t("จาก ", "From ") + shortName(debtor.name), 16, true, maxLines = 1)
+                Txt(t("จาก ", "From ") + shortName(debtor.name), 16, true)
                 Txt(when {
                     over.isNotEmpty() -> t("ค้างอยู่ ฿", "Owes ฿") + Fmt.money(dueNow) + t(" (${targets.size} งวด)", " (${targets.size})")
                     targets.firstOrNull()?.kind == 2 -> t("ครบวันนี้ ฿", "Due today ฿") + Fmt.money(dueNow)

@@ -118,7 +118,7 @@ fun UsersScreen() {
             Row(Modifier.card(14.dp).clickable(enabled = m.role != "owner") { Nav.push(Screen.Member(m.uid)) }, verticalAlignment = Alignment.CenterVertically) {
                 Avatar("", m.name.ifBlank { m.email }, 44); Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Txt(m.name + if (m.uid == Cloud.uid) t(" (คุณ)", " (you)") else "", 16, true, maxLines = 1)
+                    Txt(m.name + if (m.uid == Cloud.uid) t(" (คุณ)", " (you)") else "", 16, true)
                     Txt(when { m.role == "owner" -> t("มอบสิทธิ์ · ตรวจสอบประวัติ", "Grants access · reviews log")
                         !m.active -> t("ปิดใช้งานแล้ว", "Disabled")
                         m.lastSeen > 0 -> t("ใช้งานล่าสุด ", "Last seen ") + Fmt.dateTime(m.lastSeen)
@@ -187,7 +187,7 @@ fun MemberScreen(uid: String) {
         if (m == null) { Txt(t("กำลังโหลด…", "Loading…"), 14, false, P.text2); return@Page }
         Row(Modifier.card(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar("", m.name.ifBlank { m.email }, 44); Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Txt(m.name, 17, true, maxLines = 1); Txt(m.email, 13, false, P.text2, maxLines = 1) }
+            Column(Modifier.weight(1f)) { Txt(m.name, 17, true); Txt(m.email, 13, false, P.text2) }
             if (!m.active) SoftPill(t("ปิดใช้งาน", "Disabled"), P.red)
         }
         Gap(12)

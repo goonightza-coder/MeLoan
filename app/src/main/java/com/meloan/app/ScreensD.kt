@@ -263,7 +263,7 @@ private fun MoreRow(glyph: String, a: Long, b: Long, title: String, sub: String,
     if (!first) Box(Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp).height(1.dp).background(Color(0xFFEEF2F8)))
     Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBubble(glyph, a, b, 38); Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) { Txt(title, 15, true, maxLines = 1); Txt(sub, 12, false, P.text2, maxLines = 1) }
+        Column(Modifier.weight(1f)) { Txt(title, 15, true); Txt(sub, 12, false, P.text2) }
         Txt("›", 22, true, Color(0xFFB4C0D4))
     }
 }

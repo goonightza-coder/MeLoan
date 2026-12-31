@@ -136,7 +136,7 @@ fun DebtorDetailScreen(id: String, startTab: Int) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(d.photo, d.name, 52); Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Txt(d.name, 18, true, maxLines = 2)
+                        Txt(d.name, 18, true)
                         Txt(listOf(d.phone, d.address).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { t("ไม่มีเบอร์โทร", "No phone") }, 13, false, P.text2, maxLines = 2)
                     }
                     Txt(t("แก้ไข", "Edit"), 13, true, P.primary, Modifier.clickable { Nav.push(Screen.DebtorForm(d.id)) }.padding(8.dp))
@@ -276,15 +276,15 @@ fun BorrowerCard(d: Debtor, sub: String, openDebtor: Boolean = false) {
     Row(Modifier.card(14.dp).clickable { if (openDebtor) openDebtorPage(d.id) else sheet = true }, verticalAlignment = Alignment.CenterVertically) {
         Avatar(d.photo, d.name, 48); Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Txt(shortName(d.name) + "  ›", 17, true, maxLines = 1)
-            Txt(listOf(d.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }, sub).filter { it.isNotBlank() }.joinToString(" · "), 13, false, P.text2, maxLines = 1)
+            Txt(shortName(d.name) + "  ›", 17, true)
+            Txt(listOf(d.phone.ifBlank { t("ไม่มีเบอร์", "No phone") }, sub).filter { it.isNotBlank() }.joinToString(" · "), 13, false, P.text2)
         }
         if (d.phone.isNotBlank()) { Spacer(Modifier.width(8.dp)); MiniBtn(t("โทร", "Call"), true) { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d.phone)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
     }
     if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }, containerColor = Color.White) {
         FixedFont {
             Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 28.dp)) {
-                Txt(shortName(d.name), 18, true, maxLines = 1); Gap(6)
+                Txt(shortName(d.name), 18, true); Gap(6)
                 InfoRow(t("เบอร์โทร", "Phone"), d.phone.ifBlank { "-" }, first = true)
                 InfoRow(t("ที่อยู่", "Address"), d.address.ifBlank { "-" })
                 InfoRow(t("อาชีพ", "Occupation"), d.job.ifBlank { "-" })
@@ -427,7 +427,7 @@ fun LoanDetailScreen(loanId: String) {
                     if (i > 0) HLine()
                     Row(Modifier.fillMaxWidth().clickable { manage = false; o.go() }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconBubble(o.glyph, o.a, o.b, 38); Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) { Txt(o.title, 15, true, maxLines = 1); Txt(o.sub, 12, false, P.text2, maxLines = 1) }
+                        Column(Modifier.weight(1f)) { Txt(o.title, 15, true); Txt(o.sub, 12, false, P.text2) }
                         Txt("›", 22, true, Color(0xFFB4C0D4))
                     }
                 }
