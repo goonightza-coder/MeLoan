@@ -207,6 +207,31 @@ object Calc {
         return MonthInterest(got, left)
     }
 
+    /** สิ่งที่ต้องเก็บของหนึ่งสัญญาในเดือนหนึ่ง: งวดที่ครบกำหนดในเดือนนั้น และยอดที่เลยกำหนดแล้วทั้งหมด (รวมที่ค้างมาจากเดือนก่อน) */
+    class MonthDue(val loan: Loan, val items: List<InstState>, val overdue: BigDecimal, val lateSince: Long?, val today: Long) {
+        val amount: BigDecimal get() = items.fold(ZERO) { a, s -> a + s.inst.amount }
+        val paid: BigDecimal get() = items.fold(ZERO) { a, s -> a + s.paidInst.min(s.inst.amount) }
+        val unpaid: BigDecimal get() = items.fold(ZERO) { a, s -> a + s.unpaid }
+        val interest: BigDecimal get() = items.fold(ZERO) { a, s -> a + s.inst.interest }
+        /** ดอกของงวดที่จ่ายครบแล้ว (จ่ายบางส่วนยังไม่นับ เหมือน monthInterest) */
+        val interestPaid: BigDecimal get() = items.filter { it.isPaid }.fold(ZERO) { a, s -> a + s.inst.interest }
+        val lateDays: Int get() = lateSince?.let { (today - it).toInt() } ?: 0
+        val done: Boolean get() = overdue.signum() == 0 && items.all { it.isPaid }
+        val nextDue: Long? get() = items.firstOrNull { !it.isPaid }?.inst?.due
+    }
+
+    /** สัญญาที่ต้องเก็บเงินในเดือน ym: มีงวดครบกำหนดในเดือนนั้น หรือยังค้างอยู่ งวดที่พัก (ยอด 0) และงวดที่ยกให้ตอนปิดสัญญาไม่นับ */
+    fun monthDues(loans: List<Loan>, pays: List<Payment>, ym: java.time.YearMonth, today: Long = today()): List<MonthDue> {
+        val horizon = maxOf(today, ym.atEndOfMonth().toEpochDay())   // สัญญาไม่กำหนดงวดสร้างตารางถึงวันนี้เท่านั้น จึงต้องมองถึงสิ้นเดือน
+        return loans.mapNotNull { l ->
+            val st = states(l, pays, horizon)
+            val items = st.filter { it.inst.amount.signum() > 0 && java.time.YearMonth.from(LocalDate.ofEpochDay(it.inst.due)) == ym && !(it.waived && it.paidInst < it.inst.amount) }
+            val late = st.filter { !it.isPaid && it.inst.due < today }
+            if (items.isEmpty() && late.isEmpty()) null
+            else MonthDue(l, items, late.fold(ZERO) { a, s -> a + s.unpaid }, late.minOfOrNull { it.inst.due }, today)
+        }
+    }
+
     /** วงเงินคงเหลือสำหรับปล่อย = เงินทุนทั้งหมด - เงินต้นที่ปล่อยอยู่และยังไม่ได้คืน (ดอกเบี้ยและค่าปรับที่ได้รับถือเป็นกำไร ไม่นับรวม) */
     fun available(capital: BigDecimal, principalLeft: BigDecimal): BigDecimal = capital - principalLeft
 

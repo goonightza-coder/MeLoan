@@ -217,6 +217,37 @@ class CalcTest {
         assertEquals(bd("500.00"), m.collected); assertEquals(bd("0.00"), m.pending)
     }
 
+    // ครบ 25 ต.ค. / 25 พ.ย. (งวดละ 500) / 25 ธ.ค. (10,500)
+    @Test fun monthDuesIncludesArrearsFromEarlierMonths() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 3)
+        val nov = java.time.YearMonth.of(2025, 11)
+        val today = LocalDate.of(2025, 11, 26).toEpochDay()
+        val m = Calc.monthDues(listOf(l), emptyList(), nov, today).single()
+        assertEquals(bd("500.00"), m.amount); assertEquals(bd("1000.00"), m.overdue)
+        assertEquals(32, m.lateDays); assertTrue(!m.done)
+        // จ่ายงวดเดือนนี้แล้วแต่ยังค้างเดือนก่อน: ยังไม่เรียบร้อย
+        val late = Calc.monthDues(listOf(l), listOf(pay(2, "500", "0", today)), nov, today).single()
+        assertEquals(bd("500.00"), late.paid); assertEquals(bd("500.00"), late.overdue); assertTrue(!late.done)
+        val ok = Calc.monthDues(listOf(l), listOf(pay(1, "500", "0", today), pay(2, "500", "0", today)), nov, today).single()
+        assertTrue(ok.done); assertEquals(bd("500.00"), ok.interestPaid)
+        assertTrue(Calc.monthDues(listOf(l), emptyList(), java.time.YearMonth.of(2025, 9), start).isEmpty())
+    }
+
+    @Test fun monthDuesPartialPaymentIsNotCollectedInterest() {
+        val l = loan(p = "10000", rate = "5", method = 2, n = 3)
+        val today = LocalDate.of(2025, 11, 20).toEpochDay()
+        val m = Calc.monthDues(listOf(l), listOf(pay(1, "500", "0", start + 30), pay(2, "200", "0", today)), java.time.YearMonth.of(2025, 11), today).single()
+        assertEquals(bd("200.00"), m.paid); assertEquals(bd("300.00"), m.unpaid)
+        assertEquals(0, m.interestPaid.signum()); assertEquals(0, m.overdue.signum()); assertTrue(!m.done)
+    }
+
+    @Test fun monthDuesCoversWholeMonthForOpenEndedWeekly() {
+        val l = loan(p = "10000", rate = "1", method = 2, freq = 1).copy(openEnded = true)
+        val m = Calc.monthDues(listOf(l), emptyList(), java.time.YearMonth.of(2025, 10), LocalDate.of(2025, 10, 1).toEpochDay()).single()
+        assertEquals(5, m.items.size); assertEquals(bd("500.00"), m.interest)   // 2 9 16 23 30 ต.ค.
+        assertEquals(0, m.overdue.signum())
+    }
+
     @Test fun monthlyRateConversion() {
         assertEquals(0, bd("0.1").compareTo(Calc.periodRate(bd("3"), 2)))
         assertEquals(0, bd("0.7").compareTo(Calc.periodRate(bd("3"), 1)))

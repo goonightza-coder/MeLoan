@@ -412,36 +412,64 @@ fun ReceiptScreen(paymentId: String) {
     val p = Store.payments.firstOrNull { it.id == paymentId }
     if (p == null) { Page(t("ใบเสร็จ", "Receipt")) { Txt(t("ไม่พบรายการ", "Not found"), 16) }; return }
     val loan = Store.loan(p.loanId); val debtor = loan?.let { Store.debtor(it.debtorId) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val savePdf = rememberPdfSaver()
-    var askVoid by remember { mutableStateOf(false) }
-    Page(t("ใบเสร็จรับเงิน", "Receipt"), right = "PDF", onRight = { savePdf("${p.receiptNo}.pdf", Docs.receipt(p, debtor, loan)) }, bottom = {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PBtn(t("บันทึก PDF", "Save PDF"), { savePdf("${p.receiptNo}.pdf", Docs.receipt(p, debtor, loan)) }, Modifier.weight(1f))
-            PBtn(t("กลับ", "Back"), { Nav.pop() }, Modifier.weight(1f), outline = true)
-        }
+    // รับหลายงวดพร้อมกันจะได้ใบเสร็จหลายใบ แสดงรวมเป็นการรับครั้งเดียว
+    val group = if (p.voided) listOf(p) else Store.payments.filter { it.loanId == p.loanId && it.at == p.at && !it.voided }.sortedBy { it.instNo }
+    val total = group.fold(Calc.ZERO) { a, x -> a + x.amount }
+    fun what(x: Payment) = if (x.principalPay) t("คืนต้น", "Principal returned") else if (x.instNo == Calc.CLOSE_NO) Fmt.inst(x.instNo) else t("งวด ", "#") + x.instNo
+    val sum = loan?.let { Calc.summary(it, Store.payments.toList()) }
+    val nos = if (group.size == 1) p.receiptNo else group.minOf { it.receiptNo } + " (" + group.size + t(" ใบ)", " receipts)")
+    val rows = listOfNotNull(
+        t("ผู้จ่าย", "From") to (debtor?.let { shortName(it.name) } ?: "-"),
+        loan?.let { t("สัญญา", "Loan") to t("สัญญา ", "Loan ") + loanNo(it) + " · " + group.take(4).joinToString(", ") { x -> what(x) } + if (group.size > 4) " …" else "" },
+        t("ช่องทาง", "Channel") to p.channel,
+        t("วันที่ เวลา", "Date / time") to Fmt.dateTime(p.at))
+    val after = if (sum == null || p.voided) emptyList() else listOfNotNull(
+        t("เหลือค้างทั้งสัญญา", "Total left") to "฿ " + Fmt.money(sum.outstanding),
+        if (sum.closed) null else sum.nextUnpaid?.let { t("งวดต่อไป", "Next") to Fmt.date(it.inst.due) + " · ฿" + Fmt.money(it.unpaid) })
+    fun image() = Docs.receiptImage(t("เลขที่ ", "No. ") + nos, rows, "฿ " + Fmt.money(total), after)
+    Page(t("ใบเสร็จ", "Receipt"), right = "PDF", bell = false, onRight = { savePdf("${p.receiptNo}.pdf", Docs.receipt(p, debtor, loan)) }, bottom = {
+        Box(Modifier.fillMaxWidth().background(P.bg).padding(horizontal = 16.dp, vertical = 10.dp)) { EBtn(t("กลับหน้าแรก", "Back to home"), { Nav.tab(Screen.Home) }, Modifier.fillMaxWidth(), kind = 1) }
     }) {
-        Column(Modifier.card(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(if (p.voided) P.grey else P.green), contentAlignment = Alignment.Center) { Txt(if (p.voided) "×" else "✓", 32, true, Color.White) }
-            Gap(8)
-            Txt(if (p.voided) t("ยกเลิกรายการแล้ว", "Voided") else t("บันทึกรับเงินแล้ว", "Payment recorded"), 20, true, if (p.voided) P.grey else P.green)
-            Txt(t("เลขที่ ", "No. ") + p.receiptNo, 12, false, P.text2); Gap(10)
-            KV(t("ลูกหนี้", "Debtor"), debtor?.name ?: "-")
-            if (p.principalPay) KV(t("รายการ", "Type"), t("คืนต้น", "Principal returned")) else
-            KV(t("งวดที่", "Installment"), if (p.instNo == Calc.CLOSE_NO) Fmt.inst(p.instNo) else "${p.instNo}" + (loan?.let { if (it.openEnded) "" else " / ${it.periods}" } ?: ""))
-            KV(t("จำนวนเงิน", "Amount"), Fmt.money(p.amount) + t(" บาท", " THB"), P.green)
-            if (p.penaltyPart.signum() > 0) KV(t("  เป็นค่าปรับ", "  of which penalty"), Fmt.money(p.penaltyPart), bold = false)
-            KV(t("วันที่ เวลา", "Date / time"), Fmt.dateTime(p.at))
-            KV(t("ช่องทาง", "Channel"), p.channel)
-            if (loan != null) KV(t("ยอดค้างคงเหลือของสัญญา", "Contract balance"), Fmt.money(Calc.summary(loan, Store.payments.toList()).outstanding))
-            KV(t("ผู้บันทึก", "Recorded by"), p.by)
+        val col = if (p.voided) P.grey else P.green
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(60.dp).clip(CircleShape).background(col.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { Txt(if (p.voided) "×" else "✓", 32, true, col) }
+            Gap(6)
+            Txt(if (p.voided) t("ยกเลิกรายการแล้ว", "Voided") else t("บันทึกรับเงินแล้ว", "Payment recorded"), 18, true, col)
+        }
+        Gap(8)
+        Column(Modifier.card(16.dp)) {
+            Txt(t("เลขที่ ", "No. ") + nos, 13, false, P.text2, maxLines = 1); Gap(4)
+            rows.forEach { (k, x) -> KV(k, x) }
+            Gap(6); HLine(); Gap(8)
+            Row(verticalAlignment = Alignment.CenterVertically) { Txt(t("ยอดรับ", "Received"), 15, true, P.text, Modifier.width(80.dp)); FitTxt("฿ " + Fmt.money(total), 25, true, col, Modifier.weight(1f), TextAlign.End) }
+            val pen = group.fold(Calc.ZERO) { a, x -> a + x.penaltyPart }
+            if (pen.signum() > 0) KV(t("เป็นค่าปรับ", "of which penalty"), Fmt.money(pen), bold = false)
+            after.forEach { (k, x) -> KV(k, x) }
+            KV(t("ผู้บันทึก", "Recorded by"), p.by, bold = false)
             if (p.note.isNotBlank()) KV(t("หมายเหตุ", "Notes"), p.note, bold = false)
             if (p.voided && p.voidAt > 0) {
                 KV(t("ยกเลิกโดย", "Voided by"), p.voidBy + " · " + Fmt.dateTime(p.voidAt), P.red)
                 if (p.voidReason.isNotBlank()) KV(t("เหตุผลที่ยกเลิก", "Void reason"), p.voidReason, P.red, bold = false)
             }
         }
-        if (canEditRec(p.at, p.by)) { Gap(12); PBtn(t("แก้ไข / ลบ รายการนี้", "Edit / delete this payment"), { Nav.push(Screen.PaymentEdit(p.id)) }, Modifier.fillMaxWidth(), outline = true) }
+        if (!p.voided) {
+            Gap(12)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EBtn(t("ส่งให้ลูกหนี้", "Send to debtor"), { shareImage(ctx, "${p.receiptNo}.png", image()) }, Modifier.weight(1f), kind = 2)
+                EBtn(t("บันทึกรูป", "Save image"), { saveImage(ctx, "${p.receiptNo}.png", image()) }, Modifier.weight(1f), kind = 3)
+            }
+        }
+        val editable = group.filter { canEditRec(it.at, it.by) }
+        if (editable.isNotEmpty()) {
+            Gap(14)
+            Txt(t("บันทึกผิด? แตะเพื่อแก้ไขหรือลบ", "Wrong entry? Tap to edit or delete"), 13, false, P.text2, Modifier.fillMaxWidth(), TextAlign.Center)
+            Gap(4)
+            editable.forEach { x ->
+                Txt((if (group.size > 1) what(x) + " · ฿" + Fmt.money(x.amount) + "  " else "") + t("แก้ไข / ลบ ›", "Edit / delete ›"), 14, true, P.primary,
+                    Modifier.fillMaxWidth().clickable { Nav.push(Screen.PaymentEdit(x.id)) }.padding(vertical = 7.dp), TextAlign.Center)
+            }
+        }
     }
-    if (askVoid) ConfirmReason(t("ยกเลิกรายการรับเงิน?", "Void this payment?"), t("รายการจะไม่นับในยอด แต่ยังเก็บไว้ในประวัติการแก้ไข", "It will no longer count, but stays in the audit log."),
-        t("ยกเลิกรายการ", "Void"), { r -> askVoid = false; Store.voidPayment(p.id, r) }, { askVoid = false })
 }
